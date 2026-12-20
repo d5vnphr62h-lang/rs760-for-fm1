@@ -13,6 +13,7 @@ Status: portable host-tested core; not yet integrated with the FM-1 platform or 
 - Oldest releasing voice is stolen first; otherwise oldest active voice.
 - Note Off and All Notes Off; active-voice count for later integration.
 - 32-bit interleaved output values saturated to signed 16-bit Q15 range.
+- Bounded render blocks of at most 256 frames; invalid buffer/block arguments return an error before writing output.
 
 ## Important constraints
 
@@ -30,9 +31,9 @@ Run from repository root:
 sh tests/run_s760_pcm_tests.sh
 ```
 
-The test suite covers descriptor and loop validation, root/octave pitch steps, forward loop wrap, left pan, release completion, All Notes Off, voice stealing, invalid starts, silence and output saturation.
+The test suite covers descriptor and loop validation, root/octave pitch steps, forward loop wrap, left pan, release completion, All Notes Off, voice stealing, invalid starts, silence, output saturation and render-block bounds.
 
-This is a host compiler test only. It is not a target SDK build, linker/RAM measurement, real-time benchmark, or physical FM-1 test. No firmware has been flashed.
+The portable source was compiled with strict C99 warnings and the deterministic tests passed under both a normal host build and AddressSanitizer + UndefinedBehaviorSanitizer. These host checks are not a target SDK build, linker/RAM measurement, real-time benchmark, or physical FM-1 test. No firmware has been flashed.
 
 ## Integration gate
 
