@@ -100,7 +100,6 @@ typedef struct {
     s760_partial_t partials[S760_PARTIALS_CAP];
     s760_sample_t samples[S760_SAMPLES_CAP];
     uint8_t partial_range_err;
-    uint8_t sample_range_err;
     uint8_t save_requested;
     uint8_t save_failed;
 } s760_state_t;
@@ -270,7 +269,7 @@ static void s760_draw(void)
             (void)snprintf(line, sizeof line, "TVA %03u LFO %03u", (unsigned)q->tva_level, (unsigned)q->lfo_rate);
             s760_draw_line(156, line, S760_GREEN);
         }
-        if (s760.partial_range_err || s760.sample_range_err)
+        if (s760.partial_range_err)
             s760_draw_line(180, "OBJECT RANGE ERROR", S760_AMBER);
         else if (s760.save_requested)
             s760_draw_line(180, "SAVE WAIT: AUDIO BUSY", S760_AMBER);
