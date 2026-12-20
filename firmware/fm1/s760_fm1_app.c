@@ -9,7 +9,7 @@
  * for navigation. Audio rendering is intentionally left to the forthcoming
  * sample engine; app_audio() is silent in this UI bring-up slice.
  *
- * Platform API used here: fm1_in, fm1_input_note_edges, fm1_input_edges,
+ * Platform API used here: fm1_in, fm1_input_edges,
  * fm1_enc_take, fm1_led_key, KEY_LED, lcd_fill, draw_text_box, FONT_S,
  * FONT_L, RGB, C_BLACK, C_WHITE, midi_get, midi_send, platform_poll,
  * settings_load, settings_save, fm1_ms.
@@ -35,11 +35,8 @@
 
 #define S760_PARTS       32u
 #define S760_PATCHES     128u
-#define S760_PARTIALS    255u
-#define S760_SAMPLES     512u
 #define S760_KEYS        27u
 #define S760_KEY_FIRST   53u /* F3 = MIDI note 53 */
-#define S760_MIDI_CH     0u  /* zero-based channel 1 */
 
 enum s760_mode {
     S760_PERFORMANCE = 0,
@@ -118,7 +115,6 @@ static uint32_t key_prev;
 static uint8_t last_rx_note = 0;
 static uint8_t last_rx_channel = 0;
 static uint8_t midi_rx_seen = 0;
-static uint32_t last_ui_ms;
 static uint8_t screen_dirty = 1;
 
 static const char *const mode_name[S760_MODE_COUNT] = {
@@ -165,7 +161,6 @@ static void s760_mark_dirty(void)
 {
     s760.dirty = 1;
     screen_dirty = 1;
-    last_ui_ms = fm1_ms;
 }
 
 static void s760_draw_line(uint32_t y, const char *text, uint16_t color)
