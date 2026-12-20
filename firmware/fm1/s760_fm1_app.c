@@ -17,6 +17,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <stddef.h>
 
 /* The platform header/source is supplied by the selected FM-1 base firmware.
  * In a Dinghy-style single-translation-unit build, include platform.c before
@@ -93,8 +94,9 @@ typedef struct {
     uint8_t selected_sample;
     uint8_t selected_field;
     int8_t octave;
-    uint8_t dirty;
-    uint8_t master_level;
+    uint8_t dirty;          /* unsaved instrument/object edits */
+    uint8_t settings_dirty; /* octave/selected-part settings only */
+    uint8_t master_level;   /* UI default only; platform MASTER ADC owns gain */
     s760_part_t parts[S760_PARTS];
     s760_patch_t patches[1]; /* expand only after linker/RAM budget is measured */
     s760_partial_t partials[S760_PARTIALS_CAP];
@@ -171,8 +173,8 @@ static void s760_defaults(void)
 
 static void s760_mark_dirty(void)
 {
-    s760.dirty = 1;
-    screen_dirty = 1;
+    s760.dirty = 1u;
+    screen_dirty = 1u;
 }
 
 /* Read access fails closed for display. Write access never redirects an
@@ -191,6 +193,19 @@ static s760_partial_t *s760_active_partial_rw(void)
     }
     s760.partial_range_err = 0u;
     return &s760.partials[s760.selected_partial];
+}
+
+/* Release every note emitted by this app using the note/channel captured at
+ * Note On. Call before changing octave or selected Part. This is MIDI note
+ * release, not yet a DSP voice allocator panic; add engine panic when voices exist. */
+static void s760_release_held_keys(void)
+{
+    uint32_t k;
+    for (k = 0; k < S760_KEYS; ++k) {
+        if ((key_prev >> k) & 1u)
+            midi_send((uint8_t)(0x80u | key_channel[k]), key_note[k], 0u);
+    }
+    key_prev = 0u;
 }
 
 /* Valid only while app_audio() is silent. Replace with voice + release-tail
@@ -214,8 +229,8 @@ static void s760_draw(void)
     lcd_fill(0, 0, 240, 28, S760_PANEL);
     draw_text_box(6, 3, 170, &FONT_S, mode_name[s760.mode], S760_BRIGHT, 0);
     draw_text_box(176, 3, 58, &FONT_S,
-                   s760.save_failed ? "SAVE ERR" : (s760.save_requested ? "WAIT" : (s760.dirty ? "*" : "OK")),
-                   s760.save_failed ? S760_RED : (s760.save_requested || s760.dirty ? S760_AMBER : S760_DIM), 2);
+                   s760.save_failed ? "SAVE ERR" : (s760.save_requested ? "WAIT" : ((s760.dirty || s760.settings_dirty) ? "*" : "OK")),
+                   s760.save_failed ? S760_RED : (s760.save_requested || s760.dirty || s760.settings_dirty ? S760_AMBER : S760_DIM), 2);
 
     /* Compact hierarchy breadcrumb: current object context, never a fake
      * claim that the full S-760 storage parser is already implemented. */
@@ -317,11 +332,12 @@ static void app_audio(int32_t *out, uint32_t frames)
 
 static void s760_send_key(uint32_t key, uint8_t on)
 {
-    uint32_t n = (uint32_t)((int32_t)S760_KEY_FIRST + (int32_t)key + (int32_t)s760.octave * 12);
-    if (n > 127u) n = 127u;
+    int32_t n = (int32_t)S760_KEY_FIRST + (int32_t)key + (int32_t)s760.octave * 12;
+    if (n < 0) n = 0;
+    if (n > 127) n = 127;
     if (on) {
         key_note[key] = (uint8_t)n;
-            key_channel[key] = s760.parts[s760.selected_part].midi_channel;
+        key_channel[key] = s760.parts[s760.selected_part].midi_channel;
         midi_send((uint8_t)(0x90u | key_channel[key]), (uint8_t)n, 100u);
     } else {
         midi_send((uint8_t)(0x80u | key_channel[key]), key_note[key], 0u);
@@ -406,8 +422,11 @@ static void app_main(void)
             screen_dirty = 1;
         }
         if (buttons & (1u << BTN_SEL)) {
+            s760_release_held_keys();
             s760.selected_part = (uint8_t)((s760.selected_part + 1u) % S760_PARTS);
-            screen_dirty = 1;
+            s760.selected_patch = s760.parts[s760.selected_part].patch_id;
+            s760.settings_dirty = 1u;
+            screen_dirty = 1u;
         }
         if (buttons & (1u << BTN_ENV)) {
             s760.mode = S760_PARTIAL;
@@ -429,18 +448,21 @@ static void app_main(void)
             screen_dirty = 1u;
         }
         if (buttons & (1u << BTN_OCT_DOWN)) {
-            if (s760.octave > -2) { --s760.octave; s760_mark_dirty(); }
+            if (s760.octave > -2) { s760_release_held_keys(); --s760.octave; s760.settings_dirty = 1u; screen_dirty = 1u; }
         }
         if (buttons & (1u << BTN_OCT_UP)) {
-            if (s760.octave < 2) { ++s760.octave; s760_mark_dirty(); }
+            if (s760.octave < 2) { s760_release_held_keys(); ++s760.octave; s760.settings_dirty = 1u; screen_dirty = 1u; }
         }
 
         step = fm1_enc_take(ENC_SELECT);
         if (step) {
             int32_t v = (int32_t)s760.selected_part + step;
             while (v < 0) v += (int32_t)S760_PARTS;
+            s760_release_held_keys();
             s760.selected_part = (uint8_t)(v % (int32_t)S760_PARTS);
-            screen_dirty = 1;
+            s760.selected_patch = s760.parts[s760.selected_part].patch_id;
+            s760.settings_dirty = 1u;
+            screen_dirty = 1u;
         }
         step = fm1_enc_take(ENC_PRESETS);
         if (step) {
@@ -481,10 +503,12 @@ static void app_main(void)
             saved.version = S760_SETTINGS_VERSION;
             saved.octave = (uint8_t)((int32_t)s760.octave + 2);
             saved.selected_part = s760.selected_part;
+            /* master_level is deliberately not persisted: the pinned Dinghy
+             * platform reads the physical MASTER ADC and applies output gain. */
             /* Dinghy settings_save() supplies length + CRC32. Sector erase
              * masks interrupts for ~50 ms; call only when the sampler is silent. */
             if (settings_save(&saved, (uint32_t)sizeof saved) == 0) {
-                s760.dirty = 0u;
+                s760.settings_dirty = 0u;
                 s760.save_requested = 0u;
                 s760.save_failed = 0u;
             } else {
