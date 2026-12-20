@@ -27,10 +27,14 @@ static void test_pitch(void)
 {
     uint64_t root = s760_pcm_pitch_step(48000u, 48000u, 60u, 60u, 0);
     uint64_t up = s760_pcm_pitch_step(48000u, 48000u, 72u, 60u, 0);
-    uint64_t down = s760_pcm_pitch_step(48000u, 48000u, 48u, 60u, 0);\n    uint64_t semitone_up = s760_pcm_pitch_step(48000u, 48000u, 61u, 60u, 0);\n    uint64_t semitone_down = s760_pcm_pitch_step(48000u, 48000u, 59u, 60u, 0);
+    uint64_t down = s760_pcm_pitch_step(48000u, 48000u, 48u, 60u, 0);
+    uint64_t semitone_up = s760_pcm_pitch_step(48000u, 48000u, 61u, 60u, 0);
+    uint64_t semitone_down = s760_pcm_pitch_step(48000u, 48000u, 59u, 60u, 0);
     assert(root == S760_PCM_Q32_ONE);
     assert(up == root * 2u);
-    assert(down * 2u == root);\n    assert(semitone_up > root && semitone_up < root + root / 16u);\n    assert(semitone_down < root && semitone_down > root - root / 16u);
+    assert(down * 2u == root);
+    assert(semitone_up > root && semitone_up < root + root / 16u);
+    assert(semitone_down < root && semitone_down > root - root / 16u);
     assert(s760_pcm_pitch_step(0u, 48000u, 60u, 60u, 0) == 0u);
     assert(s760_pcm_pitch_step(48000u, 48000u, 60u, 60u, 101) == 0u);
 }
