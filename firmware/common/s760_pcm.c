@@ -1,0 +1,216 @@
+#include "s760_pcm.h"
+
+#include <limits.h>
+#include <string.h>
+
+#define Q16_MAX UINT32_C(65535)
+#define PAN_FULL 64
+
+/* 2^(n/12) in Q32.32 for n=0..11. */
+static const uint64_t semitone_q32[12] = {
+    UINT64_C(4294967296), UINT64_C(4550359342), UINT64_C(4821632471),
+    UINT64_C(5109074790), UINT64_C(5412993726), UINT64_C(5733715476),
+    UINT64_C(6071585584), UINT64_C(6426969485), UINT64_C(6800253043),
+    UINT64_C(7191843124), UINT64_C(7602168179), UINT64_C(8031678860)
+};
+
+static const uint64_t semitone_down_q32[12] = {
+    UINT64_C(4294967296), UINT64_C(4053909305), UINT64_C(3826380858),
+    UINT64_C(3611622603), UINT64_C(3408917802), UINT64_C(3217589947),
+    UINT64_C(3037000500), UINT64_C(2866546760), UINT64_C(2705659852),
+    UINT64_C(2553802834), UINT64_C(2410468894), UINT64_C(2275179671)
+};
+
+static int32_t saturate_q15(int64_t value)
+{
+    if (value > INT16_MAX) return INT16_MAX;
+    if (value < INT16_MIN) return INT16_MIN;
+    return (int32_t)value;
+}
+
+int s760_pcm_sample_valid(const s760_pcm_sample_t *s)
+{
+    if (s == NULL || s->pcm == NULL || s->frames == 0u ||
+        s->sample_rate_hz == 0u || s->fine_tune_cents < -100 ||
+        s->fine_tune_cents > 100) return 0;
+    if (s->loop_enabled &&
+        (s->loop_start >= s->loop_end || s->loop_end > s->frames)) return 0;
+    return 1;
+}
+
+uint64_t s760_pcm_pitch_step(uint32_t source_rate_hz,
+                             uint32_t output_rate_hz,
+                             uint8_t note,
+                             uint8_t root_key,
+                             int8_t fine_tune_cents)
+{
+    int32_t semitones = (int32_t)note - (int32_t)root_key;
+    uint32_t octaves, rem;
+    uint64_t ratio, step;
+    int32_t cents_factor;
+    if (source_rate_hz == 0u || output_rate_hz == 0u ||
+        fine_tune_cents < -100 || fine_tune_cents > 100 ||
+        semitones < -60 || semitones > 60) return 0u;
+
+    if (semitones < 0) {
+        uint32_t down = (uint32_t)(-semitones);
+        octaves = down / 12u;
+        rem = down % 12u;
+        ratio = semitone_down_q32[rem];
+        if (octaves >= 4u) return 0u;
+        ratio >>= octaves;
+    } else {
+        octaves = (uint32_t)semitones / 12u;
+        rem = (uint32_t)semitones % 12u;
+        ratio = semitone_q32[rem];
+        if (octaves >= 4u) return 0u;
+        ratio <<= octaves;
+    }
+    /* First-order cents correction: 1 + cents*ln(2)/1200. */
+    cents_factor = 1000000 + (int32_t)fine_tune_cents * 578;
+    ratio = (ratio / UINT64_C(1000000)) * (uint64_t)cents_factor +
+            ((ratio % UINT64_C(1000000)) * (uint64_t)cents_factor) / UINT64_C(1000000);
+    if (ratio == 0u || ratio > UINT64_MAX / source_rate_hz) return 0u;
+    step = (ratio * source_rate_hz) / output_rate_hz;
+    return step;
+}
+
+void s760_pcm_init(s760_pcm_engine_t *e, uint32_t output_rate_hz, uint32_t release_ms)
+{
+    if (e == NULL) return;
+    memset(e, 0, sizeof *e);
+    e->output_rate_hz = output_rate_hz;
+    e->release_ms = release_ms == 0u ? S760_PCM_DEFAULT_RELEASE_MS : release_ms;
+}
+
+int s760_pcm_note_on(s760_pcm_engine_t *e,
+                     const s760_pcm_sample_t *s,
+                     uint8_t note,
+                     uint8_t velocity,
+                     int8_t pan)
+{
+    uint32_t i, chosen = S760_PCM_MAX_VOICES;
+    uint32_t oldest_release_age = 0u;
+    uint64_t step;
+    s760_pcm_voice_t *v;
+    if (e == NULL || e->output_rate_hz == 0u || !s760_pcm_sample_valid(s) ||
+        velocity == 0u || pan < -64 || pan > 63) return -1;
+    step = s760_pcm_pitch_step(s->sample_rate_hz, e->output_rate_hz,
+                               note, s->root_key, s->fine_tune_cents);
+    if (step == 0u) return -1;
+    for (i = 0u; i < S760_PCM_MAX_VOICES; ++i) {
+        if (!e->voices[i].active) { chosen = i; break; }
+        if (e->voices[i].releasing &&
+            (chosen == S760_PCM_MAX_VOICES || e->voices[i].age < oldest_release_age)) {
+            chosen = i;
+            oldest_release_age = e->voices[i].age;
+        }
+    }
+    if (chosen == S760_PCM_MAX_VOICES) {
+        chosen = 0u;
+        for (i = 1u; i < S760_PCM_MAX_VOICES; ++i)
+            if (e->voices[i].age < e->voices[chosen].age) chosen = i;
+    }
+    v = &e->voices[chosen];
+    memset(v, 0, sizeof *v);
+    v->sample = s;
+    v->step_q32 = step;
+    v->note = note;
+    v->velocity = velocity;
+    v->pan = pan;
+    v->active = 1u;
+    v->age = ++e->age_counter;
+    v->envelope_q16 = Q16_MAX;
+    return (int)chosen;
+}
+
+void s760_pcm_note_off(s760_pcm_engine_t *e, uint8_t note)
+{
+    uint32_t i;
+    uint64_t total_frames;
+    if (e == NULL || e->output_rate_hz == 0u) return;
+    total_frames = ((uint64_t)e->output_rate_hz * e->release_ms) / 1000u;
+    if (total_frames == 0u) total_frames = 1u;
+    for (i = 0u; i < S760_PCM_MAX_VOICES; ++i) {
+        s760_pcm_voice_t *v = &e->voices[i];
+        if (v->active && v->note == note && !v->releasing) {
+            v->releasing = 1u;
+            v->envelope_step_q16 = (uint32_t)(((uint64_t)v->envelope_q16 + total_frames - 1u) / total_frames);
+            if (v->envelope_step_q16 == 0u) v->envelope_step_q16 = 1u;
+        }
+    }
+}
+
+void s760_pcm_all_notes_off(s760_pcm_engine_t *e)
+{
+    uint32_t i;
+    if (e == NULL) return;
+    for (i = 0u; i < S760_PCM_MAX_VOICES; ++i)
+        if (e->voices[i].active) s760_pcm_note_off(e, e->voices[i].note);
+}
+
+void s760_pcm_render(s760_pcm_engine_t *e, int32_t *out, uint32_t frames)
+{
+    uint32_t f, i;
+    if (out == NULL) return;
+    memset(out, 0, (size_t)frames * 2u * sizeof *out);
+    if (e == NULL) return;
+    for (f = 0u; f < frames; ++f) {
+        int64_t left = 0, right = 0;
+        for (i = 0u; i < S760_PCM_MAX_VOICES; ++i) {
+            s760_pcm_voice_t *v = &e->voices[i];
+            const s760_pcm_sample_t *s;
+            uint32_t index, next, frac;
+            int32_t a, b, interpolated;
+            int64_t scaled;
+            int32_t left_gain, right_gain;
+            if (!v->active || v->sample == NULL) continue;
+            s = v->sample;
+            index = (uint32_t)(v->phase_q32 >> 32);
+            if (s->loop_enabled && index >= s->loop_end) {
+                uint32_t span = s->loop_end - s->loop_start;
+                index = s->loop_start + (uint32_t)((index - s->loop_start) % span);
+                v->phase_q32 = ((uint64_t)index << 32) | (v->phase_q32 & UINT64_C(0xffffffff));
+            }
+            if (index >= s->frames || (s->loop_enabled && index >= s->loop_end)) {
+                v->active = 0u;
+                continue;
+            }
+            next = index + 1u;
+            if (s->loop_enabled && next >= s->loop_end) next = s->loop_start;
+            else if (next >= s->frames) next = index;
+            frac = (uint32_t)v->phase_q32;
+            a = s->pcm[index];
+            b = s->pcm[next];
+            interpolated = a + (int32_t)(((int64_t)(b - a) * frac) / INT64_C(4294967296));
+            scaled = (int64_t)interpolated * v->velocity;
+            scaled = (scaled * v->envelope_q16) / (127 * (int64_t)Q16_MAX);
+            left_gain = PAN_FULL - (v->pan > 0 ? v->pan : 0);
+            right_gain = PAN_FULL + (v->pan < 0 ? v->pan : 0);
+            left += (scaled * left_gain) / PAN_FULL;
+            right += (scaled * right_gain) / PAN_FULL;
+
+            if (v->releasing) {
+                if (v->envelope_q16 <= v->envelope_step_q16) {
+                    v->envelope_q16 = 0u;
+                    v->active = 0u;
+                } else v->envelope_q16 -= v->envelope_step_q16;
+            }
+            if (v->active) {
+                if (v->phase_q32 > UINT64_MAX - v->step_q32) v->active = 0u;
+                else v->phase_q32 += v->step_q32;
+            }
+        }
+        out[(size_t)f * 2u] = saturate_q15(left);
+        out[(size_t)f * 2u + 1u] = saturate_q15(right);
+    }
+}
+
+uint32_t s760_pcm_active_voices(const s760_pcm_engine_t *e)
+{
+    uint32_t i, count = 0u;
+    if (e == NULL) return 0u;
+    for (i = 0u; i < S760_PCM_MAX_VOICES; ++i)
+        if (e->voices[i].active) ++count;
+    return count;
+}
