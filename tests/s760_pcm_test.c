@@ -106,6 +106,19 @@ static void test_silence_and_saturation(void)
 }
 
 
+
+static void test_fractional_pitch_and_right_pan(void)
+{
+    s760_pcm_engine_t e;
+    int32_t out[4];
+    s760_pcm_init(&e, 48000u, 10u);
+    assert(s760_pcm_note_on(&e, &sample, 61u, 127u, 63) >= 0);
+    assert(s760_pcm_render(&e, out, 2u) == 0);
+    assert(out[2] > 1000 && out[2] < 1100);
+    assert(out[3] > 1000 && out[3] < 1100);
+    assert(out[2] < out[3]);
+}
+
 static void test_render_bounds(void)
 {
     s760_pcm_engine_t e;
@@ -125,6 +138,7 @@ int main(void)
     test_voice_steal_and_invalid_start();
     test_silence_and_saturation();
     test_render_bounds();
+    test_fractional_pitch_and_right_pan();
     puts("s760_pcm: all tests passed");
     return 0;
 }
