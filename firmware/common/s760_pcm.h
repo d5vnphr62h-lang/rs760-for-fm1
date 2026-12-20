@@ -64,7 +64,7 @@ int s760_pcm_note_on(s760_pcm_engine_t *engine,
                      int8_t pan);
 void s760_pcm_note_off(s760_pcm_engine_t *engine, uint8_t note);
 void s760_pcm_all_notes_off(s760_pcm_engine_t *engine);
-void s760_pcm_render(s760_pcm_engine_t *engine,
+int s760_pcm_render(s760_pcm_engine_t *engine,
                      int32_t *interleaved_stereo_q15,
                      uint32_t frames);
 uint32_t s760_pcm_active_voices(const s760_pcm_engine_t *engine);
