@@ -6,7 +6,7 @@
 - ZIP size: 45,405,088 bytes
 - ZIP SHA-256: `c80866504be2fee74574b4642f70de2e0a9b7e7e11d1dbe99ae8d2a9eae163a0`
 - ZIP integrity test: passed; no corrupt member reported.
-- Contents: 653 files; 64? No — 647 WAV files, 3 binary parameter/data files, one JSON manifest, one CSV index, and one README. (The archive has 653 files total.)
+- Contents: 653 files: 647 WAV files, 3 binary parameter/data files, one JSON manifest, one CSV index, and one README.
 
 ## Source identity and filesystem claims
 
