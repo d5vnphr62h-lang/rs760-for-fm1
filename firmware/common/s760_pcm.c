@@ -152,7 +152,7 @@ void s760_pcm_all_notes_off(s760_pcm_engine_t *e)
 void s760_pcm_render(s760_pcm_engine_t *e, int32_t *out, uint32_t frames)
 {
     uint32_t f, i;
-    if (out == NULL) return;
+    if (out == NULL || frames > S760_PCM_MAX_RENDER_FRAMES) return;
     memset(out, 0, (size_t)frames * 2u * sizeof *out);
     if (e == NULL) return;
     for (f = 0u; f < frames; ++f) {
