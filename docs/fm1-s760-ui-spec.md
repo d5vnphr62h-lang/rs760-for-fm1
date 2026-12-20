@@ -220,3 +220,63 @@ Acceptance:
 - Whether USB host/device and BLE MIDI can operate simultaneously on this firmware target.
 
 These must be answered from the FM-1 SDK and firmware source, not guessed from product photographs.
+
+
+## Historical S-760 display palette (approved design direction)
+
+### Historical basis
+
+Roland specifies the S-760's built-in display as a 160×64 backlit LCD. Period product photographs and contemporary reviews show a green-tinted illuminated monochrome display on the black front panel. The original interface is fundamentally a compact text/graphics instrument display, not a modern full-colour GUI. The palette below is a modernized interpretation of that historical LCD and chassis, not a claim that the original panel used these exact RGB values.
+
+References:
+- Roland official specifications (160×64 backlit LCD): https://support.roland.com/hc/en-us/articles/201947519-S-760-Technical-Specifications
+- Contemporary Electronic Musician review describing the green backlit LCD: https://www.worldradiohistory.com/Archive-All-Music/Electronic-Musician/1994/Electronic-Musician-1994-07.pdf#page=116
+- Roland S-760 historical advertising photograph showing green display: https://www.worldradiohistory.com/Archive-All-Audio/Mix-Magazine/90s/95/Mix%201995-01.pdf#page=36
+- S-760 hardware / LCD replacement notes describing the original greenish hue: https://llamamusic.com/s50s550/sinfo.html
+
+### Decision: classic green phosphor / LCD on charcoal
+
+Use a restrained green monochrome palette inspired by the original backlit LCD, surrounded by the S-760's black hardware. Avoid mint green, turquoise, neon cyberpunk green, gradients and multicolour dashboard styling.
+
+| Token | Hex | Purpose |
+|---|---|---|
+| `s760-shell` | `#111412` | FM-1 chassis / outer bezel, near-black charcoal |
+| `s760-screen-bg` | `#07130D` | Main display background, deep green-black |
+| `s760-screen` | `#10251A` | Subtle screen field / inactive area |
+| `s760-primary` | `#A8C9A0` | Primary LCD text and active graphics, muted phosphor green |
+| `s760-bright` | `#D5E8C9` | Selected item, cursor and critical values |
+| `s760-dim` | `#64836A` | Secondary labels, inactive grid and separators |
+| `s760-grid` | `#294332` | Waveform grid, key-zone divisions and table rules |
+| `s760-warning` | `#D6B66C` | Warnings / unsaved changes only; muted amber, used sparingly |
+| `s760-error` | `#D98278` | Error / invalid state only |
+| `s760-panel-label` | `#E0E3DC` | Physical-style white/grey legends on charcoal |
+| `s760-control` | `#292E2B` | Knobs, buttons and inactive controls |
+
+The dominant screen combination is `#07130D` background with `#A8C9A0` text. Use `#D5E8C9` only for the current cursor, selected row, active Part, key-zone focus or primary value.
+
+### Semantic colour rules
+
+- **Green** means normal/active instrument data, selected sound path, active Part or valid parameter.
+- **Bright pale green** means current focus or selected/editable value.
+- **Dim green** means inactive labels, secondary metadata and disabled controls.
+- **Amber** means unsaved/dirty state, caution or an operation requiring confirmation. It is not a general accent.
+- **Muted red** means error or invalid operation only.
+- Do not use colour alone to communicate state; pair it with labels, symbols or cursor shape for visibility and colour-vision accessibility.
+- Waveforms and envelopes use primary green; loop markers and selection windows use bright green; grid and inactive regions use dim green.
+- Key-zone maps use green outlines and labels, not a rainbow of zone colours. Distinguish zones by boundary lines, labels and selected-state inversion.
+- Performance Part activity uses a small monochrome meter; no decorative LED rainbow.
+
+### Webplayer and physical screen consistency
+
+The webplayer should reproduce the same palette and contrast relationships as the FM-1 screen. The webplayer may use larger typography and more whitespace, but must not switch to a different visual identity. The physical FM-1 chassis remains charcoal/black with white legends; the display remains green monochrome-inspired.
+
+Provide one optional high-contrast accessibility setting that brightens text and separators without changing semantic colours. Do not provide multiple competing themes in the first implementation.
+
+### Palette acceptance checks
+
+- Main text remains readable at the actual FM-1 viewing size and brightness.
+- Selected row/cursor is immediately distinguishable from ordinary text.
+- Warnings and errors remain rare and semantically consistent.
+- Waveform, loop points, envelopes and key zones remain distinguishable without relying on hue alone.
+- The webplayer screenshot and physical display use the same token values.
+- No mint green, turquoise accent, purple, blue or decorative gradient is introduced into the classic S-760 theme.
