@@ -33,9 +33,11 @@
 #define S760_RED      RGB(217, 130, 120)
 #define S760_WHITE    RGB(224, 227, 220)
 
-#define S760_PARTS       32u
-#define S760_PATCHES     128u
-#define S760_KEYS        27u
+#define S760_PARTS          32u
+#define S760_PATCHES        128u
+#define S760_PARTIALS_CAP     8u /* bounded scaffold; S-760 reference: 255 */
+#define S760_SAMPLES_CAP      8u /* bounded scaffold; S-760 reference: 512 */
+#define S760_KEYS            27u
 #define S760_KEY_FIRST   53u /* F3 = MIDI note 53 */
 
 enum s760_mode {
@@ -94,19 +96,26 @@ typedef struct {
     uint8_t dirty;
     uint8_t master_level;
     s760_part_t parts[S760_PARTS];
-    s760_patch_t patches[1];
-    s760_partial_t partials[1];
-    s760_sample_t samples[1];
+    s760_patch_t patches[1]; /* expand only after linker/RAM budget is measured */
+    s760_partial_t partials[S760_PARTIALS_CAP];
+    s760_sample_t samples[S760_SAMPLES_CAP];
+    uint8_t partial_range_err;
+    uint8_t sample_range_err;
+    uint8_t save_requested;
+    uint8_t save_failed;
 } s760_state_t;
 
 /* Persist only small user-editable settings. S-760 object data and sample
  * payloads will use a separate storage layer; never squeeze them into this. */
 typedef struct {
     uint8_t magic;
+    uint8_t version;
     uint8_t octave;
     uint8_t selected_part;
-    uint8_t master_level;
 } s760_settings_t;
+
+#define S760_SETTINGS_MAGIC   0x76u
+#define S760_SETTINGS_VERSION 1u
 
 static s760_state_t s760;
 static uint8_t key_note[S760_KEYS];
@@ -147,20 +156,49 @@ static void s760_defaults(void)
     s760.patches[0].key_high = 127;
     s760.patches[0].velocity_low = 1;
     s760.patches[0].velocity_high = 127;
-    s760.partials[0].id = 0;
-    s760.partials[0].sample_count = 0;
-    s760.partials[0].tvf_cutoff = 100;
-    s760.partials[0].tvf_resonance = 0;
-    s760.partials[0].tva_level = 100;
-    s760.partials[0].lfo_rate = 20;
-    s760.samples[0].id = 0;
-    s760.samples[0].root_key = 60;
+    for (i = 0; i < S760_PARTIALS_CAP; ++i) {
+        s760.partials[i].id = (uint16_t)i;
+        s760.partials[i].sample_count = 0u;
+        s760.partials[i].tvf_cutoff = 100u;
+        s760.partials[i].tvf_resonance = 0u;
+        s760.partials[i].tva_level = 100u;
+        s760.partials[i].lfo_rate = 20u;
+    }
+    for (i = 0; i < S760_SAMPLES_CAP; ++i) {
+        s760.samples[i].id = (uint16_t)i;
+        s760.samples[i].root_key = 60u;
+    }
 }
 
 static void s760_mark_dirty(void)
 {
     s760.dirty = 1;
     screen_dirty = 1;
+}
+
+/* Read access fails closed for display. Write access never redirects an
+ * invalid selection to Partial 0. */
+static const s760_partial_t *s760_active_partial_ro(void)
+{
+    if (s760.selected_partial >= S760_PARTIALS_CAP) return NULL;
+    return &s760.partials[s760.selected_partial];
+}
+
+static s760_partial_t *s760_active_partial_rw(void)
+{
+    if (s760.selected_partial >= S760_PARTIALS_CAP) {
+        s760.partial_range_err = 1u;
+        return NULL;
+    }
+    s760.partial_range_err = 0u;
+    return &s760.partials[s760.selected_partial];
+}
+
+/* Valid only while app_audio() is silent. Replace with voice + release-tail
+ * accounting before PCM playback is enabled. Dinghy flash erase blocks IRQs. */
+static int s760_voices_silent(void)
+{
+    return 1;
 }
 
 static void s760_draw_line(uint32_t y, const char *text, uint16_t color)
@@ -213,21 +251,33 @@ static void s760_draw(void)
         s760_draw_line(156, "PARTIAL ASSIGNMENT", S760_DIM);
         s760_draw_line(180, "ZONE EDIT: NOT YET WIRED", S760_AMBER);
     } else if (s760.mode == S760_PARTIAL) {
+        const s760_partial_t *q = s760_active_partial_ro();
         s760_draw_line(60, "PARTIAL / SMT", S760_GREEN);
-        (void)snprintf(line, sizeof line, "PARTIAL %03u", (unsigned)(s760.selected_partial + 1u));
+        (void)snprintf(line, sizeof line, "PARTIAL %03u FIELD %u",
+                       (unsigned)(s760.selected_partial + 1u), (unsigned)s760.selected_field);
         s760_draw_line(84, line, S760_BRIGHT);
-        (void)snprintf(line, sizeof line, "SAMPLE SLOTS %u / 4",
-                       (unsigned)s760.partials[0].sample_count);
-        s760_draw_line(108, line, S760_GREEN);
-        (void)snprintf(line, sizeof line, "TVF %03u  RES %03u",
-                       (unsigned)s760.partials[0].tvf_cutoff,
-                       (unsigned)s760.partials[0].tvf_resonance);
-        s760_draw_line(132, line, S760_GREEN);
-        (void)snprintf(line, sizeof line, "TVA %03u  LFO %03u",
-                       (unsigned)s760.partials[0].tva_level,
-                       (unsigned)s760.partials[0].lfo_rate);
-        s760_draw_line(156, line, S760_GREEN);
-        s760_draw_line(180, "DSP BACKEND: PENDING", S760_AMBER);
+        if (!q) {
+            s760_draw_line(108, "PARTIAL INDEX INVALID", S760_AMBER);
+            s760_draw_line(132, "EDIT BLOCKED", S760_RED);
+        } else if (q->sample_count > 4u) {
+            (void)snprintf(line, sizeof line, "SLOT COUNT ERR: %u", (unsigned)q->sample_count);
+            s760_draw_line(108, line, S760_AMBER);
+        } else {
+            (void)snprintf(line, sizeof line, "SAMPLE SLOTS %u / 4", (unsigned)q->sample_count);
+            s760_draw_line(108, line, S760_GREEN);
+            (void)snprintf(line, sizeof line, "TVF %03u RES %03u", (unsigned)q->tvf_cutoff, (unsigned)q->tvf_resonance);
+            s760_draw_line(132, line, S760_GREEN);
+            (void)snprintf(line, sizeof line, "TVA %03u LFO %03u", (unsigned)q->tva_level, (unsigned)q->lfo_rate);
+            s760_draw_line(156, line, S760_GREEN);
+        }
+        if (s760.partial_range_err || s760.sample_range_err)
+            s760_draw_line(180, "OBJECT RANGE ERROR", S760_AMBER);
+        else if (s760.save_requested)
+            s760_draw_line(180, "SAVE WAIT: AUDIO BUSY", S760_AMBER);
+        else if (s760.save_failed)
+            s760_draw_line(180, "SAVE FAILED - RETRY", S760_RED);
+        else
+            s760_draw_line(180, "DSP BACKEND: PENDING", S760_AMBER);
     } else if (s760.mode == S760_SAMPLE) {
         s760_draw_line(60, "SAMPLE EDIT", S760_GREEN);
         (void)snprintf(line, sizeof line, "SAMPLE %03u", (unsigned)(s760.selected_sample + 1u));
@@ -310,11 +360,14 @@ static void s760_adjust(uint32_t knob, int32_t delta)
             p->patch_id = (uint8_t)(v < 0 ? 0 : v > 127 ? 127 : v);
         }
     } else if (s760.mode == S760_PARTIAL) {
-        s760_partial_t *q = &s760.partials[0];
-        uint8_t *v = knob == 0u ? &q->tvf_cutoff :
-                    knob == 1u ? &q->tvf_resonance :
-                    knob == 2u ? &q->tva_level : &q->lfo_rate;
-        int32_t n = (int32_t)*v + delta;
+        s760_partial_t *q = s760_active_partial_rw();
+        uint8_t *v;
+        int32_t n;
+        if (!q) { screen_dirty = 1u; return; }
+        v = knob == 0u ? &q->tvf_cutoff :
+            knob == 1u ? &q->tvf_resonance :
+            knob == 2u ? &q->tva_level : &q->lfo_rate;
+        n = (int32_t)*v + delta;
         *v = (uint8_t)(n < 0 ? 0 : n > 127 ? 127 : n);
     }
     s760_mark_dirty();
@@ -329,10 +382,11 @@ static void app_main(void)
 
     s760_defaults();
     memset(&saved, 0, sizeof saved);
-    if (settings_load(&saved, sizeof saved) == 0 && saved.magic == 0x76u) {
-        if (saved.octave <= 4u) s760.octave = (int8_t)((int32_t)saved.octave - 2);
-        if (saved.selected_part < S760_PARTS) s760.selected_part = saved.selected_part;
-        if (saved.master_level <= 127u) s760.master_level = saved.master_level;
+    if (settings_load(&saved, sizeof saved) == 0 &&
+        saved.magic == S760_SETTINGS_MAGIC && saved.version == S760_SETTINGS_VERSION &&
+        saved.octave <= 4u && saved.selected_part < S760_PARTS) {
+        s760.octave = (int8_t)((int32_t)saved.octave - 2);
+        s760.selected_part = saved.selected_part;
     }
     (void)released;
     s760_draw();
@@ -369,12 +423,9 @@ static void app_main(void)
             screen_dirty = 1;
         }
         if (buttons & (1u << BTN_SAVE)) {
-            saved.magic = 0x76u;
-            saved.octave = (uint8_t)((int32_t)s760.octave + 2);
-            saved.selected_part = s760.selected_part;
-            saved.master_level = s760.master_level;
-            if (settings_save(&saved, sizeof saved) == 0) s760.dirty = 0;
-            screen_dirty = 1;
+            s760.save_requested = 1u;
+            s760.save_failed = 0u;
+            screen_dirty = 1u;
         }
         if (buttons & (1u << BTN_OCT_DOWN)) {
             if (s760.octave > -2) { --s760.octave; s760_mark_dirty(); }
@@ -398,7 +449,14 @@ static void app_main(void)
             s760.parts[s760.selected_part].patch_id = s760.selected_patch;
             s760_mark_dirty();
         }
-        (void)fm1_enc_take(ENC_ALGORITHM); /* not an algorithm engine: reserve, do not mislabel */
+        step = fm1_enc_take(ENC_ALGORITHM);
+        if (step) {
+            int32_t v = (int32_t)s760.selected_partial + step;
+            while (v < 0) v += (int32_t)S760_PARTIALS_CAP;
+            s760.selected_partial = (uint8_t)(v % (int32_t)S760_PARTIALS_CAP);
+            s760.partial_range_err = 0u;
+            screen_dirty = 1u;
+        }
         for (i = 0; i < 4u; ++i) {
             uint32_t enc = (uint32_t)(ENC_KNOB1 + i);
             step = fm1_enc_take(enc);
@@ -417,8 +475,24 @@ static void app_main(void)
             }
         }
 
+        if (s760.save_requested && s760_voices_silent()) {
+            saved.magic = S760_SETTINGS_MAGIC;
+            saved.version = S760_SETTINGS_VERSION;
+            saved.octave = (uint8_t)((int32_t)s760.octave + 2);
+            saved.selected_part = s760.selected_part;
+            /* Dinghy settings_save() supplies length + CRC32. Sector erase
+             * masks interrupts for ~50 ms; call only when the sampler is silent. */
+            if (settings_save(&saved, (uint32_t)sizeof saved) == 0) {
+                s760.dirty = 0u;
+                s760.save_requested = 0u;
+                s760.save_failed = 0u;
+            } else {
+                s760.save_requested = 0u;
+                s760.save_failed = 1u;
+            }
+            screen_dirty = 1u;
+        }
         if (screen_dirty) s760_draw();
-        /* Avoid flash writes in the audio path. SAVE is explicit in this
-         * bring-up build; autosave waits until a future storage layer exists. */
+        /* Flash operations are never called from app_audio(). */
     }
 }
