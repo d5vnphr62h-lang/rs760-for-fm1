@@ -63,3 +63,22 @@ Findings:
 6. Only after review and explicit authorization consider flashing.
 
 No merge to `main`, no flashing and no licence change are part of this patch.
+
+## Follow-up code-audit fixes (2026-12-21)
+
+A second review identified five application-layer issues. The patch branch now contains these corrections:
+
+1. **MASTER persistence:** `master_level` remains a UI default only and is explicitly documented as not persisted. On the inspected Dinghy platform, `platform_poll()` reads the physical MASTER ADC and the platform applies output gain. This must be revisited if a different base is selected.
+2. **Signed MIDI note clamp:** note arithmetic remains signed until both lower and upper bounds are applied. Only then is it cast to `uint8_t`.
+3. **Dirty-state separation:** `dirty` tracks instrument/object edits; `settings_dirty` tracks the two fields actually stored by this settings record (octave and selected Part). A successful settings save clears only `settings_dirty`; it cannot falsely mark Part/Patch/Partial edits as saved.
+4. **Held-key release on context change:** before changing selected Part or audition octave, the app sends Note Off using the note and MIDI channel captured at Note On. The held-key mask is reset so a physically held key is re-articulated on the next poll under the new context. This is a MIDI-output release helper, not yet a DSP voice allocator panic.
+5. **Part/Patch selection coherence:** selecting a Part from either SEL or the SELECT encoder reloads `selected_patch` from that Part's `patch_id`.
+
+The changed source was fetched back from GitHub after commit and checked for all five corrections. This is a source-level verification only; it is not a compiler or hardware test.
+
+### Remaining limitations
+
+- The platform settings CRC32/length behavior is based on the inspected Dinghy API/platform source. Before claiming it as the final target contract, pin the exact upstream Dinghy commit in the project and compile against that exact source.
+- The current patch still does not implement a voice allocator. The MIDI release helper prevents orphaned external MIDI notes on Part/octave context changes, but cannot flush future internal DSP voices until that engine exists.
+- `s760_voices_silent()` remains a deliberate silent-engine stub. Do not enable PCM playback while it returns unconditional true.
+- Object edits and settings are still separate persistence domains. The SAVE label currently requests the platform settings record only; it does not save Part/Patch/Partial object edits. The UI must not imply otherwise when object editing becomes persistent.
