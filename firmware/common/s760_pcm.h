@@ -14,6 +14,7 @@ extern "C" {
 
 #define S760_PCM_Q32_ONE UINT64_C(0x100000000)
 #define S760_PCM_DEFAULT_RELEASE_MS 120u
+#define S760_PCM_MAX_RENDER_FRAMES 256u
 
 typedef struct {
     const int16_t *pcm;
