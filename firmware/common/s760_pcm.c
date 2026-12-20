@@ -204,6 +204,7 @@ int s760_pcm_render(s760_pcm_engine_t *e, int32_t *out, uint32_t frames)
         out[(size_t)f * 2u] = saturate_q15(left);
         out[(size_t)f * 2u + 1u] = saturate_q15(right);
     }
+    return 0;
 }
 
 uint32_t s760_pcm_active_voices(const s760_pcm_engine_t *e)
