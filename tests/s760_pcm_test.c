@@ -45,7 +45,7 @@ static void test_render_loop_and_pan(void)
     int32_t out[20];
     s760_pcm_init(&e, 48000u, 10u);
     assert(s760_pcm_note_on(&e, &sample, 60u, 127u, -64) == 0);
-    s760_pcm_render(&e, out, 10u);
+    assert(s760_pcm_render(&e, out, 10u) == 0);
     assert(out[0] == 0 && out[1] == 0);
     assert(out[2] == 1000 && out[3] == 0);
     assert(out[4] == 2000 && out[5] == 0);
@@ -65,7 +65,7 @@ static void test_release_and_all_notes_off(void)
     s760_pcm_init(&e, 1000u, 4u);
     assert(s760_pcm_note_on(&e, &sample, 60u, 127u, 0) == 0);
     s760_pcm_note_off(&e, 60u);
-    for (i = 0u; i < 8u; ++i) s760_pcm_render(&e, out, 1u);
+    for (i = 0u; i < 8u; ++i) assert(s760_pcm_render(&e, out, 1u) == 0);
     assert(s760_pcm_active_voices(&e) == 0u);
     assert(out[0] == 0 && out[1] == 0);
     assert(s760_pcm_note_on(&e, &sample, 61u, 100u, 0) == 0);
@@ -97,12 +97,23 @@ static void test_silence_and_saturation(void)
     int16_t loud[] = {INT16_MAX, INT16_MAX, INT16_MAX, INT16_MAX};
     s760_pcm_sample_t loud_sample = {loud, 4u, 48000u, 0u, 0u, 60u, 0, 0u};
     s760_pcm_init(&e, 48000u, 10u);
-    s760_pcm_render(&e, out, 2u);
+    assert(s760_pcm_render(&e, out, 2u) == 0);
     assert(out[0] == 0 && out[1] == 0 && out[2] == 0 && out[3] == 0);
     assert(s760_pcm_note_on(&e, &loud_sample, 60u, 127u, 0) >= 0);
     assert(s760_pcm_note_on(&e, &loud_sample, 60u, 127u, 0) >= 0);
     s760_pcm_render(&e, out, 2u);
     assert(out[0] == INT16_MAX && out[1] == INT16_MAX);
+}
+
+
+static void test_render_bounds(void)
+{
+    s760_pcm_engine_t e;
+    int32_t out[2] = {123, 456};
+    s760_pcm_init(&e, 48000u, 10u);
+    assert(s760_pcm_render(&e, out, S760_PCM_MAX_RENDER_FRAMES + 1u) == -1);
+    assert(out[0] == 123 && out[1] == 456);
+    assert(s760_pcm_render(&e, NULL, 1u) == -1);
 }
 
 int main(void)
@@ -113,6 +124,7 @@ int main(void)
     test_release_and_all_notes_off();
     test_voice_steal_and_invalid_start();
     test_silence_and_saturation();
+    test_render_bounds();
     puts("s760_pcm: all tests passed");
     return 0;
 }
