@@ -15,6 +15,7 @@
  * settings_load, settings_save, fm1_ms.
  */
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 /* The platform header/source is supplied by the selected FM-1 base firmware.
@@ -92,7 +93,7 @@ typedef struct {
     uint8_t selected_partial;
     uint8_t selected_sample;
     uint8_t selected_field;
-    uint8_t octave;
+    int8_t octave;
     uint8_t dirty;
     uint8_t master_level;
     s760_part_t parts[S760_PARTS];
@@ -269,7 +270,7 @@ static void app_audio(int32_t *out, uint32_t frames)
 
 static void s760_send_key(uint32_t key, uint8_t on)
 {
-    uint32_t n = (uint32_t)S760_KEY_FIRST + key + (uint32_t)((int32_t)s760.octave * 12);
+    uint32_t n = (uint32_t)((int32_t)S760_KEY_FIRST + (int32_t)key + (int32_t)s760.octave * 12);
     if (n > 127u) n = 127u;
     if (on) {
         key_note[key] = (uint8_t)n;
@@ -282,12 +283,11 @@ static void s760_send_key(uint32_t key, uint8_t on)
 static void s760_poll_keys(void)
 {
     uint32_t held = fm1_in.notes;
-    uint32_t pressed = fm1_input_note_edges();
     uint32_t released = key_prev & ~held;
     uint32_t k;
 
     for (k = 0; k < S760_KEYS; ++k) {
-        if ((pressed >> k) & 1u) s760_send_key(k, 1u);
+        if ((held >> k) & 1u && !(key_prev >> k & 1u)) s760_send_key(k, 1u);
         if ((released >> k) & 1u) s760_send_key(k, 0u);
         fm1_led_key(KEY_LED(k), (held >> k) & 1u);
     }
@@ -333,7 +333,7 @@ static void app_main(void)
     s760_defaults();
     memset(&saved, 0, sizeof saved);
     if (settings_load(&saved, sizeof saved) == 0 && saved.magic == 0x76u) {
-        if (saved.octave <= 4u) s760.octave = (uint8_t)(saved.octave) - 2u;
+        if (saved.octave <= 4u) s760.octave = (int8_t)((int32_t)saved.octave - 2);
         if (saved.selected_part < S760_PARTS) s760.selected_part = saved.selected_part;
         if (saved.master_level <= 127u) s760.master_level = saved.master_level;
     }
@@ -377,7 +377,7 @@ static void app_main(void)
         }
         if (buttons & (1u << BTN_SAVE)) {
             saved.magic = 0x76u;
-            saved.octave = (uint8_t)(s760.octave + 2u);
+            saved.octave = (uint8_t)((int32_t)s760.octave + 2);
             saved.selected_part = s760.selected_part;
             saved.master_level = s760.master_level;
             if (settings_save(&saved, sizeof saved) == 0) s760.dirty = 0;
