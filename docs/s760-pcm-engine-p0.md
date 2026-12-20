@@ -27,7 +27,7 @@ Fine tuning uses a first-order integer cents correction (578 parts per million p
 Run from repository root:
 
 ```sh
-./tests/run_s760_pcm_tests.sh
+sh tests/run_s760_pcm_tests.sh
 ```
 
 The test suite covers descriptor and loop validation, root/octave pitch steps, forward loop wrap, left pan, release completion, All Notes Off, voice stealing, invalid starts, silence and output saturation.
