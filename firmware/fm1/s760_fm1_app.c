@@ -113,6 +113,7 @@ typedef struct {
 
 static s760_state_t s760;
 static uint8_t key_note[S760_KEYS];
+static uint8_t key_channel[S760_KEYS];
 static uint32_t key_prev;
 static uint8_t last_rx_note = 0;
 static uint8_t last_rx_channel = 0;
@@ -274,9 +275,10 @@ static void s760_send_key(uint32_t key, uint8_t on)
     if (n > 127u) n = 127u;
     if (on) {
         key_note[key] = (uint8_t)n;
-        midi_send((uint8_t)(0x90u | S760_MIDI_CH), (uint8_t)n, 100u);
+            key_channel[key] = s760.parts[s760.selected_part].midi_channel;
+        midi_send((uint8_t)(0x90u | key_channel[key]), (uint8_t)n, 100u);
     } else {
-        midi_send((uint8_t)(0x80u | S760_MIDI_CH), key_note[key], 0u);
+        midi_send((uint8_t)(0x80u | key_channel[key]), key_note[key], 0u);
     }
 }
 
@@ -369,10 +371,6 @@ static void app_main(void)
         }
         if (buttons & (1u << BTN_GLO)) {
             s760.mode = S760_SYSTEM;
-            screen_dirty = 1;
-        }
-        if (buttons & (1u << BTN_FX)) {
-            s760.mode = S760_DISK; /* reserved utility key: no fictitious FX engine */
             screen_dirty = 1;
         }
         if (buttons & (1u << BTN_SAVE)) {
