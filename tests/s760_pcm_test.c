@@ -1,0 +1,114 @@
+#include "../firmware/common/s760_pcm.h"
+
+#include <assert.h>
+#include <limits.h>
+#include <stdio.h>
+
+static const int16_t ramp[] = {0, 1000, 2000, 3000, 4000, 5000, 6000, 7000};
+static const s760_pcm_sample_t sample = {
+    ramp, 8u, 48000u, 2u, 6u, 60u, 0, 1u
+};
+
+static void test_validation(void)
+{
+    s760_pcm_sample_t bad = sample;
+    assert(s760_pcm_sample_valid(&sample));
+    bad.pcm = NULL;
+    assert(!s760_pcm_sample_valid(&bad));
+    bad = sample; bad.frames = 0u;
+    assert(!s760_pcm_sample_valid(&bad));
+    bad = sample; bad.loop_end = 9u;
+    assert(!s760_pcm_sample_valid(&bad));
+    bad = sample; bad.loop_start = 6u; bad.loop_end = 6u;
+    assert(!s760_pcm_sample_valid(&bad));
+}
+
+static void test_pitch(void)
+{
+    uint64_t root = s760_pcm_pitch_step(48000u, 48000u, 60u, 60u, 0);
+    uint64_t up = s760_pcm_pitch_step(48000u, 48000u, 72u, 60u, 0);
+    uint64_t down = s760_pcm_pitch_step(48000u, 48000u, 48u, 60u, 0);
+    assert(root == S760_PCM_Q32_ONE);
+    assert(up == root * 2u);
+    assert(down * 2u == root);
+    assert(s760_pcm_pitch_step(0u, 48000u, 60u, 60u, 0) == 0u);
+    assert(s760_pcm_pitch_step(48000u, 48000u, 60u, 60u, 101) == 0u);
+}
+
+static void test_render_loop_and_pan(void)
+{
+    s760_pcm_engine_t e;
+    int32_t out[20];
+    s760_pcm_init(&e, 48000u, 10u);
+    assert(s760_pcm_note_on(&e, &sample, 60u, 127u, -64) == 0);
+    s760_pcm_render(&e, out, 10u);
+    assert(out[0] == 0 && out[1] == 0);
+    assert(out[2] == 1000 && out[3] == 0);
+    assert(out[4] == 2000 && out[5] == 0);
+    assert(out[6] == 3000 && out[7] == 0);
+    assert(out[8] == 4000 && out[9] == 0);
+    assert(out[10] == 5000 && out[11] == 0);
+    assert(out[12] == 2000 && out[13] == 0);
+    assert(out[14] == 3000 && out[15] == 0);
+    assert(s760_pcm_active_voices(&e) == 1u);
+}
+
+static void test_release_and_all_notes_off(void)
+{
+    s760_pcm_engine_t e;
+    int32_t out[2];
+    uint32_t i;
+    s760_pcm_init(&e, 1000u, 4u);
+    assert(s760_pcm_note_on(&e, &sample, 60u, 127u, 0) == 0);
+    s760_pcm_note_off(&e, 60u);
+    for (i = 0u; i < 8u; ++i) s760_pcm_render(&e, out, 1u);
+    assert(s760_pcm_active_voices(&e) == 0u);
+    assert(out[0] == 0 && out[1] == 0);
+    assert(s760_pcm_note_on(&e, &sample, 61u, 100u, 0) == 0);
+    s760_pcm_all_notes_off(&e);
+    for (i = 0u; i < 8u; ++i) s760_pcm_render(&e, out, 1u);
+    assert(s760_pcm_active_voices(&e) == 0u);
+}
+
+static void test_voice_steal_and_invalid_start(void)
+{
+    s760_pcm_engine_t e;
+    unsigned i;
+    s760_pcm_init(&e, 48000u, 20u);
+    assert(s760_pcm_note_on(&e, &sample, 60u, 100u, 0) >= 0);
+    for (i = 1u; i < S760_PCM_MAX_VOICES; ++i)
+        assert(s760_pcm_note_on(&e, &sample, (uint8_t)(60u + i), 100u, 0) >= 0);
+    assert(s760_pcm_active_voices(&e) == S760_PCM_MAX_VOICES);
+    s760_pcm_note_off(&e, 60u);
+    assert(s760_pcm_note_on(&e, &sample, 80u, 100u, 0) >= 0);
+    assert(s760_pcm_active_voices(&e) == S760_PCM_MAX_VOICES);
+    assert(s760_pcm_note_on(&e, NULL, 60u, 100u, 0) == -1);
+    assert(s760_pcm_note_on(&e, &sample, 60u, 0u, 0) == -1);
+}
+
+static void test_silence_and_saturation(void)
+{
+    s760_pcm_engine_t e;
+    int32_t out[4];
+    int16_t loud[] = {INT16_MAX, INT16_MAX, INT16_MAX, INT16_MAX};
+    s760_pcm_sample_t loud_sample = {loud, 4u, 48000u, 0u, 0u, 60u, 0, 0u};
+    s760_pcm_init(&e, 48000u, 10u);
+    s760_pcm_render(&e, out, 2u);
+    assert(out[0] == 0 && out[1] == 0 && out[2] == 0 && out[3] == 0);
+    assert(s760_pcm_note_on(&e, &loud_sample, 60u, 127u, 0) >= 0);
+    assert(s760_pcm_note_on(&e, &loud_sample, 60u, 127u, 0) >= 0);
+    s760_pcm_render(&e, out, 2u);
+    assert(out[0] == INT16_MAX && out[1] == INT16_MAX);
+}
+
+int main(void)
+{
+    test_validation();
+    test_pitch();
+    test_render_loop_and_pan();
+    test_release_and_all_notes_off();
+    test_voice_steal_and_invalid_start();
+    test_silence_and_saturation();
+    puts("s760_pcm: all tests passed");
+    return 0;
+}
