@@ -213,7 +213,9 @@ static void s760_draw(void)
     lcd_fill(0, 0, 240, 240, S760_BG);
     lcd_fill(0, 0, 240, 28, S760_PANEL);
     draw_text_box(6, 3, 170, &FONT_S, mode_name[s760.mode], S760_BRIGHT, 0);
-    draw_text_box(176, 3, 58, &FONT_S, s760.dirty ? "*" : "OK", s760.dirty ? S760_AMBER : S760_DIM, 2);
+    draw_text_box(176, 3, 58, &FONT_S,
+                   s760.save_failed ? "SAVE ERR" : (s760.save_requested ? "WAIT" : (s760.dirty ? "*" : "OK")),
+                   s760.save_failed ? S760_RED : (s760.save_requested || s760.dirty ? S760_AMBER : S760_DIM), 2);
 
     /* Compact hierarchy breadcrumb: current object context, never a fake
      * claim that the full S-760 storage parser is already implemented. */
