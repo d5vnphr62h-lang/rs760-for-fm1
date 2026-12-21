@@ -110,6 +110,19 @@ class ProtocolTests(unittest.TestCase):
             with self.assertRaises(ProtocolError):
                 upload(port, [(0, valid_slot())], STORE_MAGIC)
 
+    def test_noncanonical_7bit_high_map_and_crc_are_rejected(self):
+        from tools.s760_s7_upload import crc16
+        wire = bytearray(encode_frame(DATA, 0x1234, 7, 1, 0, b"\x01"))
+        wire[17] |= 0x02  # unused high-map bit in the final one-byte group
+        value = crc16(bytes(wire[4:-4]))
+        wire[-4:-1] = bytes(((value >> 14) & 0x7F, (value >> 7) & 0x7F, value & 0x7F))
+        with self.assertRaises(ProtocolError):
+            decode_frame(bytes(wire))
+        wire = bytearray(encode_frame(HELLO, 0x1234, 7, 0x7F))
+        wire[-4] |= 0x04  # CRC field must fit uint16, not merely 21 bits
+        with self.assertRaises(ProtocolError):
+            decode_frame(bytes(wire))
+
     def test_24_8_loop_bounds_and_sentinel(self):
         image = bytearray(valid_slot())
         validate_slot(bytes(image), STORE_MAGIC)
