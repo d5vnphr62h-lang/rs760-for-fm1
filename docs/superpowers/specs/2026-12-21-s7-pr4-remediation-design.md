@@ -18,9 +18,14 @@ Close protocol-level defects without adding a target flash adapter or claiming h
 - Apply identical S7PG v1 raw 24.8 bounds and sentinel rules in packer, uploader, and C validator.
 - Validate ACK slot, header offset, and payload offset.
 - Bound ZIP/JSON ingestion.
+- Reject noncanonical 7-bit high-map and CRC16 upper bits identically in C and Python.
+- Define strict ABORT payload/offset/sequence behavior with lost-ACK recovery.
 
 ## S7PG v1 loop semantics
 All five loop-position fields are unsigned 32-bit 24.8 values. Maximum legal coordinate is `frames << 8`, calculated only after proving `frames <= UINT32_MAX / 256`. Start point is in `[0, frames << 8]`. Sustain and release loops are disabled only by `(0,0)`; otherwise `0 < start < end <= frames << 8`. Half-zero pairs are invalid.
+
+## ABORT semantics
+ABORT requires an empty payload and zero offset. Its sequence must be within the inclusive interval from the transaction's BEGIN sequence through the current next-expected sequence. This permits abort after a lost BEGIN or most-recent DATA ACK without allowing a sequence outside the active transaction. ABORT cannot clear FAULTED; only a controlled platform reset after the platform independently restores a safe state may recover that latch.
 
 ## Storage lifecycle
 The core tracks NORMAL, QUIESCE_REQUESTED, QUIESCED, STORAGE_ACTIVE, RESTORE, NORMAL. Quiesce returns 1 for acquired, 0 for timeout after cancelling the request and reopening Note On admission, or -1 for uncertain/error. Uncertain/error and all post-acquire paths enter RESTORE. Failed restore latches FAULTED and prevents future storage commits. Timeout is the only direct return to NORMAL, under the callback's rollback guarantee.
