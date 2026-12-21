@@ -31,7 +31,7 @@ from tools.s760_sample_pack import validate_loop_metadata as validate_packer_loo
 
 
 class FakePort:
-    def __init__(self, slot_delta=0, header_delta=0, payload_delta=0, drop_first=0, drop_command=None, drop_command_count=0):
+    def __init__(self, slot_delta=0, header_delta=0, payload_delta=0, drop_first=0, drop_command=None, drop_command_count=0, nak_command=None, nak_status=0, nak_command_count=0):
         self.sent = []
         self.last = None
         self.slot_delta = slot_delta
@@ -40,6 +40,9 @@ class FakePort:
         self.drop_remaining = drop_first
         self.drop_command = drop_command
         self.drop_command_remaining = drop_command_count
+        self.nak_command = nak_command
+        self.nak_status = nak_status
+        self.nak_command_remaining = nak_command_count
 
     def send(self, message):
         self.last = message
@@ -59,6 +62,11 @@ class FakePort:
             ack_offset = SLOT_BYTES
         else:
             ack_offset = 0
+        if command == self.nak_command and self.nak_command_remaining:
+            self.nak_command_remaining -= 1
+            nak_payload = bytes([self.nak_status, (ack_offset >> 14) & 0x7F,
+                                 (ack_offset >> 7) & 0x7F, ack_offset & 0x7F])
+            return encode_frame(0x71, session, seq, slot, ack_offset, nak_payload)
         header_offset = ack_offset + self.header_delta
         payload_offset = ack_offset + self.payload_delta
         return encode_frame(ACK, session, seq, slot + self.slot_delta, header_offset,
@@ -131,6 +139,21 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(abort[2], 1)  # original BEGIN sequence: lost ACK recovery
         self.assertEqual(abort[4], 0)
         self.assertEqual(abort[5], b"")
+
+    def test_uploader_retries_commit_after_temporary_not_silent_nak(self):
+        port = FakePort(nak_command=COMMIT, nak_status=27, nak_command_count=1)
+        upload(port, [(0, valid_slot())], STORE_MAGIC, timeout=0.01, retries=1)
+        commits = [frame for frame in port.sent if decode_frame(frame)[0] == COMMIT]
+        self.assertEqual(len(commits), 2)
+        self.assertEqual(commits[0], commits[1])
+
+    def test_uploader_does_not_retry_fatal_commit_nak(self):
+        port = FakePort(nak_command=COMMIT, nak_status=28, nak_command_count=1)
+        with self.assertRaises(ProtocolError):
+            upload(port, [(0, valid_slot())], STORE_MAGIC, timeout=0.01, retries=3)
+        commands = [decode_frame(frame)[0] for frame in port.sent]
+        self.assertEqual(commands.count(COMMIT), 1)
+        self.assertEqual(commands[-1], 5)  # ABORT after fatal flash error
 
     def test_uploader_rejects_ack_slot_and_offset_mismatches(self):
         for port in (FakePort(slot_delta=-1), FakePort(header_delta=1), FakePort(payload_delta=1)):
