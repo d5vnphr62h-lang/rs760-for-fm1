@@ -44,7 +44,7 @@ int main(void)
     uint8_t stage[S760_S7_SLOT_BYTES], image[S760_S7_SLOT_BYTES], bad[S760_S7_SLOT_BYTES];
     uint8_t begin[6], chunk[192]; fake_t f={1,0u,0u};
     s760_s7_ops_t ops={silent_fn,write_fn,&f}; s760_s7_context_t c;
-    uint32_t crc; uint32_t off; uint16_t seq; unsigned i;
+    uint32_t crc; uint32_t off; uint16_t seq;
     s760_s7_init(&c,stage,sizeof stage,&ops);
     memset(image,0xFF,sizeof image);
     image[0]=(uint8_t)S760_S7_RECORD_MAGIC; image[1]=(uint8_t)(S760_S7_RECORD_MAGIC>>8);
