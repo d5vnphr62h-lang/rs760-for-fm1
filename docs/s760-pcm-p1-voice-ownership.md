@@ -61,7 +61,7 @@ Precondition: compared live voice ages are never separated by 2^31 or more activ
 - The advertised transposition range is -60..+60 semitones, inclusive.
 - Both endpoints must return valid nonzero phase steps when rates and tuning are valid.
 - Values outside the range must reject.
-- Current P0 guard rejects some valid endpoint values because it rejects octave count 4; correct the boundary without introducing unsigned-shift overflow.
+- The implementation accepts both inclusive endpoints (five octaves) and rejects values outside the range before shifting; host tests cover both boundaries.
 - Fine tune target: maximum absolute error <= 0.5 cent over integer cents -100..+100, measured against a high-precision reference. The current exhaustive host test reports a worst observed error of 0.152162 cent at -100 cents.
 - Rate scaling must not reject a representable final phase step merely because the intermediate `ratio * source_rate` product would overflow uint64_t. Use quotient/remainder decomposition and explicit overflow checks on the final sum.
 - Avoid floating-point and transcendental operations in the audio render callback. A fixed-point lookup/interpolation or equivalently bounded integer method is acceptable.
