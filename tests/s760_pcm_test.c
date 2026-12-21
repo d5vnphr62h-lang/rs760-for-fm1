@@ -113,6 +113,50 @@ static void test_voice_age_counter_wrap(void)
     assert(e.voices[1].note == 61u);
 }
 
+
+static void test_channel_fifo_and_handles(void)
+{
+    s760_pcm_engine_t e;
+    s760_voice_handle_t h1, h2, h_other, stale;
+    int slot;
+    s760_pcm_init(&e, 48000u, 100u);
+
+    h1 = s760_pcm_note_on_owned(&e, &sample, 0u, 60u, 100u, 0);
+    h2 = s760_pcm_note_on_owned(&e, &sample, 0u, 60u, 100u, 0);
+    h_other = s760_pcm_note_on_owned(&e, &sample, 1u, 60u, 100u, 0);
+    assert(h1 != S760_VOICE_HANDLE_INVALID);
+    assert(h2 != S760_VOICE_HANDLE_INVALID && h2 != h1);
+    assert(h_other != S760_VOICE_HANDLE_INVALID);
+    assert(s760_pcm_note_off_channel(&e, 0u, 60u) == 0);
+    assert(e.voices[h1 & 3u].releasing == 1u);
+    assert(e.voices[h2 & 3u].releasing == 0u);
+    assert(e.voices[h_other & 3u].releasing == 0u);
+    assert(s760_pcm_note_off_channel(&e, 0u, 60u) == 0);
+    assert(e.voices[h2 & 3u].releasing == 1u);
+    assert(s760_pcm_note_off_channel(&e, 0u, 60u) == -1);
+    assert(s760_pcm_note_off_handle(&e, h_other) == 0);
+    assert(e.voices[h_other & 3u].releasing == 1u);
+    assert(s760_pcm_note_off_handle(&e, h_other) == -1);
+
+    /* A handle must not target a later activation that reuses its slot. */
+    s760_pcm_init(&e, 48000u, 100u);
+    stale = s760_pcm_note_on_owned(&e, &sample, 2u, 64u, 100u, 0);
+    assert(stale != S760_VOICE_HANDLE_INVALID);
+    assert(s760_pcm_note_off_handle(&e, stale) == 0);
+    slot = (int)(stale & 3u);
+    e.voices[slot].active = 0u; /* deterministic slot-reuse fixture */
+    {
+        s760_voice_handle_t fresh = s760_pcm_note_on_owned(&e, &sample, 2u, 65u, 100u, 0);
+        assert(fresh != S760_VOICE_HANDLE_INVALID && fresh != stale);
+        assert(s760_pcm_note_off_handle(&e, stale) == -1);
+        assert(e.voices[fresh & 3u].releasing == 0u);
+        assert(s760_pcm_note_off_handle(&e, fresh) == 0);
+    }
+    assert(s760_pcm_all_notes_off_channel(&e, 2u) == 0);
+    assert(s760_pcm_note_on_owned(&e, &sample, 16u, 60u, 100u, 0) ==
+           S760_VOICE_HANDLE_INVALID);
+}
+
 static void test_silence_and_saturation(void)
 {
     s760_pcm_engine_t e;
@@ -162,6 +206,7 @@ int main(void)
     test_render_bounds();
     test_fractional_pitch_and_right_pan();
     test_voice_age_counter_wrap();
+    test_channel_fifo_and_handles();
     puts("s760_pcm: all tests passed");
     return 0;
 }
