@@ -81,6 +81,7 @@ The portable core tracks `NORMAL → QUIESCE_REQUESTED → QUIESCED → STORAGE_
 - `storage_restore(user)`: return 1 only after audio/MIDI admission is fully restored. On failure it must leave the platform in its safest gated/muted state; the core latches `FAULTED` and rejects later BEGIN/COMMIT operations.
 - Every successful quiesce is followed by RESTORE whether the writer succeeds or fails. An uncertain quiesce result also invokes RESTORE. Failed restore is reported as `ERR_RESTORE`, not success or NORMAL. Timeout is the sole direct return to NORMAL because the callback contract requires rollback before returning; the complete RAM-staged image remains available for a later COMMIT retry.
 - Storage write is synchronous; ABORT applies only before COMMIT enters QUIESCE_REQUESTED.
+- The platform must serialize every call to `s760_s7_handle()` and `s760_s7_abort()` through one owner task or lock. MIDI receive, inactivity timers, disconnect handlers, and storage callbacks must enqueue abort requests rather than call the API concurrently or re-entrantly. The core ignores a re-entrant abort while storage state is `QUIESCE_REQUESTED`, `QUIESCED`, `STORAGE_ACTIVE`, or `RESTORE`; this guard is defense in depth and does not replace platform serialization.
 - No physical adapter is implemented by this change.
 
 ## 7. Firmware integration contract
