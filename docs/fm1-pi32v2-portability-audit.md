@@ -158,3 +158,23 @@ References:
 - https://github.com/zvenson/dinghy/blob/14cda7a85d867d9fce7fdc1359b811866cad360e/docs/API.md
 
 No platform source was vendored, no application source was changed, and no target build or flash was performed during this compatibility check.
+
+
+## 9. FM-1 keyboard event correctness
+
+A source review found that the original app polled only `fm1_in.notes` and inferred Note On from a held-state transition. That can miss a press/release occurring between main-loop passes. The platform exposes `fm1_input_note_edges()` specifically to retain key press edges between polls.
+
+A second issue existed when the app forcibly released held notes before changing octave or Part: resetting the local held mask caused the still-physically-held key to be interpreted as a fresh press on the next loop pass, generating an unintended Note On on the new channel or octave.
+
+The correction adds `firmware/common/s760_key_state.h`:
+- consumes the platform's retained key press-edge mask and current 27-bit held mask;
+- emits a balanced Note On/Note Off pair for a press+release between main-loop passes;
+- tracks active notes separately from physically suppressed keys;
+- after a forced release, suppresses still-held keys until their next physical release or a newly observed press edge;
+- preserves the physical key LEDs as a direct reflection of `fm1_in.notes`.
+
+The helper is independent of platform hardware and has host tests for normal press/hold/release, missed-loop short taps, forced release while held, release/re-press between polls, 27-bit masking and null safety. The strict host test runner now executes both the PCM suite and the keyboard-state suite.
+
+The old Dinghy 0.3 fork and upstream 0.6.1 both expose `fm1_input_note_edges()`; this correction does not introduce a new API-version dependency.
+
+This remains a MIDI event correctness improvement only. It does not enable PCM audio, change sample storage, or authorize a hardware flash.
