@@ -3,8 +3,8 @@ import unittest
 import zlib
 
 from tools.s760_s7_upload import (
-    DATA, SLOT_BYTES, SLOT_MAGIC, STORE_MAGIC,
-    ProtocolError, decode_frame, encode_frame, pack7, unpack7, validate_slot,
+    ACK, BEGIN, COMMIT, DATA, HELLO, SLOT_BYTES, SLOT_MAGIC, STORE_MAGIC,
+    ProtocolError, decode_frame, encode_frame, pack7, unpack7, upload, validate_slot,
 )
 
 
@@ -23,6 +23,26 @@ def valid_slot():
     return bytes(image)
 
 
+class FakePort:
+    def __init__(self):
+        self.sent = []
+        self.last = None
+
+    def send(self, message):
+        self.last = message
+        self.sent.append(message)
+
+    def receive(self, timeout):
+        command, session, seq, offset, payload = decode_frame(self.last)
+        if command == DATA:
+            ack_offset = offset + len(payload)
+        elif command == COMMIT:
+            ack_offset = SLOT_BYTES
+        else:
+            ack_offset = 0
+        return encode_frame(ACK, session, seq, 0, ack_offset, bytes(4))
+
+
 class ProtocolTests(unittest.TestCase):
     def test_7bit_all_byte_values(self):
         raw = bytes(range(256))
@@ -38,6 +58,10 @@ class ProtocolTests(unittest.TestCase):
         damaged[-5] ^= 1
         with self.assertRaises(ProtocolError):
             decode_frame(bytes(damaged))
+        wrong_version = bytearray(wire)
+        wrong_version[4] = 2
+        with self.assertRaises(ProtocolError):
+            decode_frame(bytes(wrong_version))
 
     def test_slot_record_and_corrupt_crc(self):
         image = valid_slot()
@@ -48,6 +72,25 @@ class ProtocolTests(unittest.TestCase):
         bad[12] ^= 1
         with self.assertRaises(ProtocolError):
             validate_slot(bytes(bad), STORE_MAGIC)
+        bad_version = bytearray(image)
+        bad_version[16] = 2
+        payload_len = struct.unpack_from("<I", bad_version, 4)[0]
+        struct.pack_into("<I", bad_version, 8,
+                         zlib.crc32(bad_version[12:12 + payload_len]) & 0xFFFFFFFF)
+        with self.assertRaises(ProtocolError):
+            validate_slot(bytes(bad_version), STORE_MAGIC)
+
+    def test_host_uploader_sends_complete_sequential_slot(self):
+        port = FakePort()
+        upload(port, [(0, valid_slot())], STORE_MAGIC)
+        frames = [decode_frame(frame) for frame in port.sent]
+        self.assertEqual(frames[0][0], HELLO)
+        self.assertEqual(frames[1][0], BEGIN)
+        data = [frame for frame in frames if frame[0] == DATA]
+        self.assertEqual(len(data), 86)
+        self.assertEqual([frame[3] for frame in data],
+                         [n * 192 for n in range(86)])
+        self.assertEqual(frames[-1][0], COMMIT)
 
     def test_size_and_padding_rejected(self):
         with self.assertRaises(ProtocolError):
