@@ -1,10 +1,15 @@
+import json
 import struct
+import tempfile
 import unittest
+import warnings
+import zipfile
 import zlib
+from pathlib import Path
 
 from tools.s760_s7_upload import (
     ACK, BEGIN, COMMIT, DATA, HELLO, SLOT_BYTES, SLOT_MAGIC, STORE_MAGIC,
-    ProtocolError, decode_frame, encode_frame, pack7, unpack7, upload, validate_slot,
+    ProtocolError, decode_frame, encode_frame, load_bank, pack7, unpack7, upload, validate_slot,
 )
 
 
@@ -21,6 +26,8 @@ def valid_slot():
                      zlib.crc32(payload) & 0xFFFFFFFF)
     image[12:12 + len(payload)] = payload
     return bytes(image)
+
+from tools.s760_sample_pack import validate_loop_metadata as validate_packer_loop_metadata
 
 
 class FakePort:
@@ -117,6 +124,25 @@ class ProtocolTests(unittest.TestCase):
         struct.pack_into("<I", image, 8, zlib.crc32(image[12:12 + length]) & 0xFFFFFFFF)
         with self.assertRaises(ProtocolError):
             validate_slot(bytes(image), STORE_MAGIC)
+
+    def test_packer_uses_same_24_8_bounds(self):
+        validate_packer_loop_metadata(1, 256, 1, 256, 0, 0)
+        with self.assertRaises(ValueError):
+            validate_packer_loop_metadata(1, 257, 0, 0, 0, 0)
+        with self.assertRaises(ValueError):
+            validate_packer_loop_metadata(1, 1, 1, 0, 0, 0)
+
+    def test_bank_json_root_and_archive_bounds(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "bad.s7bank"
+            with zipfile.ZipFile(path, "w") as archive:
+                archive.writestr("bank.json", "[]")
+            with self.assertRaises(ProtocolError):
+                load_bank(path)
+            with zipfile.ZipFile(path, "w") as archive:
+                archive.writestr("bank.json", " " * 65537)
+            with self.assertRaises(ProtocolError):
+                load_bank(path)
 
     def test_size_and_padding_rejected(self):
         with self.assertRaises(ProtocolError):
