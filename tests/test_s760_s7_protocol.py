@@ -118,12 +118,13 @@ class ProtocolTests(unittest.TestCase):
         struct.pack_into("<I", image, 8, zlib.crc32(image[12:12 + length]) & 0xFFFFFFFF)
         with self.assertRaises(ProtocolError):
             validate_slot(bytes(image), STORE_MAGIC)
-        image = bytearray(valid_slot())
-        struct.pack_into("<II", image, 36, 1, 0)  # half-zero sentinel is invalid
-        length = struct.unpack_from("<I", image, 4)[0]
-        struct.pack_into("<I", image, 8, zlib.crc32(image[12:12 + length]) & 0xFFFFFFFF)
-        with self.assertRaises(ProtocolError):
-            validate_slot(bytes(image), STORE_MAGIC)
+        for loop_start, loop_end in ((1, 0), (0, 1)):
+            image = bytearray(valid_slot())
+            struct.pack_into("<II", image, 36, loop_start, loop_end)
+            length = struct.unpack_from("<I", image, 4)[0]
+            struct.pack_into("<I", image, 8, zlib.crc32(image[12:12 + length]) & 0xFFFFFFFF)
+            with self.assertRaises(ProtocolError):
+                validate_slot(bytes(image), STORE_MAGIC)
 
     def test_packer_uses_same_24_8_bounds(self):
         validate_packer_loop_metadata(1, 256, 1, 256, 0, 0)
