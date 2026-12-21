@@ -350,6 +350,13 @@ static void test_render_bounds(void)
     assert(out[0] == 123 && out[1] == 456);
     assert(s760_pcm_render(&e, NULL, 0u) == -1);
     assert(s760_pcm_render(&e, NULL, 1u) == -1);
+    /* A NULL engine is an invalid argument; reject before touching output. */
+    out[0] = 123;
+    out[1] = 456;
+    assert(s760_pcm_render(NULL, out, 0u) == -1);
+    assert(out[0] == 123 && out[1] == 456);
+    assert(s760_pcm_render(NULL, out, 1u) == -1);
+    assert(out[0] == 123 && out[1] == 456);
 }
 
 int main(void)
