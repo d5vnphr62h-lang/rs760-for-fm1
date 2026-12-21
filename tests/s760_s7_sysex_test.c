@@ -48,6 +48,7 @@ static uint8_t send(s760_s7_context_t *c, uint8_t cmd, uint32_t sid, uint16_t se
     put7(&m[15],2,len); if (len) e=pack7(p,len,&m[17]);
     n=17u+e; crc=s760_s7_crc16(&m[4],n-4u); put7(&m[n],3,crc); m[n+3u]=0xF7;
     assert(s760_s7_handle(c,m,n+4u,r,sizeof r,&rn)==1 && rn>=21u);
+    if (r[5] == S760_S7_CMD_NAK) fprintf(stderr,"NAK cmd=%u status=%u seq=%u offset=%lu received=%lu\\n",cmd,r[18],seq,(unsigned long)off,(unsigned long)c->received);
     return r[5];
 }
 int main(void)
