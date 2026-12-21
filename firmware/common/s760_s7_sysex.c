@@ -70,8 +70,11 @@ static size_t unpack7(const uint8_t *src, size_t src_bytes,
     size_t si = 0u, di = 0u;
     while (si < src_bytes && di < dst_bytes) {
         uint8_t high = src[si++];
+        size_t remaining = dst_bytes - di;
+        unsigned group = remaining < 7u ? (unsigned)remaining : 7u;
         unsigned j;
-        for (j = 0u; j < 7u && si < src_bytes && di < dst_bytes; ++j)
+        if ((high >> group) != 0u) return 0u;
+        for (j = 0u; j < group; ++j)
             dst[di++] = (uint8_t)(src[si++] | (((high >> j) & 1u) << 7));
     }
     return (si == src_bytes && di == dst_bytes) ? di : 0u;
@@ -126,7 +129,11 @@ static int parse_frame(const uint8_t *m, size_t n, s7_frame_t *f)
     if (f->raw_length != 0u &&
         unpack7(&m[17], enc_bytes, f->payload, f->raw_length) == 0u) return 0;
     crc = s760_s7_crc16(&m[4], n - 4u - S7_CRC_BYTES - 1u);
-    got = (uint16_t)(get7(&m[n - 4u], 3u) & 0xFFFFu);
+    {
+        uint32_t encoded_crc = get7(&m[n - 4u], 3u);
+        if (encoded_crc > UINT16_MAX) return 0;
+        got = (uint16_t)encoded_crc;
+    }
     return crc == got;
 }
 
@@ -323,7 +330,13 @@ int s760_s7_handle(s760_s7_context_t *ctx, const uint8_t *message,
                 s760_s7_abort(ctx);
         }
     } else if (f.command == S760_S7_CMD_ABORT) {
-        if (!ctx->active || f.session != ctx->session) status = S760_S7_ERR_SESSION;
+        if (ctx->storage_state == S760_S7_STORAGE_FAULTED)
+            status = S760_S7_ERR_RESTORE;
+        else if (!ctx->active || f.session != ctx->session)
+            status = S760_S7_ERR_SESSION;
+        else if (f.raw_length != 0u || f.offset != 0u ||
+                 f.sequence != ctx->next_sequence)
+            status = S760_S7_ERR_LENGTH;
         else s760_s7_abort(ctx);
     } else status = S760_S7_ERR_COMMAND;
 
