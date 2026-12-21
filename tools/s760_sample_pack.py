@@ -160,6 +160,8 @@ def build_bank(manifest_path: Path, wav_zip_path: Path, sample_indices: list[int
     if len(set(sample_indices)) != len(sample_indices):
         raise PackError("sample indices must be unique")
 
+    if manifest_path.stat().st_size > MAX_MANIFEST_BYTES:
+        raise PackError(f"manifest exceeds {MAX_MANIFEST_BYTES} byte input limit")
     manifest_bytes = manifest_path.read_bytes()
     if len(manifest_bytes) > MAX_MANIFEST_BYTES:
         raise PackError(f"manifest exceeds {MAX_MANIFEST_BYTES} byte input limit")
