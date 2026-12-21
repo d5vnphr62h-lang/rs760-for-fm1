@@ -126,8 +126,11 @@ class ProtocolTests(unittest.TestCase):
         port = FakePort(drop_command=BEGIN, drop_command_count=2)
         with self.assertRaises(ProtocolError):
             upload(port, [(0, valid_slot())], STORE_MAGIC, timeout=0.01, retries=1)
-        self.assertEqual(decode_frame(port.sent[-1])[0], 5)  # ABORT
-        self.assertEqual(decode_frame(port.sent[-1])[4], 0)
+        abort = decode_frame(port.sent[-1])
+        self.assertEqual(abort[0], 5)  # ABORT
+        self.assertEqual(abort[2], 1)  # original BEGIN sequence: lost ACK recovery
+        self.assertEqual(abort[4], 0)
+        self.assertEqual(abort[5], b"")
 
     def test_uploader_rejects_ack_slot_and_offset_mismatches(self):
         for port in (FakePort(slot_delta=-1), FakePort(header_delta=1), FakePort(payload_delta=1)):
