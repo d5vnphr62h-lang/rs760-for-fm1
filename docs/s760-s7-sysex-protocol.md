@@ -13,7 +13,7 @@ The wire protocol carries a **logical slot number 0..7**, never a flash address.
 
 No wire field can select settings (\`0xFC000\`), blobs (\`0xF4000\`), OTA staging (\`0xE0000..0xE4FFF\`), or the unallocated gap. The handler API intentionally exposes \`write_slot(slot, ...)\`, not \`write(address, ...)\`. The adapter must independently range-check \`slot < 8\` and perform readback verification.
 
-The protocol requires the voice engine to report silent before BEGIN and again immediately before COMMIT. The platform write callback must recheck silence before erase. The existing unconditional \`s760_voices_silent()\` placeholder is **not** an acceptable adapter. No flash call is permitted from the audio ISR.
+BEGIN only stages a transaction in RAM; it does not request silence or storage access. Immediately before COMMIT, the core uses the storage-quiescence contract below. The existing unconditional `s760_voices_silent()` placeholder (always returns 1) remains explicitly unsuitable for physical integration. No flash call is permitted from the audio ISR.
 
 ## 2. Wire envelope
 
@@ -50,7 +50,7 @@ ACK status \`0\` is success; \`1\` is an idempotent duplicate. Error statuses ar
 ## 4. Transaction and recovery semantics
 
 1. Host validates the complete \`.s7bank\` archive before opening a MIDI port. It checks bank format/version, one-to-eight slots, exact 16 KiB image sizes, outer magic, payload length, payload CRC32, and erased (\`0xFF\`) padding.
-2. HELLO establishes protocol presence. BEGIN is accepted only when the engine is silent, slot is 0..7, the staging buffer is at least 16 KiB, and the declared image length is exactly 16 KiB.
+2. HELLO establishes protocol presence. BEGIN is accepted when the slot is 0..7, the staging buffer is at least 16 KiB, and the declared image length is exactly 16 KiB. BEGIN only reserves RAM staging; it does not gate audio or access flash.
 3. Firmware receives DATA strictly in increasing offset order into a 16 KiB RAM staging buffer. It does not erase flash while receiving. A repeated last DATA frame with the same sequence, offset, length, and bytes is ACKed as a duplicate. Conflicting duplicates, gaps, overlaps, stale sequence numbers, or out-of-range offsets are rejected.
 4. A repeated identical BEGIN is ACKed while the same transaction remains active. A repeated COMMIT after a successful commit is ACKed from a one-entry completed-transaction cache, making lost ACK recovery safe.
 5. COMMIT checks complete length, full-image CRC32, expected outer record magic, payload length, payload CRC32, and all-\`0xFF\` padding. It rechecks voice silence, then calls the slot-only platform callback.
