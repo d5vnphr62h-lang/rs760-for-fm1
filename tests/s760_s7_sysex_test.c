@@ -105,18 +105,31 @@ int main(void)
     crc=s760_s7_crc32(image,sizeof image);
     begin[0]=0u; begin[1]=0x40u; begin[2]=(uint8_t)crc;
     begin[3]=(uint8_t)(crc>>8); begin[4]=(uint8_t)(crc>>16); begin[5]=(uint8_t)(crc>>24);
-    /* ABORT is strict and malformed attempts leave the active session intact. */
+    /* ABORT validates shape, slot identity, session and inclusive sequence bounds. */
     begin[2]=(uint8_t)crc; begin[3]=(uint8_t)(crc>>8);
     begin[4]=(uint8_t)(crc>>16); begin[5]=(uint8_t)(crc>>24);
+    memset(chunk,0,sizeof chunk); chunk[0]=0x5Au;
     assert(send(&c,S760_S7_CMD_BEGIN,0xA55Au,10u,1u,0u,begin,6u)==S760_S7_CMD_ACK);
     assert(rejects_abort(&c,chunk,1u,11u,0u,1u) && c.active);
     assert(rejects_abort(&c,chunk,1u,11u,1u,0u) && c.active);
     assert(rejects_abort(&c,chunk,1u,9u,0u,0u) && c.active);
-    assert(rejects_abort(&c,chunk,1u,12u,0u,0u) && c.active);
-    assert(send(&c,S760_S7_CMD_ABORT,0xA55Au,10u,1u,0u,NULL,0u)==S760_S7_CMD_ACK);
+    assert(rejects_abort(&c,chunk,1u,11u,0u,0u) && c.active);
+    assert(send(&c,S760_S7_CMD_DATA,0xA55Au,11u,1u,0u,chunk,1u)==S760_S7_CMD_ACK);
+    assert(rejects_abort(&c,chunk,2u,12u,0u,0u));
+    assert(c.active && c.received==1u && stage[0]==0x5Au);
+    /* BEGIN@10 -> DATA@11 -> ABORT@12 proves the inclusive upper bound. */
+    assert(send(&c,S760_S7_CMD_ABORT,0xA55Au,12u,1u,0u,NULL,0u)==S760_S7_CMD_ACK);
     assert(!c.active && c.received==0u);
+
+    /* A future sequence is rejected after DATA; staging remains unchanged. */
     assert(send(&c,S760_S7_CMD_BEGIN,0xA55Bu,10u,1u,0u,begin,6u)==S760_S7_CMD_ACK);
-    assert(send(&c,S760_S7_CMD_ABORT,0xA55Bu,10u,1u,0u,NULL,0u)==S760_S7_CMD_ACK);
+    assert(send(&c,S760_S7_CMD_DATA,0xA55Bu,11u,1u,0u,chunk,1u)==S760_S7_CMD_ACK);
+    assert(rejects_abort(&c,chunk,1u,13u,0u,0u));
+    assert(c.active && c.received==1u && stage[0]==0x5Au);
+    /* Stale/replayed session cannot cancel the current active session. */
+    assert(send(&c,S760_S7_CMD_ABORT,0xA55Au,12u,1u,0u,NULL,0u)==S760_S7_CMD_NAK);
+    assert(c.active && c.session==0xA55Bu && c.received==1u && stage[0]==0x5Au);
+    assert(send(&c,S760_S7_CMD_ABORT,0xA55Bu,12u,1u,0u,NULL,0u)==S760_S7_CMD_ACK);
     assert(!c.active && c.received==0u);
 
     assert(send(&c,S760_S7_CMD_BEGIN,1u,0u,8u,0u,begin,6u)==S760_S7_CMD_NAK);
