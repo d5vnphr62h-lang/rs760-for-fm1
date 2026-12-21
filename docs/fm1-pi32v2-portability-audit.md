@@ -222,3 +222,25 @@ Sources:
 - https://github.com/jvitkauskas/pi32v2-isa/blob/058b89bb835d12b194a9f13f51ec153c1d6cc24b/docs/TOOLCHAIN.md
 - https://github.com/jvitkauskas/pi32v2-isa/blob/058b89bb835d12b194a9f13f51ec153c1d6cc24b/tools/dropin/make_dropin.sh
 - https://github.com/jvitkauskas/m-bootloader
+
+
+## 11. Sample archive capacity and storage decision
+
+The extracted manifest was recovered from the user's Library and analyzed directly. Manifest SHA-256:
+`636aedebddde8e8dcd6f4e0cd29aa482af3e5abcfd2b2a6dbce0b3d046db7d75`.
+
+- 647 mono samples extracted; 0 skipped.
+- Aggregate PCM payload: 55,857,472 bytes (53.27 MiB).
+- At the provisional 44.1 kHz assumption, aggregate duration is about 633.3 seconds (10.56 minutes). The manifest explicitly says 44.1 kHz is a majority-based inference; no per-sample rate field is decoded.
+- Two samples (indices 73 and 170) were clamped to allocated FAT-chain bytes because the declared parameter lengths exceeded their allocations.
+- Partial→Sample mapping: 859 references, 647 unique samples, no invalid references. Performance→Patch remains undecoded.
+
+The current Dinghy FM-1 storage API provides eight slots, four 4 KiB sectors each. With its 12-byte record header, the total payload across all eight slots is 130,976 bytes: about 1.49 seconds of 16-bit mono PCM or 5.94 seconds of theoretical 4-bit ADPCM at the provisional 44.1 kHz rate. The complete archive would still require about 13.32 MiB at a theoretical 4-bit ADPCM payload rate. The 336 KiB RAM pool cannot hold the full archive either.
+
+**Architecture decision:** the complete archive must remain host-resident; the FM-1 can hold only a selected persistent working set and RAM page cache. The audio ISR must read only immutable, validated RAM pages. Sample page loading, CRC verification and transport belong in the main loop. Flash writes are permitted only when all voices and release tails are silent.
+
+Important platform detail: the FM-1 flash map's broad data window is not the same as the app's store allow-list. The currently unassigned gap between the eight slots and OTA staging is not authorized storage; other firmware-family ports use the wider 0x97000..0xFBFFF data area. No new flash region is allocated in this change.
+
+The current app-facing MIDI queue does not expose platform SysEx to the application; SysEx is consumed by the update path. Therefore a host sample-page transport requires a separately reviewed change to the USB-MIDI SysEx demultiplexer, with explicit protection for M-UPGRADE/update traffic. The inspected USB Audio path is device-to-host recording, not host-to-device sample input. No sample transfer protocol has been implemented.
+
+See `docs/s760-sample-storage-design.md` for the detailed ADR, proposed page/cache flow, and acceptance tests.
