@@ -27,6 +27,15 @@ static int age_before(uint32_t a, uint32_t b)
     return (int32_t)(a - b) < 0;
 }
 
+#define HANDLE_SLOT_BITS 2u
+#define HANDLE_SLOT_MASK ((UINT32_C(1) << HANDLE_SLOT_BITS) - 1u)
+#define HANDLE_GENERATION_MASK (UINT32_MAX >> HANDLE_SLOT_BITS)
+
+static s760_voice_handle_t make_handle(uint32_t slot, uint32_t generation)
+{
+    return (generation << HANDLE_SLOT_BITS) | slot;
+}
+
 static int32_t saturate_q15(int64_t value)
 {
     if (value > INT16_MAX) return INT16_MAX;
@@ -89,8 +98,9 @@ void s760_pcm_init(s760_pcm_engine_t *e, uint32_t output_rate_hz, uint32_t relea
     e->release_ms = release_ms == 0u ? S760_PCM_DEFAULT_RELEASE_MS : release_ms;
 }
 
-int s760_pcm_note_on(s760_pcm_engine_t *e,
+static int note_on_internal(s760_pcm_engine_t *e,
                      const s760_pcm_sample_t *s,
+                     uint8_t channel,
                      uint8_t note,
                      uint8_t velocity,
                      int8_t pan)
@@ -118,10 +128,16 @@ int s760_pcm_note_on(s760_pcm_engine_t *e,
             if (age_before(e->voices[i].age, e->voices[chosen].age)) chosen = i;
     }
     v = &e->voices[chosen];
-    memset(v, 0, sizeof *v);
+    {
+        uint32_t generation = (v->generation + 1u) & HANDLE_GENERATION_MASK;
+        if (generation == 0u) generation = 1u;
+        memset(v, 0, sizeof *v);
+        v->generation = generation;
+    }
     v->sample = s;
     v->step_q32 = step;
     v->note = note;
+    v->channel = channel;
     v->velocity = velocity;
     v->pan = pan;
     v->active = 1u;
@@ -130,21 +146,91 @@ int s760_pcm_note_on(s760_pcm_engine_t *e,
     return (int)chosen;
 }
 
+int s760_pcm_note_on(s760_pcm_engine_t *e,
+                     const s760_pcm_sample_t *s,
+                     uint8_t note,
+                     uint8_t velocity,
+                     int8_t pan)
+{
+    return note_on_internal(e, s, 0u, note, velocity, pan);
+}
+
+s760_voice_handle_t s760_pcm_note_on_owned(s760_pcm_engine_t *e,
+                     const s760_pcm_sample_t *s,
+                     uint8_t channel,
+                     uint8_t note,
+                     uint8_t velocity,
+                     int8_t pan)
+{
+    int slot;
+    if (channel > 15u) return S760_VOICE_HANDLE_INVALID;
+    slot = note_on_internal(e, s, channel, note, velocity, pan);
+    if (slot < 0) return S760_VOICE_HANDLE_INVALID;
+    return make_handle((uint32_t)slot, e->voices[slot].generation);
+}
+
+static void begin_release(s760_pcm_engine_t *e, s760_pcm_voice_t *v)
+{
+    uint64_t total_frames;
+    if (v == NULL || !v->active || v->releasing) return;
+    total_frames = ((uint64_t)e->output_rate_hz * e->release_ms) / 1000u;
+    if (total_frames == 0u) total_frames = 1u;
+    v->releasing = 1u;
+    v->envelope_step_q16 = (uint32_t)(((uint64_t)v->envelope_q16 + total_frames - 1u) / total_frames);
+    if (v->envelope_step_q16 == 0u) v->envelope_step_q16 = 1u;
+}
+
+int s760_pcm_note_off_channel(s760_pcm_engine_t *e, uint8_t channel, uint8_t note)
+{
+    uint32_t i, chosen = S760_PCM_MAX_VOICES;
+    if (e == NULL || e->output_rate_hz == 0u || channel > 15u) return -1;
+    for (i = 0u; i < S760_PCM_MAX_VOICES; ++i) {
+        s760_pcm_voice_t *v = &e->voices[i];
+        if (v->active && !v->releasing && v->channel == channel && v->note == note &&
+            (chosen == S760_PCM_MAX_VOICES || age_before(v->age, e->voices[chosen].age)))
+            chosen = i;
+    }
+    if (chosen == S760_PCM_MAX_VOICES) return -1;
+    begin_release(e, &e->voices[chosen]);
+    return 0;
+}
+
+int s760_pcm_note_off_handle(s760_pcm_engine_t *e, s760_voice_handle_t handle)
+{
+    uint32_t slot, generation;
+    s760_pcm_voice_t *v;
+    if (e == NULL || e->output_rate_hz == 0u || handle == S760_VOICE_HANDLE_INVALID) return -1;
+    slot = handle & HANDLE_SLOT_MASK;
+    generation = handle >> HANDLE_SLOT_BITS;
+    if (slot >= S760_PCM_MAX_VOICES || generation == 0u) return -1;
+    v = &e->voices[slot];
+    if (!v->active || v->generation != generation || v->releasing) return -1;
+    begin_release(e, v);
+    return 0;
+}
+
+int s760_pcm_all_notes_off_channel(s760_pcm_engine_t *e, uint8_t channel)
+{
+    uint32_t i;
+    int released = 0;
+    if (e == NULL || e->output_rate_hz == 0u || channel > 15u) return -1;
+    for (i = 0u; i < S760_PCM_MAX_VOICES; ++i) {
+        s760_pcm_voice_t *v = &e->voices[i];
+        if (v->active && v->channel == channel && !v->releasing) {
+            begin_release(e, v);
+            ++released;
+        }
+    }
+    return released;
+}
+
 void s760_pcm_note_off(s760_pcm_engine_t *e, uint8_t note)
 {
     uint32_t i;
-    uint64_t total_frames;
     if (e == NULL || e->output_rate_hz == 0u) return;
-    total_frames = ((uint64_t)e->output_rate_hz * e->release_ms) / 1000u;
-    if (total_frames == 0u) total_frames = 1u;
-    for (i = 0u; i < S760_PCM_MAX_VOICES; ++i) {
-        s760_pcm_voice_t *v = &e->voices[i];
-        if (v->active && v->note == note && !v->releasing) {
-            v->releasing = 1u;
-            v->envelope_step_q16 = (uint32_t)(((uint64_t)v->envelope_q16 + total_frames - 1u) / total_frames);
-            if (v->envelope_step_q16 == 0u) v->envelope_step_q16 = 1u;
-        }
-    }
+    for (i = 0u; i < S760_PCM_MAX_VOICES; ++i)
+        if (e->voices[i].active && e->voices[i].note == note)
+            begin_release(e, &e->voices[i]);
 }
 
 void s760_pcm_all_notes_off(s760_pcm_engine_t *e)
@@ -152,7 +238,7 @@ void s760_pcm_all_notes_off(s760_pcm_engine_t *e)
     uint32_t i;
     if (e == NULL) return;
     for (i = 0u; i < S760_PCM_MAX_VOICES; ++i)
-        if (e->voices[i].active) s760_pcm_note_off(e, e->voices[i].note);
+        if (e->voices[i].active) begin_release(e, &e->voices[i]);
 }
 
 int s760_pcm_render(s760_pcm_engine_t *e, int32_t *out, uint32_t frames)
