@@ -12,6 +12,10 @@ extern "C" {
 #define S760_PCM_MAX_VOICES 4u
 #endif
 
+/* Voice handles reserve two slot bits; capacities above four are unsupported. */
+typedef char s760_pcm_voice_capacity_must_be_1_to_4[
+    (S760_PCM_MAX_VOICES >= 1u && S760_PCM_MAX_VOICES <= 4u) ? 1 : -1];
+
 #define S760_PCM_Q32_ONE UINT64_C(0x100000000)
 #define S760_PCM_DEFAULT_RELEASE_MS 120u
 #define S760_PCM_MAX_RENDER_FRAMES 256u
