@@ -27,5 +27,5 @@ jobs:
           cc -std=c99 -Wall -Wextra -Werror -pedantic -O1 \
             -fsanitize=address,undefined -fno-omit-frame-pointer \
             tests/s760_pcm_test.c firmware/common/s760_pcm.c \
-            -o /tmp/s760_pcm_test_sanitized
+            -o /tmp/s760_pcm_test_sanitized -lm
           /tmp/s760_pcm_test_sanitized
