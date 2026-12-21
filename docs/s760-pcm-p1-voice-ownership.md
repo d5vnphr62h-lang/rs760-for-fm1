@@ -37,7 +37,7 @@ int s760_pcm_all_notes_off_channel(
 - Channel is the normalized MIDI channel value 0..15.
 - One channel/note Note Off releases exactly one unreleased matching voice, oldest Note On first (FIFO).
 - A handle releases exactly the voice activation that produced it; invalid, stale, already released, or stolen handles have no effect and return failure.
-- Handles encode a two-bit voice slot and a 30-bit nonzero per-slot generation. The generation changes on every slot activation. Slot reuse does not make a prior handle valid again until the theoretical 30-bit generation cycle repeats for that same slot; applications must not retain handles indefinitely across billions of activations.
+- Handles encode a two-bit voice slot and a 30-bit nonzero per-slot generation. The public `S760_PCM_MAX_VOICES` configuration is therefore compile-time constrained to 1..4; larger values would not fit the handle slot field. The generation changes on every slot activation. Slot reuse does not make a prior handle valid again until the theoretical 30-bit generation cycle repeats for that same slot; applications must not retain handles indefinitely across billions of activations.
 - Generation rollover skips zero. A handle value of zero is always invalid. The finite generation field means absolute stale-handle uniqueness cannot be guaranteed across 2^30 activations of one slot; callers should retire handles when their note lifecycle ends.
 - All Notes Off is explicitly channel-scoped in the API above. The legacy all-engine panic operation remains available as `s760_pcm_all_notes_off()`.
 - `engine->voice_steals` increments whenever Note On replaces an already-active voice, including a voice already in release. It is reset by `s760_pcm_init()`.
@@ -77,13 +77,13 @@ Precondition: compared live voice ages are never separated by 2^31 or more activ
 | Loop | start=end; start>end; end>frames | Rejected |
 | Loop | start=0; end=frames; one-frame loop | Deterministic valid behavior |
 | Ownership | Same note on channels 1 and 2; Note Off channel 1 | Only channel 1 voice releases |
-| Ownership | All Notes Off channel 1 | All channel 1 voices release; other channels remain active |
+| Ownership | All Notes Off channel 1 | All channel 1 voices release; other channels remain active (positive multi-voice test) |
 | Ownership | Different notes on same channel | Only requested note releases |
 | Ownership | Duplicate same-channel/same-note Note Ons | FIFO one-at-a-time release |
 | Handle | Invalid, stale, released, stolen handle | No unrelated voice changes |
 | Handle | Slot reused after release/steal | Old handle remains invalid |
 | Age | Counter wraps UINT32_MAX to zero | Oldest selection remains correct |
-| Release | Note Off during release | No release restart/extension |
+| Release | Note Off during release | No release restart/extension (handle API rejects repeated release; envelope step remains unchanged) |
 | Allocator | All slots active | Deterministic steal policy |
 | Render | 0, 1, 255, 256 frames | Valid |
 | Render | 257 frames or NULL output | Error, output untouched |
