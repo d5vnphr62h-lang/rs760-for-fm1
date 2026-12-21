@@ -50,6 +50,34 @@ static uint8_t send(s760_s7_context_t *c, uint8_t cmd, uint32_t sid, uint16_t se
     assert(s760_s7_handle(c,m,n+4u,r,sizeof r,&rn)==1 && rn>=21u);
     return r[5];
 }
+
+static int rejects_noncanonical_frame(s760_s7_context_t *ctx, uint8_t high_map,
+                                      int corrupt_crc_top)
+{
+    uint8_t m[32], reply[64];
+    size_t n=23u, rn=0u;
+    uint16_t crc;
+    memset(m,0,sizeof m);
+    m[0]=0xF0; m[1]=0x7D; m[2]=0x53; m[3]=0x37;
+    m[4]=1u; m[5]=S760_S7_CMD_HELLO;
+    put7(&m[6],3u,1u); put7(&m[9],2u,0u);
+    m[11]=0x7Fu; put7(&m[12],3u,0u); put7(&m[15],2u,1u);
+    m[17]=high_map; m[18]=0u;
+    crc=s760_s7_crc16(&m[4],15u);
+    put7(&m[19],3u,crc);
+    if (corrupt_crc_top) m[19] |= 0x04u;
+    m[22]=0xF7u;
+    return s760_s7_handle(ctx,m,n,reply,sizeof reply,&rn)==0;
+}
+
+static int rejects_abort(s760_s7_context_t *ctx, uint8_t *chunk,
+                         uint8_t slot, uint16_t sequence,
+                         uint32_t offset, uint16_t length)
+{
+    return send(ctx,S760_S7_CMD_ABORT,0xA55Au,sequence,slot,offset,chunk,length)
+           == S760_S7_CMD_NAK;
+}
+
 int main(void)
 {
     uint8_t stage[S760_S7_SLOT_BYTES], image[S760_S7_SLOT_BYTES], bad[S760_S7_SLOT_BYTES];
@@ -57,6 +85,19 @@ int main(void)
     s760_s7_ops_t ops={quiesce_fn,restore_fn,write_fn,&f}; s760_s7_context_t c;
     uint32_t crc; uint32_t off; uint16_t seq;
     s760_s7_init(&c,stage,sizeof stage,&ops);
+    assert(rejects_noncanonical_frame(&c,0x02u,0));
+    assert(rejects_noncanonical_frame(&c,0x00u,1));
+
+    /* ABORT is strict and malformed attempts leave the active session intact. */
+    begin[2]=(uint8_t)crc; begin[3]=(uint8_t)(crc>>8);
+    begin[4]=(uint8_t)(crc>>16); begin[5]=(uint8_t)(crc>>24);
+    assert(send(&c,S760_S7_CMD_BEGIN,0xA55Au,0u,1u,0u,begin,6u)==S760_S7_CMD_ACK);
+    assert(rejects_abort(&c,chunk,1u,1u,0u,1u) && c.active);
+    assert(rejects_abort(&c,chunk,1u,1u,1u,0u) && c.active);
+    assert(rejects_abort(&c,chunk,1u,2u,0u,0u) && c.active);
+    assert(send(&c,S760_S7_CMD_ABORT,0xA55Au,1u,1u,0u,NULL,0u)==S760_S7_CMD_ACK);
+    assert(!c.active && c.received==0u);
+
     memset(chunk,0,sizeof chunk);
     memset(image,0xFF,sizeof image);
     image[0]=(uint8_t)S760_S7_RECORD_MAGIC; image[1]=(uint8_t)(S760_S7_RECORD_MAGIC>>8);
@@ -89,6 +130,7 @@ int main(void)
         if (!off) assert(send(&c,S760_S7_CMD_DATA,0x1234u,seq,3u,off,chunk,n)==S760_S7_CMD_ACK);
         off+=n; ++seq;
     }
+    assert(c.next_sequence == 16383u && seq == 16383u);
     f.quiesce_result=0;
     assert(send(&c,S760_S7_CMD_COMMIT,0x1234u,seq,3u,S760_S7_SLOT_BYTES,NULL,0u)==S760_S7_CMD_NAK);
     assert(f.writes==0u && c.storage_state==S760_S7_STORAGE_NORMAL);
