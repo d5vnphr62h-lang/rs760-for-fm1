@@ -99,7 +99,11 @@ int main(void)
     assert(send(&c,S760_S7_CMD_COMMIT,0x1234u,seq,3u,S760_S7_SLOT_BYTES,NULL,0u)==S760_S7_CMD_ACK);
 
     /* Recomputed image CRC must not bypass the inner record CRC. */
-    memcpy(bad,image,sizeof bad); bad[12]^=1u; crc=s760_s7_crc32(bad,sizeof bad);
+    memcpy(bad,image,sizeof bad); bad[36]=1u;
+    crc=s760_s7_crc32(&bad[12],46u);
+    bad[8]=(uint8_t)crc; bad[9]=(uint8_t)(crc>>8);
+    bad[10]=(uint8_t)(crc>>16); bad[11]=(uint8_t)(crc>>24);
+    crc=s760_s7_crc32(bad,sizeof bad);
     begin[2]=(uint8_t)crc; begin[3]=(uint8_t)(crc>>8);
     begin[4]=(uint8_t)(crc>>16); begin[5]=(uint8_t)(crc>>24);
     assert(send(&c,S760_S7_CMD_BEGIN,0x2222u,0u,2u,0u,begin,6u)==S760_S7_CMD_ACK);
@@ -115,6 +119,7 @@ int main(void)
     s760_s7_abort(&c); assert(!c.active && c.received==0u);
 
     /* A failed restore is latched and blocks later transactions. */
+    crc=s760_s7_crc32(image,sizeof image);
     begin[2]=(uint8_t)crc; begin[3]=(uint8_t)(crc>>8);
     begin[4]=(uint8_t)(crc>>16); begin[5]=(uint8_t)(crc>>24);
     f.restore_result=0;
