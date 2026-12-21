@@ -88,9 +88,11 @@ static void test_voice_steal_and_invalid_start(void)
     for (i = 1u; i < S760_PCM_MAX_VOICES; ++i)
         assert(s760_pcm_note_on(&e, &sample, (uint8_t)(60u + i), 100u, 0) >= 0);
     assert(s760_pcm_active_voices(&e) == S760_PCM_MAX_VOICES);
+    assert(e.voice_steals == 0u);
     s760_pcm_note_off(&e, 60u);
     assert(s760_pcm_note_on(&e, &sample, 80u, 100u, 0) >= 0);
     assert(s760_pcm_active_voices(&e) == S760_PCM_MAX_VOICES);
+    assert(e.voice_steals == 1u);
     assert(s760_pcm_note_on(&e, NULL, 60u, 100u, 0) == -1);
     assert(s760_pcm_note_on(&e, &sample, 60u, 0u, 0) == -1);
 }
@@ -155,6 +157,24 @@ static void test_channel_fifo_and_handles(void)
     assert(s760_pcm_all_notes_off_channel(&e, 2u) == 0);
     assert(s760_pcm_note_on_owned(&e, &sample, 16u, 60u, 100u, 0) ==
            S760_VOICE_HANDLE_INVALID);
+
+    /* A real allocator steal invalidates the handle of the displaced voice. */
+    s760_pcm_init(&e, 48000u, 100u);
+    {
+        s760_voice_handle_t old_handles[S760_PCM_MAX_VOICES];
+        s760_voice_handle_t replacement;
+        unsigned i;
+        for (i = 0u; i < S760_PCM_MAX_VOICES; ++i) {
+            old_handles[i] = s760_pcm_note_on_owned(&e, &sample, 3u,
+                                  (uint8_t)(70u + i), 100u, 0);
+            assert(old_handles[i] != S760_VOICE_HANDLE_INVALID);
+        }
+        replacement = s760_pcm_note_on_owned(&e, &sample, 3u, 90u, 100u, 0);
+        assert(replacement != S760_VOICE_HANDLE_INVALID);
+        assert(e.voice_steals == 1u);
+        assert(s760_pcm_note_off_handle(&e, old_handles[0]) == -1);
+        assert(s760_pcm_note_off_handle(&e, replacement) == 0);
+    }
 }
 
 static void test_silence_and_saturation(void)
