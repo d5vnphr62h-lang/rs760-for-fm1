@@ -9,6 +9,7 @@ on:
       - "firmware/common/s760_pcm.h"
       - "firmware/common/s760_key_state.h"
       - "firmware/fm1/s760_fm1_app.c"
+      - "tools/s760_sample_pack.py"
       - "tests/**"
       - ".github/workflows/s760-pcm-host-tests.yml"
   pull_request:
