@@ -157,6 +157,25 @@ class ProtocolTests(unittest.TestCase):
                 archive.writestr("bank.json", " " * 65537)
             with self.assertRaises(ProtocolError):
                 load_bank(path)
+            with zipfile.ZipFile(path, "w") as archive:
+                archive.writestr("bank.json", "null")
+            with self.assertRaises(ProtocolError):
+                load_bank(path)
+            typed_meta = json.dumps({
+                "format": "S760-FM1-S7BANK", "format_version": 1,
+                "store_magic": [], "slots_used": 1
+            })
+            with zipfile.ZipFile(path, "w") as archive:
+                archive.writestr("bank.json", typed_meta)
+            with self.assertRaises(ProtocolError):
+                load_bank(path)
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", UserWarning)
+                with zipfile.ZipFile(path, "w") as archive:
+                    archive.writestr("bank.json", "{}")
+                    archive.writestr("bank.json", "{}")
+            with self.assertRaises(ProtocolError):
+                load_bank(path)
 
     def test_size_and_padding_rejected(self):
         with self.assertRaises(ProtocolError):
