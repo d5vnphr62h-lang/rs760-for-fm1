@@ -11,4 +11,5 @@ $CC $CFLAGS tests/s760_pcm_test.c firmware/common/s760_pcm.c -o "$OUT" -lm
 $CC $CFLAGS tests/s760_key_state_test.c -o "$KEY_OUT"
 "$KEY_OUT"
 $CC $CFLAGS -Wno-unused-function tests/s760_app_key_test.c -o "$APP_OUT"
+python3 tests/test_s760_sample_pack.py
 "$APP_OUT"
