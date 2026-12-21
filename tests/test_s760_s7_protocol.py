@@ -33,14 +33,14 @@ class FakePort:
         self.sent.append(message)
 
     def receive(self, timeout):
-        command, session, seq, offset, payload = decode_frame(self.last)
+        command, session, seq, slot, offset, payload = decode_frame(self.last)
         if command == DATA:
             ack_offset = offset + len(payload)
         elif command == COMMIT:
             ack_offset = SLOT_BYTES
         else:
             ack_offset = 0
-        return encode_frame(ACK, session, seq, 0, ack_offset, bytes(4))
+        return encode_frame(ACK, session, seq, slot, ack_offset, bytes([0, (ack_offset >> 14) & 0x7F, (ack_offset >> 7) & 0x7F, ack_offset & 0x7F]))
 
 
 class ProtocolTests(unittest.TestCase):
@@ -52,8 +52,8 @@ class ProtocolTests(unittest.TestCase):
         raw = bytes(range(192))
         wire = encode_frame(DATA, 0x123456, 123, 7, 0x2345, raw)
         command, session, seq, offset, payload = decode_frame(wire)
-        self.assertEqual((command, session, seq, offset, payload),
-                         (DATA, 0x123456, 123, 0x2345, raw))
+        self.assertEqual((command, session, seq, slot, offset, payload),
+                         (DATA, 0x123456, 123, 7, 0x2345, raw))
         damaged = bytearray(wire)
         damaged[-5] ^= 1
         with self.assertRaises(ProtocolError):
@@ -88,9 +88,24 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(frames[1][0], BEGIN)
         data = [frame for frame in frames if frame[0] == DATA]
         self.assertEqual(len(data), 86)
-        self.assertEqual([frame[3] for frame in data],
+        self.assertEqual([frame[4] for frame in data],
                          [n * 192 for n in range(86)])
         self.assertEqual(frames[-1][0], COMMIT)
+
+    def test_24_8_loop_bounds_and_sentinel(self):
+        image = bytearray(valid_slot())
+        validate_slot(bytes(image), STORE_MAGIC)
+        struct.pack_into("<I", image, 32, 257)  # one frame permits at most 256
+        length = struct.unpack_from("<I", image, 4)[0]
+        struct.pack_into("<I", image, 8, zlib.crc32(image[12:12 + length]) & 0xFFFFFFFF)
+        with self.assertRaises(ProtocolError):
+            validate_slot(bytes(image), STORE_MAGIC)
+        image = bytearray(valid_slot())
+        struct.pack_into("<II", image, 36, 1, 0)  # half-zero sentinel is invalid
+        length = struct.unpack_from("<I", image, 4)[0]
+        struct.pack_into("<I", image, 8, zlib.crc32(image[12:12 + length]) & 0xFFFFFFFF)
+        with self.assertRaises(ProtocolError):
+            validate_slot(bytes(image), STORE_MAGIC)
 
     def test_size_and_padding_rejected(self):
         with self.assertRaises(ProtocolError):
