@@ -7,11 +7,11 @@ Scope: offline transfer of complete 16 KiB S-760/FM-1 slot images to eight logic
 
 ## 1. Safety boundary
 
-The wire protocol carries a **logical slot number 0..7**, never a flash address. The firmware platform adapter maps that number to exactly four 4 KiB sectors in the approved range \`0x97000..0xB6FFF\`:
+The wire protocol carries a **logical slot number 0..7**, never a flash address. The firmware platform adapter must map that number to exactly four 4 KiB sectors in a separately verified target range. The historical candidate `0x97000..0xB6FFF` is **not approved for implementation** and must not be treated as an allocated or validated flash region:
 
-\`slot_address = 0x97000 + slot_index * 0x4000\`
+Candidate formula for investigation only: `slot_address = 0x97000 + slot_index * 0x4000`
 
-No wire field can select settings (\`0xFC000\`), blobs (\`0xF4000\`), OTA staging (\`0xE0000..0xE4FFF\`), or the unallocated gap. The handler API intentionally exposes \`write_slot(slot, ...)\`, not \`write(address, ...)\`. The adapter must independently range-check \`slot < 8\` and perform readback verification.
+No wire field can select settings (`0xFC000`), blobs (`0xF4000`), OTA staging (`0xE0000..0xE4FFF`), or the unallocated gap. The handler API intentionally exposes `write_slot(slot, ...)`, not `write(address, ...)`. The eventual adapter must independently range-check `slot < 8`, verify the real flash map and sector boundaries against target documentation/linker output, and perform readback verification. No physical flash address is approved by this protocol document.
 
 BEGIN only stages a transaction in RAM; it does not request silence or storage access. Immediately before COMMIT, the core uses the storage-quiescence contract below. The existing unconditional `s760_voices_silent()` placeholder (always returns 1) remains explicitly unsuitable for physical integration. No flash call is permitted from the audio ISR.
 
@@ -91,7 +91,7 @@ The portable core (\`firmware/common/s760_s7_sysex.c\`) owns framing, 7-bit deco
 The target wrapper must provide:
 - an atomic quiescence implementation that blocks new Note On events, counts active voices and release tails, and safely cancels on timeout;
 - a \`write_slot()\` adapter with a closed slot-index allow-list, sector boundary checks, no settings/blob access, safe IRQ/flash sequencing, and readback verification;
-- a static 16 KiB staging buffer placed in an approved RAM region;
+- a `write_slot()` adapter with a closed slot-index allow-list, verified target flash map (not the historical candidate above), sector boundary checks, no settings/blob access, safe IRQ/flash sequencing, and readback verification;
 - MIDI SysEx receive routing outside the audio ISR;
 - timeout policy and a call to \`s760_s7_abort()\` on inactivity timeout/link loss;
 - explicit integration with backup-stop / voice mute before any storage write.
