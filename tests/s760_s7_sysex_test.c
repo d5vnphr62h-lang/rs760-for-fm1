@@ -172,6 +172,11 @@ int main(void)
     assert(send(&c,S760_S7_CMD_ABORT,0x1234u,seq,3u,0u,NULL,0u)==S760_S7_CMD_NAK);
     assert(c.completed && c.completed_session==0x1234u &&
            c.completed_slot==3u && c.completed_sequence==seq);
+    /* Stale session plus wrong slot must preserve the completed cache. */
+    assert(send(&c,S760_S7_CMD_ABORT,0x9999u,seq,4u,0u,NULL,0u)==S760_S7_CMD_NAK);
+    assert(last_reply_status==S760_S7_ERR_SESSION);
+    assert(c.completed && c.completed_session==0x1234u &&
+           c.completed_slot==3u && c.completed_sequence==seq);
 
     /* A CRC-correct image with a half-zero sustain loop is still invalid. */
     memcpy(bad,image,sizeof bad); bad[40]=1u;
