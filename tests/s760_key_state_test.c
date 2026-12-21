@@ -1,4 +1,5 @@
 #include <assert.h>
+/* Regression suite also runs under ASan/UBSan in the workflow. */
 #include <stdio.h>
 #include "../firmware/common/s760_key_state.h"
 
