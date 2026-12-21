@@ -270,7 +270,7 @@ def upload(port: MidiTransport, slots: list[tuple[int, bytes]], store_magic: int
         except Exception:
             abort = encode_frame(ABORT, session, seq, slot)
             try:
-                exchange(port, abort, session, seq, slot, offset, timeout, 0)
+                exchange(port, abort, session, seq, slot, 0, timeout, 0)
             except Exception:
                 pass  # platform inactivity timeout/reset is the fallback
             raise
