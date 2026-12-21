@@ -4,11 +4,15 @@ on:
   push:
     branches:
       - work/s760-fm1-platform-p0-p1-patch
+      - checkpoint/s760-pcm-null-render-benchmark-contract
     paths:
       - "firmware/common/s760_pcm.c"
       - "firmware/common/s760_pcm.h"
       - "tests/**"
       - ".github/workflows/s760-pcm-host-tests.yml"
+  pull_request:
+    branches:
+      - ci/s760-p1-baseline-30086922
   workflow_dispatch:
 
 permissions:
