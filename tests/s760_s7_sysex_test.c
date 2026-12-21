@@ -113,6 +113,22 @@ int main(void)
     assert(send(&c,S760_S7_CMD_COMMIT,0x2222u,seq,2u,S760_S7_SLOT_BYTES,NULL,0u)==S760_S7_CMD_NAK);
     assert(f.writes==1u);
     s760_s7_abort(&c); assert(!c.active && c.received==0u);
+
+    /* A failed restore is latched and blocks later transactions. */
+    begin[2]=(uint8_t)crc; begin[3]=(uint8_t)(crc>>8);
+    begin[4]=(uint8_t)(crc>>16); begin[5]=(uint8_t)(crc>>24);
+    f.restore_result=0;
+    assert(send(&c,S760_S7_CMD_BEGIN,0x3333u,0u,1u,0u,begin,6u)==S760_S7_CMD_ACK);
+    off=0u; seq=1u;
+    while (off<S760_S7_SLOT_BYTES) {
+        uint16_t n=(uint16_t)((S760_S7_SLOT_BYTES-off)>192u?192u:S760_S7_SLOT_BYTES-off);
+        memcpy(chunk,&image[off],n);
+        assert(send(&c,S760_S7_CMD_DATA,0x3333u,seq++,1u,off,chunk,n)==S760_S7_CMD_ACK);
+        off+=n;
+    }
+    assert(send(&c,S760_S7_CMD_COMMIT,0x3333u,seq,1u,S760_S7_SLOT_BYTES,NULL,0u)==S760_S7_CMD_NAK);
+    assert(c.storage_state==S760_S7_STORAGE_FAULTED && f.writes==2u);
+    assert(send(&c,S760_S7_CMD_BEGIN,0x4444u,0u,1u,0u,begin,6u)==S760_S7_CMD_NAK);
     puts("S7 SysEx firmware state-machine tests passed");
     return 0;
 }
