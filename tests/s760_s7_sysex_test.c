@@ -113,7 +113,7 @@ int main(void)
     assert(rejects_abort(&c,chunk,1u,11u,0u,1u) && c.active);
     assert(rejects_abort(&c,chunk,1u,11u,1u,0u) && c.active);
     assert(rejects_abort(&c,chunk,1u,9u,0u,0u) && c.active);
-    assert(rejects_abort(&c,chunk,1u,11u,0u,0u) && c.active);
+    assert(rejects_abort(&c,chunk,1u,12u,0u,0u) && c.active);
     assert(send(&c,S760_S7_CMD_DATA,0xA55Au,11u,1u,0u,chunk,1u)==S760_S7_CMD_ACK);
     assert(rejects_abort(&c,chunk,2u,12u,0u,0u));
     assert(c.active && c.received==1u && stage[0]==0x5Au);
