@@ -21,7 +21,7 @@ Each packet is one complete MIDI SysEx message:
 
 \`F0 7D 53 37 | version | command | session[3] | sequence[2] | slot | offset[3] | raw_length[2] | payload_7bit | crc16[3] | F7\`
 
-All bytes between F0 and F7 are 7-bit safe. Multi-byte integer fields are big-endian groups of 7-bit digits. \`payload_7bit\` uses groups of up to seven raw bytes: one high-bit map byte followed by the seven low-seven-bit bytes. CRC16 is CRC-16/CCITT-FALSE (poly \`0x1021\`, init \`0xFFFF\`, no reflection, xorout 0), calculated over \`version\` through the final encoded payload byte. The CRC itself is represented as three 7-bit digits.
+All bytes between F0 and F7 are 7-bit safe. Multi-byte integer fields are big-endian groups of 7-bit digits. \`payload_7bit\` uses groups of up to seven raw bytes: one high-bit map byte followed by the seven low-seven-bit bytes. CRC16 is CRC-16/CCITT-FALSE (poly \`0x1021\`, init \`0xFFFF\`, no reflection, xorout 0), calculated over \`version\` through the final encoded payload byte. The CRC itself is represented as three 7-bit digits; the five unused upper bits of that 21-bit field must be zero (decoded value must fit uint16). For a final payload group shorter than seven bytes, all unused high-map bits must also be zero. C and Python reject noncanonical encodings even when the decoded low-order value would otherwise match.
 
 Constants:
 - Manufacturer placeholder: \`0x7D\` (educational/non-commercial SysEx ID; not a production/commercial manufacturer identity).
