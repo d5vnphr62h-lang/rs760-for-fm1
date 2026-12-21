@@ -178,3 +178,47 @@ The helper is independent of platform hardware and has host tests for normal pre
 The old Dinghy 0.3 fork and upstream 0.6.1 both expose `fm1_input_note_edges()`; this correction does not introduce a new API-version dependency.
 
 This remains a MIDI event correctness improvement only. It does not enable PCM audio, change sample storage, or authorize a hardware flash.
+
+
+## 10. Reproducible compiler and SDK pins discovered (21 Dec 2026)
+
+The current FM-1 developers' wiki publishes exact pins that were missing from the earlier audit. The moving `pkgman.jieliapp.com/s/linux-toolchain` URL in Dinghy's `get_toolchain.sh` must not be used as the provenance record.
+
+### JieLi reference toolchain + SDK
+
+| Component | Pin | SHA-256 / verification |
+|---|---|---|
+| Linux x86-64 PI32v2 toolchain | `jieli-linux-toolchains-20250324.1.tar.xz` (Clang 4.0.1) | `f686586bcfb45e0f0bb27fd2b39c7a7f313cb4f0e88a66a14da621ffa8225958` |
+| SDK tag | `AC79NN_SDK_V1.2.1_2023-12-13` | pin exact tag checkout; verify the three files below |
+| `cpu/wl82/tools/uboot.boot` | SDK file | `4e3b4c220dc96641cb5a723f41e68ce41d5261ae9434bb33fbd7f2c59976ded4` |
+| `cfg_tool.bin` | SDK file | `276579954f076886a6a7694f65dc71c034a63a2c204b76749065c0ac7b010d1b` |
+| `cfg/eq_cfg_hw.bin` | SDK file | `41167491bffed4651750719c973d2758adeb9021a5670d02d6a53c85ed80ea7d` |
+
+Dinghy's `tools/build.py` already verifies these three SDK-file hashes before packaging. The official SDK tag and the three files are Apache-2.0 per the developers' wiki. The JieLi toolchain archive is a separate proprietary download; keep it local and do not upload it to this repository or a public artifact store.
+
+### Open compiler alternative (recommended first target-validation candidate)
+
+The open-source `pi32v2-llvm` project provides a PI32v2 Clang/LLD toolchain. The FM-1 community's m-bootloader build documentation pins release `pi32v2-23.1.7-2` and gives the Linux x86-64 archive hash:
+
+- Release: `pi32v2-23.1.7-2`
+- Archive: `pi32v2-llvm-23.1.7-2-linux-x64.tar.xz`
+- SHA-256: `cf889baf870ab959609343ba42bb5141dca731ed4fde96a24d8e8a97258a4257`
+- Compiler source commit: `e6318516f9384e60024c474a8c4c35f8a9d741ae`
+- ISA/drop-in source commit: `058b89bb835d12b194a9f13f51ec153c1d6cc24b`
+
+The open toolchain follows the JieLi C ABI and has been used to build FM-1 firmware, including Felucca and SLOOP. Its runtime includes compiler-rt builtins. No PI32V2 Rust compiler is needed for this C-only firmware.
+
+**Build integration detail:** Dinghy's current `tools/build.py` expects the JieLi directory layout (`JIELI_TOOLCHAIN/pi32v2/bin/clang`, `pi32v2/bin/ld`, `common/bin/objdump`, `common/bin/objcopy`). The raw open LLVM package has a different native `bin/` layout. The pinned `pi32v2-isa` repository provides `tools/dropin/make_dropin.sh` to generate the expected layout; it requires the open compiler binaries and the matching PI32v2 runtime archives. Do not simply symlink `ld.lld` and assume parity: verify the generated wrappers, compiler version, link map and disassembly.
+
+A newer `pi32v2-23.1.8-1` release is also visible in current release indexes, but it is newer than the m-bootloader build pin and has not yet been established as the project baseline. Start with the independently documented `23.1.7-2` pin; then run a second comparative build with `23.1.8-1` if needed.
+
+### Current execution environment
+
+The available container is Linux x86-64 and has host Clang 17.0.0, but no `pi32v2` compiler, no `~/.jieli` installation and no checked-out AC79 SDK. Therefore no target compile, target link, linker map or target disassembly has been produced in this execution. Host CI is not evidence of target compatibility.
+
+Sources:
+- https://fm1-dev.github.io/wiki/Getting-Started.html
+- https://fm1-dev.github.io/wiki/Tools.html
+- https://github.com/jvitkauskas/pi32v2-isa/blob/058b89bb835d12b194a9f13f51ec153c1d6cc24b/docs/TOOLCHAIN.md
+- https://github.com/jvitkauskas/pi32v2-isa/blob/058b89bb835d12b194a9f13f51ec153c1d6cc24b/tools/dropin/make_dropin.sh
+- https://github.com/jvitkauskas/m-bootloader
