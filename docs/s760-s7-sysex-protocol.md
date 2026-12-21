@@ -90,7 +90,6 @@ The portable core (\`firmware/common/s760_s7_sysex.c\`) owns framing, 7-bit deco
 
 The target wrapper must provide:
 - an atomic quiescence implementation that blocks new Note On events, counts active voices and release tails, and safely cancels on timeout;
-- a \`write_slot()\` adapter with a closed slot-index allow-list, sector boundary checks, no settings/blob access, safe IRQ/flash sequencing, and readback verification;
 - a `write_slot()` adapter with a closed slot-index allow-list, verified target flash map (not the historical candidate above), sector boundary checks, no settings/blob access, safe IRQ/flash sequencing, and readback verification;
 - MIDI SysEx receive routing outside the audio ISR;
 - timeout policy that queues a serialized `s760_s7_abort()` request on inactivity timeout/link loss;
