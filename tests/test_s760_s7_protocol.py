@@ -31,18 +31,22 @@ from tools.s760_sample_pack import validate_loop_metadata as validate_packer_loo
 
 
 class FakePort:
-    def __init__(self, slot_delta=0, header_delta=0, payload_delta=0):
+    def __init__(self, slot_delta=0, header_delta=0, payload_delta=0, drop_first=0):
         self.sent = []
         self.last = None
         self.slot_delta = slot_delta
         self.header_delta = header_delta
         self.payload_delta = payload_delta
+        self.drop_remaining = drop_first
 
     def send(self, message):
         self.last = message
         self.sent.append(message)
 
     def receive(self, timeout):
+        if self.drop_remaining:
+            self.drop_remaining -= 1
+            return None
         command, session, seq, slot, offset, payload = decode_frame(self.last)
         if command == DATA:
             ack_offset = offset + len(payload)
@@ -104,6 +108,14 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual([frame[4] for frame in data],
                          [n * 192 for n in range(86)])
         self.assertEqual(frames[-1][0], COMMIT)
+
+    def test_uploader_retries_when_ack_is_lost(self):
+        port = FakePort(drop_first=1)
+        upload(port, [(0, valid_slot())], STORE_MAGIC, timeout=0.01, retries=1)
+        frames = [decode_frame(frame) for frame in port.sent]
+        self.assertEqual(frames[0][0], HELLO)
+        self.assertEqual(frames[1][0], HELLO)
+        self.assertEqual(frames[0], frames[1])
 
     def test_uploader_rejects_ack_slot_and_offset_mismatches(self):
         for port in (FakePort(slot_delta=-1), FakePort(header_delta=1), FakePort(payload_delta=1)):
