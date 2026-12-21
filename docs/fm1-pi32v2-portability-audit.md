@@ -244,3 +244,12 @@ Important platform detail: the FM-1 flash map's broad data window is not the sam
 The current app-facing MIDI queue does not expose platform SysEx to the application; SysEx is consumed by the update path. Therefore a host sample-page transport requires a separately reviewed change to the USB-MIDI SysEx demultiplexer, with explicit protection for M-UPGRADE/update traffic. The inspected USB Audio path is device-to-host recording, not host-to-device sample input. No sample transfer protocol has been implemented.
 
 See `docs/s760-sample-storage-design.md` for the detailed ADR, proposed page/cache flow, and acceptance tests.
+
+
+## 12. Display DMA / MIDI servicing integration gate
+
+The S-760 app currently performs a full 240×240 redraw whenever its single screen-dirty flag is set. Dinghy's API notes that screen DMA can occupy several milliseconds per strip and recommends defining `LCD_IDLE` before including `platform.c`, so the platform can service incoming MIDI while the LCD transfer waits.
+
+The app file is included **after** the platform source in Dinghy's single-translation-unit model. Therefore this cannot be solved inside the app file alone: the final integration wrapper must declare and wire an `s760_lcd_idle()` callback before `#include "platform.c"`. That callback must be guarded so it drains the app's MIDI queue only during S-760-owned drawing, never recursively during update/crash screens. The MIDI queue drain logic should be shared with the normal main loop to avoid divergent parsing.
+
+The current app source has not yet been placed into that wrapper and no display/MIDI stress test has been run. This remains a P1 integration gate before high-rate MIDI input is considered reliable during redraws. A later UI pass should also replace the unconditional full-screen redraw with bounded dirty-region updates.
