@@ -3,8 +3,19 @@
 #include <stdio.h>
 #include <string.h>
 
-typedef struct { int silent; unsigned writes; uint8_t slot; } fake_t;
-static int silent_fn(void *p) { return ((fake_t *)p)->silent; }
+typedef struct { int quiesce_result; int restore_result; unsigned restores; unsigned writes; uint8_t slot; } fake_t;
+static int quiesce_fn(void *p, uint32_t timeout_ms)
+{
+    fake_t *f = (fake_t *)p;
+    assert(timeout_ms == S760_S7_QUIESCE_TIMEOUT_MS);
+    return f->quiesce_result;
+}
+static int restore_fn(void *p)
+{
+    fake_t *f = (fake_t *)p;
+    ++f->restores;
+    return f->restore_result;
+}
 static int write_fn(void *p, uint8_t slot, const uint8_t *image, size_t n, uint32_t crc)
 {
     fake_t *f = (fake_t *)p;
@@ -42,8 +53,8 @@ static uint8_t send(s760_s7_context_t *c, uint8_t cmd, uint32_t sid, uint16_t se
 int main(void)
 {
     uint8_t stage[S760_S7_SLOT_BYTES], image[S760_S7_SLOT_BYTES], bad[S760_S7_SLOT_BYTES];
-    uint8_t begin[6], chunk[192]; fake_t f={1,0u,0u};
-    s760_s7_ops_t ops={silent_fn,write_fn,&f}; s760_s7_context_t c;
+    uint8_t begin[6], chunk[192]; fake_t f={1,1,0u,0u,0u};
+    s760_s7_ops_t ops={quiesce_fn,restore_fn,write_fn,&f}; s760_s7_context_t c;
     uint32_t crc; uint32_t off; uint16_t seq;
     s760_s7_init(&c,stage,sizeof stage,&ops);
     memset(chunk,0,sizeof chunk);
@@ -64,10 +75,10 @@ int main(void)
     begin[0]=0u; begin[1]=0x40u; begin[2]=(uint8_t)crc;
     begin[3]=(uint8_t)(crc>>8); begin[4]=(uint8_t)(crc>>16); begin[5]=(uint8_t)(crc>>24);
     assert(send(&c,S760_S7_CMD_BEGIN,1u,0u,8u,0u,begin,6u)==S760_S7_CMD_NAK);
-    f.silent=0;
     assert(send(&c,S760_S7_CMD_BEGIN,1u,0u,0u,0u,begin,6u)==S760_S7_CMD_NAK);
-    f.silent=1;
-    assert(send(&c,S760_S7_CMD_BEGIN,0x1234u,0u,3u,0u,begin,6u)==S760_S7_CMD_ACK);
+    assert(send(&c,S760_S7_CMD_BEGIN,0x1234u,S760_S7_MAX_BEGIN_SEQUENCE+1u,3u,0u,begin,6u)==S760_S7_CMD_NAK);
+    assert(send(&c,S760_S7_CMD_BEGIN,0x1234u,16383u,3u,0u,begin,6u)==S760_S7_CMD_NAK);
+    assert(send(&c,S760_S7_CMD_BEGIN,0x1234u,S760_S7_MAX_BEGIN_SEQUENCE,3u,0u,begin,6u)==S760_S7_CMD_ACK);
     assert(send(&c,S760_S7_CMD_BEGIN,0x1234u,0u,3u,0u,begin,6u)==S760_S7_CMD_ACK);
     assert(send(&c,S760_S7_CMD_DATA,0x1234u,1u,3u,1u,chunk,32u)==S760_S7_CMD_NAK);
     off=0u; seq=1u;
@@ -78,11 +89,12 @@ int main(void)
         if (!off) assert(send(&c,S760_S7_CMD_DATA,0x1234u,seq,3u,off,chunk,n)==S760_S7_CMD_ACK);
         off+=n; ++seq;
     }
-    f.silent=0;
+    f.quiesce_result=0;
     assert(send(&c,S760_S7_CMD_COMMIT,0x1234u,seq,3u,S760_S7_SLOT_BYTES,NULL,0u)==S760_S7_CMD_NAK);
-    assert(f.writes==0u); f.silent=1;
+    assert(f.writes==0u && c.storage_state==S760_S7_STORAGE_NORMAL);
+    f.quiesce_result=1;
     assert(send(&c,S760_S7_CMD_COMMIT,0x1234u,seq,3u,S760_S7_SLOT_BYTES,NULL,0u)==S760_S7_CMD_ACK);
-    assert(f.writes==1u && f.slot==3u);
+    assert(f.writes==1u && f.slot==3u && c.storage_state==S760_S7_STORAGE_NORMAL);
     assert(send(&c,S760_S7_CMD_COMMIT,0x1234u,seq,3u,S760_S7_SLOT_BYTES,NULL,0u)==S760_S7_CMD_ACK);
 
     /* Recomputed image CRC must not bypass the inner record CRC. */
