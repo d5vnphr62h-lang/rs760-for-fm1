@@ -202,6 +202,9 @@ int main(void)
     assert(send(&c,S760_S7_CMD_COMMIT,0x5555u,seq,1u,S760_S7_SLOT_BYTES,NULL,0u)==S760_S7_CMD_NAK);
     assert(c.storage_state==S760_S7_STORAGE_FAULTED && f.writes==3u && f.restores==4u);
     assert(send(&c,S760_S7_CMD_BEGIN,0x6666u,0u,1u,0u,begin,6u)==S760_S7_CMD_NAK);
+    assert(send(&c,S760_S7_CMD_ABORT,0x5555u,0u,1u,0u,NULL,0u)==S760_S7_CMD_NAK);
+    s760_s7_abort(&c);
+    assert(c.storage_state==S760_S7_STORAGE_FAULTED);
     puts("S7 SysEx firmware state-machine tests passed");
     return 0;
 }
