@@ -15,7 +15,7 @@ static void test_normal_press_hold_release(void)
     /* Release and re-press can both occur between loop passes. */
     e = s760_key_state_update(&s, 1u, 1u);
     assert(e.pressed == 1u && e.released == 1u);
-    assert(e.short_tap == 0u && s.active == 1u);
+    assert(e.short_tap == 0u && e.retriggered == 1u && s.active == 1u);
     e = s760_key_state_update(&s, 0u, 0u);
     assert(e.pressed == 0u && e.released == 1u && s.active == 0u);
 }
@@ -27,6 +27,7 @@ static void test_short_tap_between_poll_passes(void)
     assert(e.pressed == (1u << 3));
     assert(e.released == (1u << 3));
     assert(e.short_tap == (1u << 3));
+    assert(e.retriggered == 0u);
     assert(s.active == 0u);
 }
 
@@ -44,17 +45,17 @@ static void test_forced_release_suppresses_held_key(void)
     assert(s.active == 0u);
 
     e = s760_key_state_update(&s, (1u << 2) | (1u << 5), 0u);
-    assert(e.pressed == 0u && e.released == 0u && e.short_tap == 0u);
+    assert(e.pressed == 0u && e.released == 0u && e.short_tap == 0u && e.retriggered == 0u);
 
     e = s760_key_state_update(&s, (1u << 5), 0u);
-    assert(e.pressed == 0u && e.released == 0u);
-    assert(e.short_tap == 0u);
+    assert(e.pressed == 0u && e.released == 0u && e.retriggered == 0u);
+    assert(e.short_tap == 0u && e.retriggered == 0u);
     assert((s.suppressed & (1u << 2)) == 0u);
     assert((s.suppressed & (1u << 5)) != 0u);
 
     e = s760_key_state_update(&s, (1u << 2) | (1u << 5), 1u << 2);
     assert(e.pressed == (1u << 2));
-    assert(e.released == 0u && e.short_tap == 0u);
+    assert(e.released == 0u && e.short_tap == 0u && e.retriggered == 0u);
     assert(s.active == (1u << 2));
 }
 
@@ -67,7 +68,7 @@ static void test_release_and_repress_between_poll_passes(void)
 
     e = s760_key_state_update(&s, 1u << 4, 1u << 4);
     assert(e.pressed == (1u << 4));
-    assert(e.released == 0u && e.short_tap == 0u);
+    assert(e.released == 0u && e.short_tap == 0u && e.retriggered == 0u);
     assert(s.active == (1u << 4));
     assert(s.suppressed == 0u);
 }
@@ -78,7 +79,7 @@ static void test_mask_and_null_safety(void)
     s760_key_events_t e;
     e = s760_key_state_update(&s, 0xFFFFFFFFu, 0xFFFFFFFFu);
     assert(e.pressed == S760_KEY_MASK);
-    assert(e.released == 0u && e.short_tap == 0u);
+    assert(e.released == 0u && e.short_tap == 0u && e.retriggered == 0u);
     assert(s.active == S760_KEY_MASK);
     assert(s760_key_state_force_release(NULL) == 0u);
     e = s760_key_state_update(NULL, 1u, 1u);
