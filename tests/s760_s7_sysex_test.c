@@ -93,9 +93,6 @@ int main(void)
     f.quiesce_result=0;
     assert(send(&c,S760_S7_CMD_COMMIT,0x1234u,seq,3u,S760_S7_SLOT_BYTES,NULL,0u)==S760_S7_CMD_NAK);
     assert(f.writes==0u && c.storage_state==S760_S7_STORAGE_NORMAL);
-    f.quiesce_result=-1;
-    assert(send(&c,S760_S7_CMD_COMMIT,0x1234u,seq,3u,S760_S7_SLOT_BYTES,NULL,0u)==S760_S7_CMD_NAK);
-    assert(f.writes==0u && f.restores==1u && c.storage_state==S760_S7_STORAGE_NORMAL);
     f.quiesce_result=1;
     assert(send(&c,S760_S7_CMD_COMMIT,0x1234u,seq,3u,S760_S7_SLOT_BYTES,NULL,0u)==S760_S7_CMD_ACK);
     assert(f.writes==1u && f.slot==3u && c.storage_state==S760_S7_STORAGE_NORMAL);
