@@ -95,7 +95,7 @@ static int run_case(uint32_t voices)
 
 int main(void)
 {
-    static const uint32_t cases[] = {0u, 1u, 2u, 4u};
+    static const uint32_t cases[] = {0u, 1u, 2u, 4u, 8u};
     size_t i;
     prepare_fixture();
 #ifdef __VERSION__
