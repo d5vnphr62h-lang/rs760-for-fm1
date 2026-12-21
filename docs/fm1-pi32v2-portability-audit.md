@@ -241,7 +241,7 @@ The current Dinghy FM-1 storage API provides eight slots, four 4 KiB sectors eac
 
 Important platform detail: the FM-1 flash map's broad data window is not the same as the app's store allow-list. The currently unassigned gap between the eight slots and OTA staging is not authorized storage; other firmware-family ports use the wider 0x97000..0xFBFFF data area. No new flash region is allocated in this change.
 
-The current app-facing MIDI queue does not expose platform SysEx to the application; SysEx is consumed by the update path. Therefore a host sample-page transport requires a separately reviewed change to the USB-MIDI SysEx demultiplexer, with explicit protection for M-UPGRADE/update traffic. The inspected USB Audio path is device-to-host recording, not host-to-device sample input. No sample transfer protocol has been implemented.
+The app-facing midi_get() queue does not expose SysEx, but Dinghy 0.6.1 already contains a separate kit_backup.h SysEx protocol that reads/writes the platform's allowed storage regions through ota_frame_get(). It can support an offline, reboot-based sample-bank restore using a unique S-760 store magic and backup tag, with the host strictly restricted to the eight sample slots. This helper is GPL-3.0-only and has not been copied or integrated; use requires the pending platform/licence review. It does not provide live sample streaming during performance. USB Audio remains device-to-host recording, not host-to-device sample input.
 
 See `docs/s760-sample-storage-design.md` for the detailed ADR, proposed page/cache flow, and acceptance tests.
 
@@ -267,3 +267,24 @@ Added `tests/s760_app_key_test.c`, which compiles the actual S-760 app source ag
 The strict test runner now includes the PCM tests, pure key-state tests and app-level MIDI integration tests. CI run `50880888984` passed all three suites, the deterministic host benchmark, and ASan/UBSan for the PCM, key-state and app-level key tests. The first app-test run caught an unused mock-font constant under `-Werror`; that test fixture was corrected and the complete run then passed.
 
 This validates host-side event sequencing only. It is not a Dinghy target compile, hardware key scan test, MIDI throughput test or audio test.
+
+
+## 14. Existing Dinghy SysEx backup path — offline sample-bank option
+
+A deeper source audit corrected the earlier assumption that all SysEx is only for M-UPGRADE. Dinghy 0.6.1 has a separate backup helper at `firmware/src/kit_backup.h`:
+- USB SysEx frames are assembled by `usb.c` into the OTA frame queue;
+- `backup_poll()` reads those frames through `ota_frame_get()`;
+- the protocol uses `F0 7D tag0 tag1 cmd ... F7`, separate from the M-UPGRADE command `F0 22 24 35 7F F7`;
+- commands support HELLO, 1–256-byte READ, 4 KiB ERASE, up-to-256-byte WRITE, and DONE/reboot;
+- only the regions enumerated from `store.h` are accessible, and the flash driver applies its own allow-list.
+
+This can support a **boot-time/offline sample bank restore** without changing the USB SysEx demultiplexer. The host tool must use a unique S-760 tag (candidate `S7`), and the platform store must use a unique `STORE_MAGIC` (candidate `0x30363753`, ASCII "S760" in little-endian). Host-side writes must be restricted to the eight sample-slot ranges; the generic backup helper can also reach settings and blobs. The slot image must contain the expected platform header (magic, length, CRC32) plus the S-760 sample-page payload.
+
+The first ERASE calls `BACKUP_STOP()` and locks the restore path; the main loop must service only `backup_poll()` until DONE, then the firmware replies and reboots. The S-760 implementation must release active notes and stop all voices before this path is enabled.
+
+The helper source is GPL-3.0-only. It has not been copied into this repository, and no licence change or code import is authorized. A base/licence decision is still required. This mechanism is **not live streaming**: the instrument is stopped during restore and restarts after DONE. A future live page stream into RAM remains a separate protocol and real-time engineering task.
+
+References:
+- https://github.com/zvenson/dinghy/blob/14cda7a85d867d9fce7fdc1359b811866cad360e/firmware/src/kit_backup.h
+- https://github.com/zvenson/dinghy/blob/14cda7a85d867d9fce7fdc1359b811866cad360e/firmware/src/usb.c
+- https://github.com/zvenson/dinghy/blob/14cda7a85d867d9fce7fdc1359b811866cad360e/firmware/src/ota.c
