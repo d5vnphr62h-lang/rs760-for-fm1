@@ -91,7 +91,8 @@ Precondition: compared live voice ages are never separated by 2^31 or more activ
 | Pitch | UINT32_MAX source/output rates with +/-60 semitones | Correct nonzero quotient despite overflowing naive intermediate product |
 | Age | UINT32 wrap comparator | Uses unsigned modular comparison; no out-of-range signed conversion |
 | Allocator | All slots active | Deterministic steal policy |
-| Render | 0, 1, 255, 256 frames | Valid; zero-frame call does not advance voice state |
+| Render | Valid engine, 0, 1, 255, 256 frames | Valid; zero-frame call does not advance voice state |
+| Render | NULL engine, any frame count | Error; output buffer untouched |
 | Render | 257 frames or NULL output | Error, output untouched |
 | Saturation | Multiple full-scale voices | Saturated Q15 output |
 
@@ -116,8 +117,8 @@ optimized host executable and measures 2,000 blocks of 256 stereo frames after
 deterministically in memory and loops for the duration of each case.
 
 The report includes compiler version and strict C99 optimization flags, build SHA,
-host OS/architecture, clock resolution, requested and active voice counts,
-mean/p99/maximum CPU-clock ticks, mean/maximum milliseconds, and voice steals. The 8-voice stress case is reported as skipped when the compile-time maximum is four. The host clock is a comparative CPU-time measurement; it is
+host OS/architecture, `CLOCKS_PER_SEC` conversion constant (not clock resolution), requested and active voice counts,
+mean/p99/maximum CPU-clock ticks, mean/maximum milliseconds, and voice steals. `clock()` reports process CPU time; `CLOCKS_PER_SEC` is the conversion factor, not a guarantee of measurement granularity. Treat short intervals and host-to-host comparisons accordingly. The 8-voice stress case is reported as skipped when the compile-time maximum is four. The host clock is a comparative CPU-time measurement; it is
 not a hardware deadline or an FM-1 acceptance result.
 
 ## 7. Integration boundary
