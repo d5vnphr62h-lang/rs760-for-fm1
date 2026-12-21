@@ -262,7 +262,7 @@ Added `tests/s760_app_key_test.c`, which compiles the actual S-760 app source ag
 - a press/release between main-loop passes sends a balanced pair;
 - forced release before a Part/channel change sends Note Off on the old channel and does not retrigger while the physical key remains held;
 - a new physical press after release uses the new channel;
-- release/re-press between polls sends the old Note Off before the new Note On.
+- release/re-press between polls sends the old Note Off before the new Note On; a quick re-press/release between polls sends old Note Off, new Note On, then new Note Off.
 
 The strict test runner now includes the PCM tests, pure key-state tests and app-level MIDI integration tests. CI run `50880888984` passed all three suites, the deterministic host benchmark, and ASan/UBSan for the PCM, key-state and app-level key tests. The first app-test run caught an unused mock-font constant under `-Werror`; that test fixture was corrected and the complete run then passed.
 
