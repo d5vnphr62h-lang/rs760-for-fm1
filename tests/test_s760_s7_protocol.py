@@ -84,7 +84,7 @@ def tiny_wav(frames=2):
         wav.setnchannels(1)
         wav.setsampwidth(2)
         wav.setframerate(44100)
-        wav.writeframes(b"\\x00\\x00" * frames)
+        wav.writeframes(b"\x00\x00" * frames)
     return buffer.getvalue()
 
 
