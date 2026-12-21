@@ -96,8 +96,23 @@ uint64_t s760_pcm_pitch_step(uint32_t source_rate_hz,
         ratio = (ratio >> 30) * factor +
                 (((ratio & ((UINT64_C(1) << 30) - 1u)) * factor) >> 30);
     }
-    if (ratio == 0u || ratio > UINT64_MAX / source_rate_hz) return 0u;
-    step = (ratio * source_rate_hz) / output_rate_hz;
+    /*
+     * Compute floor(ratio * source_rate / output_rate) without requiring
+     * the intermediate product to fit in uint64_t. Since remainder is
+     * strictly below output_rate (uint32_t), remainder*source_rate fits
+     * in uint64_t. Check the whole and fractional terms before adding.
+     */
+    if (ratio == 0u) return 0u;
+    {
+        const uint64_t whole_ratio = ratio / output_rate_hz;
+        const uint64_t remainder = ratio % output_rate_hz;
+        const uint64_t fractional =
+            (remainder * source_rate_hz) / output_rate_hz;
+        if (whole_ratio > UINT64_MAX / source_rate_hz) return 0u;
+        step = whole_ratio * source_rate_hz;
+        if (step > UINT64_MAX - fractional) return 0u;
+        step += fractional;
+    }
     return step;
 }
 
