@@ -79,9 +79,10 @@ int main(void)
     assert(send(&c,S760_S7_CMD_BEGIN,0x1234u,S760_S7_MAX_BEGIN_SEQUENCE+1u,3u,0u,begin,6u)==S760_S7_CMD_NAK);
     assert(send(&c,S760_S7_CMD_BEGIN,0x1234u,16383u,3u,0u,begin,6u)==S760_S7_CMD_NAK);
     assert(send(&c,S760_S7_CMD_BEGIN,0x1234u,S760_S7_MAX_BEGIN_SEQUENCE,3u,0u,begin,6u)==S760_S7_CMD_ACK);
-    assert(send(&c,S760_S7_CMD_BEGIN,0x1234u,0u,3u,0u,begin,6u)==S760_S7_CMD_ACK);
-    assert(send(&c,S760_S7_CMD_DATA,0x1234u,1u,3u,1u,chunk,32u)==S760_S7_CMD_NAK);
-    off=0u; seq=1u;
+    assert(send(&c,S760_S7_CMD_BEGIN,0x1234u,S760_S7_MAX_BEGIN_SEQUENCE,3u,0u,begin,6u)==S760_S7_CMD_ACK);
+    assert(send(&c,S760_S7_CMD_BEGIN,0x1234u,S760_S7_MAX_BEGIN_SEQUENCE,3u,0u,begin,6u)==S760_S7_CMD_ACK);
+    assert(send(&c,S760_S7_CMD_DATA,0x1234u,S760_S7_MAX_BEGIN_SEQUENCE+1u,3u,1u,chunk,32u)==S760_S7_CMD_NAK);
+    off=0u; seq=(uint16_t)(S760_S7_MAX_BEGIN_SEQUENCE+1u);
     while (off<S760_S7_SLOT_BYTES) {
         uint16_t n=(uint16_t)((S760_S7_SLOT_BYTES-off)>192u?192u:S760_S7_SLOT_BYTES-off);
         memcpy(chunk,&image[off],n);
