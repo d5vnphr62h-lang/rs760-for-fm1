@@ -353,10 +353,12 @@ static void s760_poll_keys(void)
         &key_state, held, fm1_input_note_edges());
 
     for (k = 0; k < S760_KEYS; ++k) {
+        /* Retire an earlier activation before retriggering the same key. */
+        if (((events.released & ~events.short_tap) >> k) & 1u)
+            s760_send_key(k, 0u);
         if ((events.pressed >> k) & 1u) s760_send_key(k, 1u);
-        /* A quick tap can be pressed and released between loop passes;
-         * the state helper returns that key in both masks. */
-        if ((events.released >> k) & 1u) s760_send_key(k, 0u);
+        /* A quick tap can be pressed and released between loop passes. */
+        if ((events.short_tap >> k) & 1u) s760_send_key(k, 0u);
         fm1_led_key(KEY_LED(k), (held >> k) & 1u);
     }
 }
