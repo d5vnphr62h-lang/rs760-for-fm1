@@ -13,7 +13,6 @@ static struct { uint8_t status, d1, d2; } midi_events[64];
 #define C_BLACK 0u
 #define C_WHITE 0xFFFFu
 static const int FONT_S = 1;
-static const int FONT_L = 2;
 #define BTN_OCT_DOWN 0u
 #define BTN_OCT_UP 1u
 #define BTN_ENV 4u
