@@ -35,6 +35,23 @@ FLAG_LOOP_FIELDS_RAW = 1 << 1
 PAGE_HEADER = struct.Struct("<4sBBHII BBH IIIIII")
 
 
+def validate_loop_metadata(frames: int, start_point: int, sustain_start: int,
+                            sustain_end: int, release_start: int, release_end: int) -> None:
+    if frames <= 0 or frames > 0xFFFFFFFF // 256:
+        raise ValueError("frame count cannot be represented as unsigned 24.8 bounds")
+    limit = frames << 8
+    values = (start_point, sustain_start, sustain_end, release_start, release_end)
+    if any(not isinstance(v, int) or isinstance(v, bool) or v < 0 or v > 0xFFFFFFFF for v in values):
+        raise ValueError("24.8 loop positions must be uint32 values")
+    if start_point > limit:
+        raise ValueError("start point exceeds sample frame range")
+    for label, start, end in (("sustain", sustain_start, sustain_end), ("release", release_start, release_end)):
+        if (start == 0) != (end == 0):
+            raise ValueError(f"{label} loop must use zero/zero sentinel or two positions")
+        if start and (start >= end or end > limit):
+            raise ValueError(f"{label} loop must satisfy start < end <= frames << 8")
+
+
 class PackError(ValueError):
     """Invalid source sample or output slot."""
 
@@ -74,15 +91,19 @@ def build_slot_image(sample_index: int, sample: dict, wav_bytes: bytes,
         raise PackError(f"sample {sample_index}: invalid key or loop mode")
 
     flags = FLAG_RATE_ASSUMED | FLAG_LOOP_FIELDS_RAW
+    start_point = int(sample.get("start_point_24_8", 0))
+    sustain_start = int(sample.get("sustain_loop_start_24_8", 0))
+    sustain_end = int(sample.get("sustain_loop_end_24_8", 0))
+    release_start = int(sample.get("release_loop_start_24_8", 0))
+    release_end = int(sample.get("release_loop_end_24_8", 0))
+    try:
+        validate_loop_metadata(frames, start_point, sustain_start, sustain_end, release_start, release_end)
+    except ValueError as exc:
+        raise PackError(f"sample {sample_index}: {exc}") from exc
     fields = (
         PAGE_MAGIC, PAGE_VERSION, CODEC_PCM16_LE, sample_index,
         rate, frames, original_key, loop_mode, flags,
-        int(sample.get("start_point_24_8", 0)),
-        int(sample.get("sustain_loop_start_24_8", 0)),
-        int(sample.get("sustain_loop_end_24_8", 0)),
-        int(sample.get("release_loop_start_24_8", 0)),
-        int(sample.get("release_loop_end_24_8", 0)),
-        len(pcm),
+        start_point, sustain_start, sustain_end, release_start, release_end, len(pcm),
     )
     page_header = PAGE_HEADER.pack(*fields)
     payload = page_header + pcm
