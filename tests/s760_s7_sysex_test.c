@@ -112,7 +112,11 @@ int main(void)
     assert(rejects_abort(&c,chunk,1u,11u,0u,1u) && c.active);
     assert(rejects_abort(&c,chunk,1u,11u,1u,0u) && c.active);
     assert(rejects_abort(&c,chunk,1u,9u,0u,0u) && c.active);
-    assert(send(&c,S760_S7_CMD_ABORT,0xA55Au,11u,1u,0u,NULL,0u)==S760_S7_CMD_ACK);
+    assert(rejects_abort(&c,chunk,1u,12u,0u,0u) && c.active);
+    assert(send(&c,S760_S7_CMD_ABORT,0xA55Au,10u,1u,0u,NULL,0u)==S760_S7_CMD_ACK);
+    assert(!c.active && c.received==0u);
+    assert(send(&c,S760_S7_CMD_BEGIN,0xA55Bu,10u,1u,0u,begin,6u)==S760_S7_CMD_ACK);
+    assert(send(&c,S760_S7_CMD_ABORT,0xA55Bu,10u,1u,0u,NULL,0u)==S760_S7_CMD_ACK);
     assert(!c.active && c.received==0u);
 
     assert(send(&c,S760_S7_CMD_BEGIN,1u,0u,8u,0u,begin,6u)==S760_S7_CMD_NAK);
