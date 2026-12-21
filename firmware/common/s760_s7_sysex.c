@@ -335,7 +335,7 @@ int s760_s7_handle(s760_s7_context_t *ctx, const uint8_t *message,
         else if (!ctx->active || f.session != ctx->session)
             status = S760_S7_ERR_SESSION;
         else if (f.raw_length != 0u || f.offset != 0u ||
-                 f.sequence != ctx->next_sequence)
+                 f.sequence < ctx->begin_sequence || f.sequence > ctx->next_sequence)
             status = S760_S7_ERR_LENGTH;
         else s760_s7_abort(ctx);
     } else status = S760_S7_ERR_COMMAND;
