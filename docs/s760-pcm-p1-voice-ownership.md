@@ -84,6 +84,10 @@ Precondition: compared live voice ages are never separated by 2^31 or more activ
 | Handle | Slot reused after release/steal | Old handle remains invalid |
 | Age | Counter wraps UINT32_MAX to zero | Oldest selection remains correct |
 | Release | Note Off during release | No release restart/extension (handle API rejects repeated release; envelope step remains unchanged) |
+| Release | Four-millisecond envelope at 1 kHz | Retires after exactly four release samples; repeated handle Note Off does not alter the step |
+| Release | One-shot sample ends during release | Natural sample termination retires the voice without leaving a silent active slot |
+| Boundary | NULL engine, channel 16, zero output rate, pitch-step overflow | Rejected without invalid voice mutation |
+| Age | UINT32 wrap comparator | Uses unsigned modular comparison; no out-of-range signed conversion |
 | Allocator | All slots active | Deterministic steal policy |
 | Render | 0, 1, 255, 256 frames | Valid |
 | Render | 257 frames or NULL output | Error, output untouched |
