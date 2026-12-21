@@ -83,7 +83,7 @@ static int run_case(uint32_t voices)
            " mean_ms=%.6f max_ms=%.6f voice_steals=%" PRIu32 "\n",
            voices, MEASURED_BLOCKS, BENCH_FRAMES,
            (double)total_ticks / (double)MEASURED_BLOCKS,
-           (uintmax_t)durations[(MEASURED_BLOCKS * 99u) / 100u],
+           (uintmax_t)durations[(MEASURED_BLOCKS * 99u - 1u) / 100u],
            (uintmax_t)durations[MEASURED_BLOCKS - 1u],
            1000.0 * (double)total_ticks /
                ((double)MEASURED_BLOCKS * (double)CLOCKS_PER_SEC),
