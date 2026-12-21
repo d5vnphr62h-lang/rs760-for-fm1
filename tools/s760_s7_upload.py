@@ -130,6 +130,8 @@ def load_bank(path: Path) -> tuple[int, list[tuple[int, bytes]]]:
             if meta.get("format") != "S760-FM1-S7BANK" or meta.get("format_version") != 1:
                 raise ProtocolError("unsupported S7BANK format")
             store_magic = int(meta["store_magic"], 16)
+            if store_magic != STORE_MAGIC:
+                raise ProtocolError("bank STORE_MAGIC differs from the firmware protocol constant")
             count = int(meta["slots_used"])
             if not 1 <= count <= SLOT_COUNT:
                 raise ProtocolError("bank must contain 1..8 slots")
