@@ -304,3 +304,10 @@ CI run `50882273795` passed the strict C99 PCM, pure key-state and app-level MID
 The app now defines `S760_BACKUP_POLL()` as a no-op by default. A future, approved Dinghy integration wrapper may define it as `backup_poll()`; the app calls this hook before `platform_poll()` and skips all normal UI/MIDI work while the restore helper returns active. The app also provides `s760_backup_stop()` for Dinghy's `BACKUP_STOP()` hook. It releases active MIDI notes and suppresses still-held keys. Because `app_audio()` remains deliberately silent, the real PCM voice engine must be muted/stopped in this hook before any playback-enabled firmware uses flash restore.
 
 CI run `50882931263` passed the updated app-level restore-stop test along with all host suites, benchmark and sanitizers. The helper itself remains unintegrated; no GPL-3.0-only code was copied, no new flash region was allocated and no firmware was flashed.
+
+
+## 17. Existing companion player is not a SysEx uploader
+
+The existing Library file `Roland_S760_FM1_Companion_Player_v1.html` is a standalone Web Audio sample player/library inspector. Its connection panel explicitly says it does not receive real FM-1 MIDI controls and does not write samples to the controller. It requests WebMIDI with `sysex:false`, and notes that iOS Chrome generally lacks WebMIDI support. It is not a host-side implementation of the Dinghy backup protocol.
+
+A future sample-bank uploader must request SysEx access and be validated on the actual iPhone/iOS/browser path. If WebMIDI SysEx is unavailable, the host transfer needs a native CoreMIDI companion app or a separately tested Android/desktop host. Do not claim iPhone sample transfer from the current player.
