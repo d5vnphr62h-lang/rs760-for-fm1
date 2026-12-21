@@ -67,7 +67,8 @@ typedef int (*s760_s7_storage_quiesce_fn)(void *user, uint32_t timeout_ms);
 /* 1 only when normal audio/MIDI admission is fully restored; failure must
  * leave the platform in its safest gated/muted state. */
 typedef int (*s760_s7_storage_restore_fn)(void *user);
-/* Must map slot 0..7 only to its approved four-sector region, write the full
+/* Must map slot 0..7 only to a separately verified target region (no flash map is
+ * approved by this portable protocol), write the full
  * 16 KiB image, and verify readback before returning success. No address is
  * accepted from the wire. */
 typedef int (*s760_s7_write_slot_fn)(void *user, uint8_t slot,
