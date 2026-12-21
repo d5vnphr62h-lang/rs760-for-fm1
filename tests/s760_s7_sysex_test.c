@@ -39,6 +39,7 @@ static size_t pack7(const uint8_t *s, size_t n, uint8_t *d)
     }
     return o;
 }
+static uint8_t last_reply_status;
 static uint8_t send(s760_s7_context_t *c, uint8_t cmd, uint32_t sid, uint16_t seq,
                     uint8_t slot, uint32_t off, const uint8_t *p, uint16_t len)
 {
@@ -48,6 +49,7 @@ static uint8_t send(s760_s7_context_t *c, uint8_t cmd, uint32_t sid, uint16_t se
     put7(&m[15],2,len); if (len) e=pack7(p,len,&m[17]);
     n=17u+e; crc=s760_s7_crc16(&m[4],n-4u); put7(&m[n],3,crc); m[n+3u]=0xF7;
     assert(s760_s7_handle(c,m,n+4u,r,sizeof r,&rn)==1 && rn>=21u);
+    last_reply_status=r[18];
     return r[5];
 }
 
@@ -105,18 +107,42 @@ int main(void)
     crc=s760_s7_crc32(image,sizeof image);
     begin[0]=0u; begin[1]=0x40u; begin[2]=(uint8_t)crc;
     begin[3]=(uint8_t)(crc>>8); begin[4]=(uint8_t)(crc>>16); begin[5]=(uint8_t)(crc>>24);
-    /* ABORT is strict and malformed attempts leave the active session intact. */
+    /* ABORT validates shape, slot identity, session and inclusive sequence bounds. */
     begin[2]=(uint8_t)crc; begin[3]=(uint8_t)(crc>>8);
     begin[4]=(uint8_t)(crc>>16); begin[5]=(uint8_t)(crc>>24);
+    memset(chunk,0,sizeof chunk); chunk[0]=0x5Au;
     assert(send(&c,S760_S7_CMD_BEGIN,0xA55Au,10u,1u,0u,begin,6u)==S760_S7_CMD_ACK);
-    assert(rejects_abort(&c,chunk,1u,11u,0u,1u) && c.active);
-    assert(rejects_abort(&c,chunk,1u,11u,1u,0u) && c.active);
-    assert(rejects_abort(&c,chunk,1u,9u,0u,0u) && c.active);
-    assert(rejects_abort(&c,chunk,1u,12u,0u,0u) && c.active);
-    assert(send(&c,S760_S7_CMD_ABORT,0xA55Au,10u,1u,0u,NULL,0u)==S760_S7_CMD_ACK);
+    assert(rejects_abort(&c,chunk,1u,11u,0u,1u) && c.active &&
+           last_reply_status==S760_S7_ERR_LENGTH);
+    assert(rejects_abort(&c,chunk,1u,11u,1u,0u) && c.active &&
+           last_reply_status==S760_S7_ERR_OFFSET);
+    assert(rejects_abort(&c,chunk,1u,9u,0u,0u) && c.active &&
+           last_reply_status==S760_S7_ERR_SEQUENCE);
+    assert(rejects_abort(&c,chunk,1u,12u,0u,0u) && c.active &&
+           last_reply_status==S760_S7_ERR_SEQUENCE);
+    assert(send(&c,S760_S7_CMD_DATA,0xA55Au,11u,1u,0u,chunk,1u)==S760_S7_CMD_ACK);
+    assert(rejects_abort(&c,chunk,2u,12u,0u,0u) &&
+           last_reply_status==S760_S7_ERR_SLOT);
+    assert(c.active && c.received==1u && stage[0]==0x5Au);
+    /* BEGIN@10 -> DATA@11 -> ABORT@12 proves the inclusive upper bound. */
+    assert(send(&c,S760_S7_CMD_ABORT,0xA55Au,12u,1u,0u,NULL,0u)==S760_S7_CMD_ACK);
     assert(!c.active && c.received==0u);
+
+    /* A future sequence is rejected after DATA; staging remains unchanged. */
     assert(send(&c,S760_S7_CMD_BEGIN,0xA55Bu,10u,1u,0u,begin,6u)==S760_S7_CMD_ACK);
-    assert(send(&c,S760_S7_CMD_ABORT,0xA55Bu,10u,1u,0u,NULL,0u)==S760_S7_CMD_ACK);
+    assert(send(&c,S760_S7_CMD_DATA,0xA55Bu,11u,1u,0u,chunk,1u)==S760_S7_CMD_ACK);
+    assert(send(&c,S760_S7_CMD_ABORT,0xA55Bu,13u,1u,0u,NULL,0u)==S760_S7_CMD_NAK &&
+           last_reply_status==S760_S7_ERR_SEQUENCE);
+    assert(c.active && c.received==1u && stage[0]==0x5Au);
+    /* Stale/replayed session cannot cancel the current active session. */
+    assert(send(&c,S760_S7_CMD_ABORT,0xA55Au,12u,1u,0u,NULL,0u)==S760_S7_CMD_NAK &&
+           last_reply_status==S760_S7_ERR_SESSION);
+    assert(c.active && c.session==0xA55Bu && c.received==1u && stage[0]==0x5Au);
+    assert(send(&c,S760_S7_CMD_ABORT,0xA55Bu,12u,1u,0u,NULL,0u)==S760_S7_CMD_ACK);
+    assert(!c.active && c.received==0u);
+    /* BEGIN@10 itself is also an accepted lower boundary. */
+    assert(send(&c,S760_S7_CMD_BEGIN,0xA55Cu,10u,1u,0u,begin,6u)==S760_S7_CMD_ACK);
+    assert(send(&c,S760_S7_CMD_ABORT,0xA55Cu,10u,1u,0u,NULL,0u)==S760_S7_CMD_ACK);
     assert(!c.active && c.received==0u);
 
     assert(send(&c,S760_S7_CMD_BEGIN,1u,0u,8u,0u,begin,6u)==S760_S7_CMD_NAK);
@@ -142,6 +168,23 @@ int main(void)
     assert(send(&c,S760_S7_CMD_COMMIT,0x1234u,seq,3u,S760_S7_SLOT_BYTES,NULL,0u)==S760_S7_CMD_ACK);
     assert(f.writes==1u && f.slot==3u && c.storage_state==S760_S7_STORAGE_NORMAL);
     assert(send(&c,S760_S7_CMD_COMMIT,0x1234u,seq,3u,S760_S7_SLOT_BYTES,NULL,0u)==S760_S7_CMD_ACK);
+    /* Replayed ABORT after COMMIT cannot alter the completed-transaction cache. */
+    assert(send(&c,S760_S7_CMD_ABORT,0x1234u,seq,3u,0u,NULL,0u)==S760_S7_CMD_NAK);
+    assert(c.completed && c.completed_session==0x1234u &&
+           c.completed_slot==3u && c.completed_sequence==seq);
+    /* Stale session plus wrong slot must preserve the completed cache. */
+    assert(send(&c,S760_S7_CMD_ABORT,0x9999u,seq,4u,0u,NULL,0u)==S760_S7_CMD_NAK);
+    assert(last_reply_status==S760_S7_ERR_SESSION);
+    assert(c.active==0u && c.completed==1u);
+    assert(c.completed_session==0x1234u &&
+           c.completed_slot==3u && c.completed_sequence==seq);
+    /* Failed ABORT must not break the idempotent COMMIT-ACK retry. */
+    assert(send(&c,S760_S7_CMD_COMMIT,0x1234u,seq,3u,
+                S760_S7_SLOT_BYTES,NULL,0u)==S760_S7_CMD_ACK);
+    assert(f.writes==1u && f.slot==3u);
+    assert(c.active==0u && c.completed==1u);
+    assert(c.completed_session==0x1234u &&
+           c.completed_slot==3u && c.completed_sequence==seq);
 
     /* A CRC-correct image with a half-zero sustain loop is still invalid. */
     memcpy(bad,image,sizeof bad); bad[40]=1u;

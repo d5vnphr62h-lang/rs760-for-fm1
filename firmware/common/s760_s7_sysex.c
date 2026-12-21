@@ -334,9 +334,14 @@ int s760_s7_handle(s760_s7_context_t *ctx, const uint8_t *message,
             status = S760_S7_ERR_RESTORE;
         else if (!ctx->active || f.session != ctx->session)
             status = S760_S7_ERR_SESSION;
-        else if (f.raw_length != 0u || f.offset != 0u ||
-                 f.sequence < ctx->begin_sequence || f.sequence > ctx->next_sequence)
+        else if (f.slot != ctx->slot)
+            status = S760_S7_ERR_SLOT;
+        else if (f.raw_length != 0u)
             status = S760_S7_ERR_LENGTH;
+        else if (f.offset != 0u)
+            status = S760_S7_ERR_OFFSET;
+        else if (f.sequence < ctx->begin_sequence || f.sequence > ctx->next_sequence)
+            status = S760_S7_ERR_SEQUENCE;
         else s760_s7_abort(ctx);
     } else status = S760_S7_ERR_COMMAND;
 
