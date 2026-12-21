@@ -104,6 +104,7 @@ static void test_voice_age_counter_wrap(void)
     assert(s760_pcm_note_on(&e, &sample, 60u, 100u, 0) == 0); /* age UINT32_MAX */
     assert(s760_pcm_note_on(&e, &sample, 61u, 100u, 0) == 1); /* age 0 after wrap */
     assert(s760_pcm_note_on(&e, &sample, 62u, 100u, 0) == 2); /* age 1 */
+    assert(s760_pcm_note_on(&e, &sample, 63u, 100u, 0) == 3); /* fill pool */
     s760_pcm_note_off(&e, 60u);
     s760_pcm_note_off(&e, 61u);
     oldest_slot = s760_pcm_note_on(&e, &sample, 80u, 100u, 0);
