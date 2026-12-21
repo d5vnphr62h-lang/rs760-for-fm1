@@ -8,6 +8,7 @@ on:
     paths:
       - "firmware/common/s760_s7_sysex.*"
       - "tools/s760_s7_upload.py"
+      - "tools/s760_sample_pack.py"
       - "tests/s760_s7_*"
       - "tests/test_s760_s7_protocol.py"
       - "tests/run_s760_s7_tests.sh"
@@ -16,6 +17,7 @@ on:
   pull_request:
     branches:
       - work/s760-fm1-platform-p0-p1-patch
+      - work/s760-s7-sysex-protocol
       - ci/s760-p1-baseline-30086922
   workflow_dispatch:
 
