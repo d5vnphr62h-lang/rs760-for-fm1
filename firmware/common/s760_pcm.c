@@ -24,7 +24,10 @@ static const uint64_t semitone_down_q32[12] = {
 /* Wrap-safe ordering for live voice ages. Live ages must never span >= 2^31 activations. */
 static int age_before(uint32_t a, uint32_t b)
 {
-    return (int32_t)(a - b) < 0;
+    /* The high bit of the modular difference identifies the older age.
+     * This avoids an implementation-defined uint32_t-to-int32_t conversion.
+     * Live ages must remain less than 2^31 activations apart. */
+    return ((a - b) & UINT32_C(0x80000000)) != 0u;
 }
 
 #define HANDLE_SLOT_BITS 2u
@@ -93,8 +96,23 @@ uint64_t s760_pcm_pitch_step(uint32_t source_rate_hz,
         ratio = (ratio >> 30) * factor +
                 (((ratio & ((UINT64_C(1) << 30) - 1u)) * factor) >> 30);
     }
-    if (ratio == 0u || ratio > UINT64_MAX / source_rate_hz) return 0u;
-    step = (ratio * source_rate_hz) / output_rate_hz;
+    /*
+     * Compute floor(ratio * source_rate / output_rate) without requiring
+     * the intermediate product to fit in uint64_t. Since remainder is
+     * strictly below output_rate (uint32_t), remainder*source_rate fits
+     * in uint64_t. Check the whole and fractional terms before adding.
+     */
+    if (ratio == 0u) return 0u;
+    {
+        const uint64_t whole_ratio = ratio / output_rate_hz;
+        const uint64_t remainder = ratio % output_rate_hz;
+        const uint64_t fractional =
+            (remainder * source_rate_hz) / output_rate_hz;
+        if (whole_ratio > UINT64_MAX / source_rate_hz) return 0u;
+        step = whole_ratio * source_rate_hz;
+        if (step > UINT64_MAX - fractional) return 0u;
+        step += fractional;
+    }
     return step;
 }
 
@@ -253,9 +271,8 @@ void s760_pcm_all_notes_off(s760_pcm_engine_t *e)
 int s760_pcm_render(s760_pcm_engine_t *e, int32_t *out, uint32_t frames)
 {
     uint32_t f, i;
-    if (out == NULL || frames > S760_PCM_MAX_RENDER_FRAMES) return -1;
+    if (e == NULL || out == NULL || frames > S760_PCM_MAX_RENDER_FRAMES) return -1;
     memset(out, 0, (size_t)frames * 2u * sizeof *out);
-    if (e == NULL) return 0;
     for (f = 0u; f < frames; ++f) {
         int64_t left = 0, right = 0;
         for (i = 0u; i < S760_PCM_MAX_VOICES; ++i) {
