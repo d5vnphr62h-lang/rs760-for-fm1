@@ -50,9 +50,12 @@ int main(void)
     memset(image,0xFF,sizeof image);
     image[0]=(uint8_t)S760_S7_RECORD_MAGIC; image[1]=(uint8_t)(S760_S7_RECORD_MAGIC>>8);
     image[2]=(uint8_t)(S760_S7_RECORD_MAGIC>>16); image[3]=(uint8_t)(S760_S7_RECORD_MAGIC>>24);
-    image[4]=4u; image[5]=0u; image[6]=0u; image[7]=0u;
+    image[4]=46u; image[5]=0u; image[6]=0u; image[7]=0u;
     memcpy(&image[12],"S7PG",4u);
-    crc=s760_s7_crc32(&image[12],4u);
+    image[16]=1u; image[17]=0u;
+    image[20]=0x44u; image[21]=0xACu; image[22]=0u; image[23]=0u;
+    image[24]=1u; image[28]=60u; image[52]=2u;
+    crc=s760_s7_crc32(&image[12],46u);
     image[8]=(uint8_t)crc; image[9]=(uint8_t)(crc>>8);
     image[10]=(uint8_t)(crc>>16); image[11]=(uint8_t)(crc>>24);
     crc=s760_s7_crc32(image,sizeof image);
