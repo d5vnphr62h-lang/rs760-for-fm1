@@ -276,6 +276,14 @@ static void test_release_timing_and_invalid_boundaries(void)
     assert(e.voices[handle & 3u].active == 0u);
     assert(s760_pcm_active_voices(&e) == 0u);
 
+    /* Very large rate x release products exercise the 64/32-bit
+     * division path without relying on target 64-bit divide helpers. */
+    s760_pcm_init(&e, UINT32_MAX, UINT32_MAX);
+    handle = s760_pcm_note_on_owned(&e, &timed, 0u, 60u, 127u, 0);
+    assert(handle != S760_VOICE_HANDLE_INVALID);
+    assert(s760_pcm_note_off_handle(&e, handle) == 0);
+    assert(e.voices[handle & 3u].envelope_step_q16 == 1u);
+
     /* A one-shot sample that reaches its natural end during release must
      * retire cleanly rather than remain as a silent active voice. */
     s760_pcm_init(&e, 1000u, 100u);
