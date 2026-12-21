@@ -93,12 +93,15 @@ int main(void)
     f.quiesce_result=0;
     assert(send(&c,S760_S7_CMD_COMMIT,0x1234u,seq,3u,S760_S7_SLOT_BYTES,NULL,0u)==S760_S7_CMD_NAK);
     assert(f.writes==0u && c.storage_state==S760_S7_STORAGE_NORMAL);
+    f.quiesce_result=-1;
+    assert(send(&c,S760_S7_CMD_COMMIT,0x1234u,seq,3u,S760_S7_SLOT_BYTES,NULL,0u)==S760_S7_CMD_NAK);
+    assert(f.writes==0u && f.restores==1u && c.storage_state==S760_S7_STORAGE_NORMAL);
     f.quiesce_result=1;
     assert(send(&c,S760_S7_CMD_COMMIT,0x1234u,seq,3u,S760_S7_SLOT_BYTES,NULL,0u)==S760_S7_CMD_ACK);
     assert(f.writes==1u && f.slot==3u && c.storage_state==S760_S7_STORAGE_NORMAL);
     assert(send(&c,S760_S7_CMD_COMMIT,0x1234u,seq,3u,S760_S7_SLOT_BYTES,NULL,0u)==S760_S7_CMD_ACK);
 
-    /* Recomputed image CRC must not bypass the inner record CRC. */
+    /* A CRC-correct image with a half-zero sustain loop is still invalid. */
     memcpy(bad,image,sizeof bad); bad[36]=1u;
     crc=s760_s7_crc32(&bad[12],46u);
     bad[8]=(uint8_t)crc; bad[9]=(uint8_t)(crc>>8);
