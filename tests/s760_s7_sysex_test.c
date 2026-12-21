@@ -3,7 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 
-typedef struct { int quiesce_result; int restore_result; unsigned restores; unsigned writes; uint8_t slot; } fake_t;
+typedef struct { int quiesce_result; int restore_result; int write_result; unsigned restores; unsigned writes; uint8_t slot; } fake_t;
 static int quiesce_fn(void *p, uint32_t timeout_ms)
 {
     fake_t *f = (fake_t *)p;
@@ -21,7 +21,7 @@ static int write_fn(void *p, uint8_t slot, const uint8_t *image, size_t n, uint3
     fake_t *f = (fake_t *)p;
     assert(slot < 8u && n == S760_S7_SLOT_BYTES);
     assert(s760_s7_crc32(image, n) == crc);
-    ++f->writes; f->slot = slot; return 1;
+    ++f->writes; f->slot = slot; return f->write_result;
 }
 static void put7(uint8_t *p, unsigned n, uint32_t v)
 {
@@ -48,13 +48,12 @@ static uint8_t send(s760_s7_context_t *c, uint8_t cmd, uint32_t sid, uint16_t se
     put7(&m[15],2,len); if (len) e=pack7(p,len,&m[17]);
     n=17u+e; crc=s760_s7_crc16(&m[4],n-4u); put7(&m[n],3,crc); m[n+3u]=0xF7;
     assert(s760_s7_handle(c,m,n+4u,r,sizeof r,&rn)==1 && rn>=21u);
-    if (r[5] == S760_S7_CMD_NAK) fprintf(stderr,"NAK cmd=%u status=%u seq=%u offset=%lu received=%lu\\n",cmd,r[18],seq,(unsigned long)off,(unsigned long)c->received);
     return r[5];
 }
 int main(void)
 {
     uint8_t stage[S760_S7_SLOT_BYTES], image[S760_S7_SLOT_BYTES], bad[S760_S7_SLOT_BYTES];
-    uint8_t begin[6], chunk[192]; fake_t f={1,1,0u,0u,0u};
+    uint8_t begin[6], chunk[192]; fake_t f={1,1,1,0u,0u,0u};
     s760_s7_ops_t ops={quiesce_fn,restore_fn,write_fn,&f}; s760_s7_context_t c;
     uint32_t crc; uint32_t off; uint16_t seq;
     s760_s7_init(&c,stage,sizeof stage,&ops);
@@ -118,11 +117,12 @@ int main(void)
     assert(f.writes==1u);
     s760_s7_abort(&c); assert(!c.active && c.received==0u);
 
-    /* A failed restore is latched and blocks later transactions. */
     crc=s760_s7_crc32(image,sizeof image);
     begin[2]=(uint8_t)crc; begin[3]=(uint8_t)(crc>>8);
     begin[4]=(uint8_t)(crc>>16); begin[5]=(uint8_t)(crc>>24);
-    f.restore_result=0;
+
+    /* An uncertain quiesce result must pass through RESTORE, never write. */
+    f.quiesce_result=-1;
     assert(send(&c,S760_S7_CMD_BEGIN,0x3333u,0u,1u,0u,begin,6u)==S760_S7_CMD_ACK);
     off=0u; seq=1u;
     while (off<S760_S7_SLOT_BYTES) {
@@ -132,8 +132,34 @@ int main(void)
         off+=n;
     }
     assert(send(&c,S760_S7_CMD_COMMIT,0x3333u,seq,1u,S760_S7_SLOT_BYTES,NULL,0u)==S760_S7_CMD_NAK);
-    assert(c.storage_state==S760_S7_STORAGE_FAULTED && f.writes==2u);
-    assert(send(&c,S760_S7_CMD_BEGIN,0x4444u,0u,1u,0u,begin,6u)==S760_S7_CMD_NAK);
+    assert(c.storage_state==S760_S7_STORAGE_NORMAL && f.writes==1u && f.restores==3u);
+
+    /* A writer failure still passes through RESTORE and returns to NORMAL. */
+    f.quiesce_result=1; f.write_result=0;
+    assert(send(&c,S760_S7_CMD_BEGIN,0x4444u,0u,1u,0u,begin,6u)==S760_S7_CMD_ACK);
+    off=0u; seq=1u;
+    while (off<S760_S7_SLOT_BYTES) {
+        uint16_t n=(uint16_t)((S760_S7_SLOT_BYTES-off)>192u?192u:S760_S7_SLOT_BYTES-off);
+        memcpy(chunk,&image[off],n);
+        assert(send(&c,S760_S7_CMD_DATA,0x4444u,seq++,1u,off,chunk,n)==S760_S7_CMD_ACK);
+        off+=n;
+    }
+    assert(send(&c,S760_S7_CMD_COMMIT,0x4444u,seq,1u,S760_S7_SLOT_BYTES,NULL,0u)==S760_S7_CMD_NAK);
+    assert(c.storage_state==S760_S7_STORAGE_NORMAL && f.writes==2u && f.restores==4u);
+
+    /* A failed restore is latched and blocks later transactions. */
+    f.write_result=1; f.restore_result=0;
+    assert(send(&c,S760_S7_CMD_BEGIN,0x5555u,0u,1u,0u,begin,6u)==S760_S7_CMD_ACK);
+    off=0u; seq=1u;
+    while (off<S760_S7_SLOT_BYTES) {
+        uint16_t n=(uint16_t)((S760_S7_SLOT_BYTES-off)>192u?192u:S760_S7_SLOT_BYTES-off);
+        memcpy(chunk,&image[off],n);
+        assert(send(&c,S760_S7_CMD_DATA,0x5555u,seq++,1u,off,chunk,n)==S760_S7_CMD_ACK);
+        off+=n;
+    }
+    assert(send(&c,S760_S7_CMD_COMMIT,0x5555u,seq,1u,S760_S7_SLOT_BYTES,NULL,0u)==S760_S7_CMD_NAK);
+    assert(c.storage_state==S760_S7_STORAGE_FAULTED && f.writes==3u && f.restores==5u);
+    assert(send(&c,S760_S7_CMD_BEGIN,0x6666u,0u,1u,0u,begin,6u)==S760_S7_CMD_NAK);
     puts("S7 SysEx firmware state-machine tests passed");
     return 0;
 }
