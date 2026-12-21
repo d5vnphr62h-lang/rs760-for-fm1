@@ -31,23 +31,28 @@ from tools.s760_sample_pack import validate_loop_metadata as validate_packer_loo
 
 
 class FakePort:
-    def __init__(self, slot_delta=0, header_delta=0, payload_delta=0, drop_first=0):
+    def __init__(self, slot_delta=0, header_delta=0, payload_delta=0, drop_first=0, drop_command=None, drop_command_count=0):
         self.sent = []
         self.last = None
         self.slot_delta = slot_delta
         self.header_delta = header_delta
         self.payload_delta = payload_delta
         self.drop_remaining = drop_first
+        self.drop_command = drop_command
+        self.drop_command_remaining = drop_command_count
 
     def send(self, message):
         self.last = message
         self.sent.append(message)
 
     def receive(self, timeout):
+        command, session, seq, slot, offset, payload = decode_frame(self.last)
         if self.drop_remaining:
             self.drop_remaining -= 1
             return None
-        command, session, seq, slot, offset, payload = decode_frame(self.last)
+        if command == self.drop_command and self.drop_command_remaining:
+            self.drop_command_remaining -= 1
+            return None
         if command == DATA:
             ack_offset = offset + len(payload)
         elif command == COMMIT:
@@ -118,7 +123,7 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(frames[0], frames[1])
 
     def test_uploader_aborts_when_begin_ack_remains_lost(self):
-        port = FakePort(drop_first=2)
+        port = FakePort(drop_command=BEGIN, drop_command_count=2)
         with self.assertRaises(ProtocolError):
             upload(port, [(0, valid_slot())], STORE_MAGIC, timeout=0.01, retries=1)
         self.assertEqual(decode_frame(port.sent[-1])[0], 5)  # ABORT
