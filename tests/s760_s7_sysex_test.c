@@ -3,14 +3,25 @@
 #include <stdio.h>
 #include <string.h>
 
-typedef struct { int silent; unsigned writes; uint8_t slot; } fake_t;
-static int silent_fn(void *p) { return ((fake_t *)p)->silent; }
+typedef struct { int quiesce_result; int restore_result; int write_result; unsigned restores; unsigned writes; uint8_t slot; } fake_t;
+static int quiesce_fn(void *p, uint32_t timeout_ms)
+{
+    fake_t *f = (fake_t *)p;
+    assert(timeout_ms == S760_S7_QUIESCE_TIMEOUT_MS);
+    return f->quiesce_result;
+}
+static int restore_fn(void *p)
+{
+    fake_t *f = (fake_t *)p;
+    ++f->restores;
+    return f->restore_result;
+}
 static int write_fn(void *p, uint8_t slot, const uint8_t *image, size_t n, uint32_t crc)
 {
     fake_t *f = (fake_t *)p;
     assert(slot < 8u && n == S760_S7_SLOT_BYTES);
     assert(s760_s7_crc32(image, n) == crc);
-    ++f->writes; f->slot = slot; return 1;
+    ++f->writes; f->slot = slot; return f->write_result;
 }
 static void put7(uint8_t *p, unsigned n, uint32_t v)
 {
@@ -39,13 +50,44 @@ static uint8_t send(s760_s7_context_t *c, uint8_t cmd, uint32_t sid, uint16_t se
     assert(s760_s7_handle(c,m,n+4u,r,sizeof r,&rn)==1 && rn>=21u);
     return r[5];
 }
+
+static int rejects_noncanonical_frame(s760_s7_context_t *ctx, uint8_t high_map,
+                                      int corrupt_crc_top)
+{
+    uint8_t m[32], reply[64];
+    size_t n=23u, rn=0u;
+    uint16_t crc;
+    memset(m,0,sizeof m);
+    m[0]=0xF0; m[1]=0x7D; m[2]=0x53; m[3]=0x37;
+    m[4]=1u; m[5]=S760_S7_CMD_HELLO;
+    put7(&m[6],3u,1u); put7(&m[9],2u,0u);
+    m[11]=0x7Fu; put7(&m[12],3u,0u); put7(&m[15],2u,1u);
+    m[17]=high_map; m[18]=0u;
+    crc=s760_s7_crc16(&m[4],15u);
+    put7(&m[19],3u,crc);
+    if (corrupt_crc_top) m[19] |= 0x04u;
+    m[22]=0xF7u;
+    return s760_s7_handle(ctx,m,n,reply,sizeof reply,&rn)==0;
+}
+
+static int rejects_abort(s760_s7_context_t *ctx, uint8_t *chunk,
+                         uint8_t slot, uint16_t sequence,
+                         uint32_t offset, uint16_t length)
+{
+    return send(ctx,S760_S7_CMD_ABORT,0xA55Au,sequence,slot,offset,chunk,length)
+           == S760_S7_CMD_NAK;
+}
+
 int main(void)
 {
     uint8_t stage[S760_S7_SLOT_BYTES], image[S760_S7_SLOT_BYTES], bad[S760_S7_SLOT_BYTES];
-    uint8_t begin[6], chunk[192]; fake_t f={1,0u,0u};
-    s760_s7_ops_t ops={silent_fn,write_fn,&f}; s760_s7_context_t c;
+    uint8_t begin[6], chunk[192]; fake_t f={1,1,1,0u,0u,0u};
+    s760_s7_ops_t ops={quiesce_fn,restore_fn,write_fn,&f}; s760_s7_context_t c;
     uint32_t crc; uint32_t off; uint16_t seq;
     s760_s7_init(&c,stage,sizeof stage,&ops);
+    assert(rejects_noncanonical_frame(&c,0x02u,0));
+    assert(rejects_noncanonical_frame(&c,0x00u,1));
+
     memset(chunk,0,sizeof chunk);
     memset(image,0xFF,sizeof image);
     image[0]=(uint8_t)S760_S7_RECORD_MAGIC; image[1]=(uint8_t)(S760_S7_RECORD_MAGIC>>8);
@@ -55,7 +97,7 @@ int main(void)
     image[16]=1u; image[17]=0u;
     image[20]=0x44u; image[21]=0xACu; image[22]=0u; image[23]=0u;
     image[24]=1u; image[25]=0u; image[26]=0u; image[27]=0u;
-    image[28]=60u; image[29]=0u; image[52]=2u;
+    image[28]=60u; image[29]=0u; memset(&image[32],0,20u); image[52]=2u;
     image[53]=0u; image[54]=0u; image[55]=0u;
     crc=s760_s7_crc32(&image[12],46u);
     image[8]=(uint8_t)crc; image[9]=(uint8_t)(crc>>8);
@@ -63,14 +105,28 @@ int main(void)
     crc=s760_s7_crc32(image,sizeof image);
     begin[0]=0u; begin[1]=0x40u; begin[2]=(uint8_t)crc;
     begin[3]=(uint8_t)(crc>>8); begin[4]=(uint8_t)(crc>>16); begin[5]=(uint8_t)(crc>>24);
+    /* ABORT is strict and malformed attempts leave the active session intact. */
+    begin[2]=(uint8_t)crc; begin[3]=(uint8_t)(crc>>8);
+    begin[4]=(uint8_t)(crc>>16); begin[5]=(uint8_t)(crc>>24);
+    assert(send(&c,S760_S7_CMD_BEGIN,0xA55Au,10u,1u,0u,begin,6u)==S760_S7_CMD_ACK);
+    assert(rejects_abort(&c,chunk,1u,11u,0u,1u) && c.active);
+    assert(rejects_abort(&c,chunk,1u,11u,1u,0u) && c.active);
+    assert(rejects_abort(&c,chunk,1u,9u,0u,0u) && c.active);
+    assert(rejects_abort(&c,chunk,1u,12u,0u,0u) && c.active);
+    assert(send(&c,S760_S7_CMD_ABORT,0xA55Au,10u,1u,0u,NULL,0u)==S760_S7_CMD_ACK);
+    assert(!c.active && c.received==0u);
+    assert(send(&c,S760_S7_CMD_BEGIN,0xA55Bu,10u,1u,0u,begin,6u)==S760_S7_CMD_ACK);
+    assert(send(&c,S760_S7_CMD_ABORT,0xA55Bu,10u,1u,0u,NULL,0u)==S760_S7_CMD_ACK);
+    assert(!c.active && c.received==0u);
+
     assert(send(&c,S760_S7_CMD_BEGIN,1u,0u,8u,0u,begin,6u)==S760_S7_CMD_NAK);
-    f.silent=0;
-    assert(send(&c,S760_S7_CMD_BEGIN,1u,0u,0u,0u,begin,6u)==S760_S7_CMD_NAK);
-    f.silent=1;
-    assert(send(&c,S760_S7_CMD_BEGIN,0x1234u,0u,3u,0u,begin,6u)==S760_S7_CMD_ACK);
-    assert(send(&c,S760_S7_CMD_BEGIN,0x1234u,0u,3u,0u,begin,6u)==S760_S7_CMD_ACK);
-    assert(send(&c,S760_S7_CMD_DATA,0x1234u,1u,3u,1u,chunk,32u)==S760_S7_CMD_NAK);
-    off=0u; seq=1u;
+    assert(send(&c,S760_S7_CMD_BEGIN,0x1234u,S760_S7_MAX_BEGIN_SEQUENCE+1u,3u,0u,begin,6u)==S760_S7_CMD_NAK);
+    assert(send(&c,S760_S7_CMD_BEGIN,0x1234u,16383u,3u,0u,begin,6u)==S760_S7_CMD_NAK);
+    assert(send(&c,S760_S7_CMD_BEGIN,0x1234u,S760_S7_MAX_BEGIN_SEQUENCE,3u,0u,begin,6u)==S760_S7_CMD_ACK);
+    assert(send(&c,S760_S7_CMD_BEGIN,0x1234u,S760_S7_MAX_BEGIN_SEQUENCE,3u,0u,begin,6u)==S760_S7_CMD_ACK);
+    assert(send(&c,S760_S7_CMD_BEGIN,0x1234u,S760_S7_MAX_BEGIN_SEQUENCE,3u,0u,begin,6u)==S760_S7_CMD_ACK);
+    assert(send(&c,S760_S7_CMD_DATA,0x1234u,S760_S7_MAX_BEGIN_SEQUENCE+1u,3u,1u,chunk,32u)==S760_S7_CMD_NAK);
+    off=0u; seq=(uint16_t)(S760_S7_MAX_BEGIN_SEQUENCE+1u);
     while (off<S760_S7_SLOT_BYTES) {
         uint16_t n=(uint16_t)((S760_S7_SLOT_BYTES-off)>192u?192u:S760_S7_SLOT_BYTES-off);
         memcpy(chunk,&image[off],n);
@@ -78,15 +134,21 @@ int main(void)
         if (!off) assert(send(&c,S760_S7_CMD_DATA,0x1234u,seq,3u,off,chunk,n)==S760_S7_CMD_ACK);
         off+=n; ++seq;
     }
-    f.silent=0;
+    assert(c.next_sequence == 16383u && seq == 16383u);
+    f.quiesce_result=0;
     assert(send(&c,S760_S7_CMD_COMMIT,0x1234u,seq,3u,S760_S7_SLOT_BYTES,NULL,0u)==S760_S7_CMD_NAK);
-    assert(f.writes==0u); f.silent=1;
+    assert(f.writes==0u && c.storage_state==S760_S7_STORAGE_NORMAL);
+    f.quiesce_result=1;
     assert(send(&c,S760_S7_CMD_COMMIT,0x1234u,seq,3u,S760_S7_SLOT_BYTES,NULL,0u)==S760_S7_CMD_ACK);
-    assert(f.writes==1u && f.slot==3u);
+    assert(f.writes==1u && f.slot==3u && c.storage_state==S760_S7_STORAGE_NORMAL);
     assert(send(&c,S760_S7_CMD_COMMIT,0x1234u,seq,3u,S760_S7_SLOT_BYTES,NULL,0u)==S760_S7_CMD_ACK);
 
-    /* Recomputed image CRC must not bypass the inner record CRC. */
-    memcpy(bad,image,sizeof bad); bad[12]^=1u; crc=s760_s7_crc32(bad,sizeof bad);
+    /* A CRC-correct image with a half-zero sustain loop is still invalid. */
+    memcpy(bad,image,sizeof bad); bad[40]=1u;
+    crc=s760_s7_crc32(&bad[12],46u);
+    bad[8]=(uint8_t)crc; bad[9]=(uint8_t)(crc>>8);
+    bad[10]=(uint8_t)(crc>>16); bad[11]=(uint8_t)(crc>>24);
+    crc=s760_s7_crc32(bad,sizeof bad);
     begin[2]=(uint8_t)crc; begin[3]=(uint8_t)(crc>>8);
     begin[4]=(uint8_t)(crc>>16); begin[5]=(uint8_t)(crc>>24);
     assert(send(&c,S760_S7_CMD_BEGIN,0x2222u,0u,2u,0u,begin,6u)==S760_S7_CMD_ACK);
@@ -100,6 +162,53 @@ int main(void)
     assert(send(&c,S760_S7_CMD_COMMIT,0x2222u,seq,2u,S760_S7_SLOT_BYTES,NULL,0u)==S760_S7_CMD_NAK);
     assert(f.writes==1u);
     s760_s7_abort(&c); assert(!c.active && c.received==0u);
+
+    crc=s760_s7_crc32(image,sizeof image);
+    begin[2]=(uint8_t)crc; begin[3]=(uint8_t)(crc>>8);
+    begin[4]=(uint8_t)(crc>>16); begin[5]=(uint8_t)(crc>>24);
+
+    /* An uncertain quiesce result must pass through RESTORE, never write. */
+    f.quiesce_result=-1;
+    assert(send(&c,S760_S7_CMD_BEGIN,0x3333u,0u,1u,0u,begin,6u)==S760_S7_CMD_ACK);
+    off=0u; seq=1u;
+    while (off<S760_S7_SLOT_BYTES) {
+        uint16_t n=(uint16_t)((S760_S7_SLOT_BYTES-off)>192u?192u:S760_S7_SLOT_BYTES-off);
+        memcpy(chunk,&image[off],n);
+        assert(send(&c,S760_S7_CMD_DATA,0x3333u,seq++,1u,off,chunk,n)==S760_S7_CMD_ACK);
+        off+=n;
+    }
+    assert(send(&c,S760_S7_CMD_COMMIT,0x3333u,seq,1u,S760_S7_SLOT_BYTES,NULL,0u)==S760_S7_CMD_NAK);
+    assert(c.storage_state==S760_S7_STORAGE_NORMAL && f.writes==1u && f.restores==2u);
+
+    /* A writer failure still passes through RESTORE and returns to NORMAL. */
+    f.quiesce_result=1; f.write_result=0;
+    assert(send(&c,S760_S7_CMD_BEGIN,0x4444u,0u,1u,0u,begin,6u)==S760_S7_CMD_ACK);
+    off=0u; seq=1u;
+    while (off<S760_S7_SLOT_BYTES) {
+        uint16_t n=(uint16_t)((S760_S7_SLOT_BYTES-off)>192u?192u:S760_S7_SLOT_BYTES-off);
+        memcpy(chunk,&image[off],n);
+        assert(send(&c,S760_S7_CMD_DATA,0x4444u,seq++,1u,off,chunk,n)==S760_S7_CMD_ACK);
+        off+=n;
+    }
+    assert(send(&c,S760_S7_CMD_COMMIT,0x4444u,seq,1u,S760_S7_SLOT_BYTES,NULL,0u)==S760_S7_CMD_NAK);
+    assert(c.storage_state==S760_S7_STORAGE_NORMAL && f.writes==2u && f.restores==3u);
+
+    /* A failed restore is latched and blocks later transactions. */
+    f.write_result=1; f.restore_result=0;
+    assert(send(&c,S760_S7_CMD_BEGIN,0x5555u,0u,1u,0u,begin,6u)==S760_S7_CMD_ACK);
+    off=0u; seq=1u;
+    while (off<S760_S7_SLOT_BYTES) {
+        uint16_t n=(uint16_t)((S760_S7_SLOT_BYTES-off)>192u?192u:S760_S7_SLOT_BYTES-off);
+        memcpy(chunk,&image[off],n);
+        assert(send(&c,S760_S7_CMD_DATA,0x5555u,seq++,1u,off,chunk,n)==S760_S7_CMD_ACK);
+        off+=n;
+    }
+    assert(send(&c,S760_S7_CMD_COMMIT,0x5555u,seq,1u,S760_S7_SLOT_BYTES,NULL,0u)==S760_S7_CMD_NAK);
+    assert(c.storage_state==S760_S7_STORAGE_FAULTED && f.writes==3u && f.restores==4u);
+    assert(send(&c,S760_S7_CMD_BEGIN,0x6666u,0u,1u,0u,begin,6u)==S760_S7_CMD_NAK);
+    assert(send(&c,S760_S7_CMD_ABORT,0x5555u,0u,1u,0u,NULL,0u)==S760_S7_CMD_NAK);
+    s760_s7_abort(&c);
+    assert(c.storage_state==S760_S7_STORAGE_FAULTED);
     puts("S7 SysEx firmware state-machine tests passed");
     return 0;
 }

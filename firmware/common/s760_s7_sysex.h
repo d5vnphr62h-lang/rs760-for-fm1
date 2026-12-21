@@ -14,6 +14,9 @@ extern "C" {
 #define S760_S7_SLOT_HEADER_BYTES 12u
 #define S760_S7_SLOT_PAYLOAD_MAX 16372u
 #define S760_S7_DATA_MAX 192u
+#define S760_S7_MAX_DATA_FRAMES ((S760_S7_SLOT_BYTES + S760_S7_DATA_MAX - 1u) / S760_S7_DATA_MAX)
+#define S760_S7_MAX_BEGIN_SEQUENCE (0x3FFFu - S760_S7_MAX_DATA_FRAMES - 1u)
+#define S760_S7_QUIESCE_TIMEOUT_MS 5000u
 #define S760_S7_FRAME_MAX 256u
 #define S760_S7_STORE_MAGIC UINT32_C(0x30363753)
 #define S760_S7_SLOT_MAGIC UINT32_C(0x544F4C53)
@@ -44,10 +47,26 @@ enum s760_s7_status {
     S760_S7_ERR_CRC = 25u,
     S760_S7_ERR_RECORD = 26u,
     S760_S7_ERR_NOT_SILENT = 27u,
-    S760_S7_ERR_FLASH = 28u
+    S760_S7_ERR_FLASH = 28u,
+    S760_S7_ERR_QUIESCE = 29u,
+    S760_S7_ERR_RESTORE = 30u
 };
 
-typedef int (*s760_s7_is_silent_fn)(void *user);
+typedef enum {
+    S760_S7_STORAGE_NORMAL = 0u,
+    S760_S7_STORAGE_QUIESCE_REQUESTED = 1u,
+    S760_S7_STORAGE_QUIESCED = 2u,
+    S760_S7_STORAGE_ACTIVE = 3u,
+    S760_S7_STORAGE_RESTORE = 4u,
+    S760_S7_STORAGE_FAULTED = 5u
+} s760_s7_storage_state_t;
+
+/* 1=acquired after blocking Note On and draining voices/tails; 0=timeout
+ * after cancelling the request and reopening Note On; -1=gate state uncertain. */
+typedef int (*s760_s7_storage_quiesce_fn)(void *user, uint32_t timeout_ms);
+/* 1 only when normal audio/MIDI admission is fully restored; failure must
+ * leave the platform in its safest gated/muted state. */
+typedef int (*s760_s7_storage_restore_fn)(void *user);
 /* Must map slot 0..7 only to its approved four-sector region, write the full
  * 16 KiB image, and verify readback before returning success. No address is
  * accepted from the wire. */
@@ -56,7 +75,8 @@ typedef int (*s760_s7_write_slot_fn)(void *user, uint8_t slot,
                                      uint32_t image_crc32);
 
 typedef struct {
-    s760_s7_is_silent_fn is_silent;
+    s760_s7_storage_quiesce_fn storage_quiesce;
+    s760_s7_storage_restore_fn storage_restore;
     s760_s7_write_slot_fn write_slot;
     void *user;
 } s760_s7_ops_t;
@@ -79,11 +99,14 @@ typedef struct {
     uint8_t completed;
     uint8_t slot;
     uint8_t active;
+    uint8_t storage_state;
 } s760_s7_context_t;
 
+/* Boot-time initialization only. Never call to clear a runtime FAULTED latch;
+ * recovery requires a controlled platform reset after safe-state verification. */
 void s760_s7_init(s760_s7_context_t *ctx, uint8_t *staging,
                   size_t staging_capacity, const s760_s7_ops_t *ops);
-/* Discard an in-progress RAM transaction; never touches flash. */
+/* Discard an in-progress RAM transaction; never touches flash or clears FAULTED. */
 void s760_s7_abort(s760_s7_context_t *ctx);
 /* Handles one complete MIDI SysEx message including F0/F7. Returns 1 when a
  * reply was written, 0 for an ignored/empty input, and -1 for no reply space. */
