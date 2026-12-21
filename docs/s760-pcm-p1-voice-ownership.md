@@ -108,7 +108,7 @@ Host measurements are comparative only. They are not an FM-1 real-time acceptanc
 
 ## 6. Host benchmark implementation
 
-Run `tests/run_pcm_benchmark.sh` from the repository root. It builds a strict C99,
+Run `sh tests/run_pcm_benchmark.sh` from the repository root. It builds a strict C99,
 optimized host executable and measures 2,000 blocks of 256 stereo frames after
 200 warm-up blocks for 0, 1, 2 and 4 voices. The PCM fixture is generated
 deterministically in memory and loops for the duration of each case.
