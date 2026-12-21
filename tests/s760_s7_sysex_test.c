@@ -3,7 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 
-typedef struct { int quiesce_result; int restore_result; int write_result; unsigned restores; unsigned writes; uint8_t slot; } fake_t;
+typedef struct { int quiesce_result; int restore_result; int write_result; unsigned restores; unsigned writes; unsigned abort_during_write; uint8_t slot; s760_s7_context_t *ctx; } fake_t;
 static int quiesce_fn(void *p, uint32_t timeout_ms)
 {
     fake_t *f = (fake_t *)p;
@@ -21,7 +21,12 @@ static int write_fn(void *p, uint8_t slot, const uint8_t *image, size_t n, uint3
     fake_t *f = (fake_t *)p;
     assert(slot < 8u && n == S760_S7_SLOT_BYTES);
     assert(s760_s7_crc32(image, n) == crc);
-    ++f->writes; f->slot = slot; return f->write_result;
+    ++f->writes; f->slot = slot;
+    if (f->abort_during_write && f->ctx != NULL) {
+        f->abort_during_write = 0u;
+        s760_s7_abort(f->ctx); /* re-entrant abort must be ignored during STORAGE_ACTIVE */
+    }
+    return f->write_result;
 }
 static void put7(uint8_t *p, unsigned n, uint32_t v)
 {
@@ -83,10 +88,11 @@ static int rejects_abort(s760_s7_context_t *ctx, uint8_t *chunk,
 int main(void)
 {
     uint8_t stage[S760_S7_SLOT_BYTES], image[S760_S7_SLOT_BYTES], bad[S760_S7_SLOT_BYTES];
-    uint8_t begin[6], chunk[192]; fake_t f={1,1,1,0u,0u,0u};
+    uint8_t begin[6], chunk[192]; fake_t f={1,1,1,0u,0u,0u,0u,NULL};
     s760_s7_ops_t ops={quiesce_fn,restore_fn,write_fn,&f}; s760_s7_context_t c;
     uint32_t crc; uint32_t off; uint16_t seq;
     s760_s7_init(&c,stage,sizeof stage,&ops);
+    f.ctx=&c;
     assert(rejects_noncanonical_frame(&c,0x02u,0));
     assert(rejects_noncanonical_frame(&c,0x00u,1));
 
@@ -164,9 +170,10 @@ int main(void)
     f.quiesce_result=0;
     assert(send(&c,S760_S7_CMD_COMMIT,0x1234u,seq,3u,S760_S7_SLOT_BYTES,NULL,0u)==S760_S7_CMD_NAK);
     assert(f.writes==0u && c.storage_state==S760_S7_STORAGE_NORMAL);
-    f.quiesce_result=1;
+    f.quiesce_result=1; f.abort_during_write=1u;
     assert(send(&c,S760_S7_CMD_COMMIT,0x1234u,seq,3u,S760_S7_SLOT_BYTES,NULL,0u)==S760_S7_CMD_ACK);
     assert(f.writes==1u && f.slot==3u && c.storage_state==S760_S7_STORAGE_NORMAL);
+    assert(last_reply_status==S760_S7_STATUS_OK && c.active==0u && c.completed==1u);
     assert(send(&c,S760_S7_CMD_COMMIT,0x1234u,seq,3u,S760_S7_SLOT_BYTES,NULL,0u)==S760_S7_CMD_ACK);
     /* Replayed ABORT after COMMIT cannot alter the completed-transaction cache. */
     assert(send(&c,S760_S7_CMD_ABORT,0x1234u,seq,3u,0u,NULL,0u)==S760_S7_CMD_NAK);
