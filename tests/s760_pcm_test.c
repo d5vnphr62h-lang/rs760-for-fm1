@@ -61,7 +61,7 @@ static void test_fine_tune_accuracy(void)
             worst_cents = cents;
         }
     }
-    printf("fine_tune worst error: %.6f cents at %+d cents\\n", worst_error, worst_cents);
+    printf("fine_tune worst error: %.6f cents at %+d cents\n", worst_error, worst_cents);
     assert(worst_error <= 0.5);
 }
 
