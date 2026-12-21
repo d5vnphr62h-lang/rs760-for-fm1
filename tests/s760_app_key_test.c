@@ -135,12 +135,31 @@ static void test_repress_releases_old_activation_first(void)
     assert(midi_events[2].status == 0x92u); /* then new note on */
 }
 
+
+static void test_active_key_quick_tap_retires_old_before_new_pair(void)
+{
+    reset_fixture();
+    fm1_in.notes = 1u;
+    next_note_edges = 1u;
+    s760_poll_keys();
+    assert(midi_count == 1u);
+
+    fm1_in.notes = 0u; /* release and re-press/release all between polls */
+    next_note_edges = 1u;
+    s760_poll_keys();
+    assert(midi_count == 4u);
+    assert(midi_events[1].status == 0x82u); /* retire old activation */
+    assert(midi_events[2].status == 0x92u); /* new quick tap Note On */
+    assert(midi_events[3].status == 0x82u); /* balance the quick tap */
+}
+
 int main(void)
 {
     test_normal_press_and_release();
     test_short_tap_is_balanced();
     test_forced_release_does_not_retrigger_held_key();
     test_repress_releases_old_activation_first();
+    test_active_key_quick_tap_retires_old_before_new_pair();
     puts("S-760 app key integration tests: PASS");
     return 0;
 }
