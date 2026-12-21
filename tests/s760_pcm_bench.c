@@ -80,7 +80,8 @@ static int run_case(uint32_t voices)
     printf("voices=%" PRIu32
            " blocks=%u frames_per_block=%u mean_ticks=%.3f"
            " p99_ticks=%" PRIuMAX " max_ticks=%" PRIuMAX
-           " mean_ms=%.6f max_ms=%.6f voice_steals=%" PRIu32 "\n",
+           " mean_ms=%.6f max_ms=%.6f active_voices=%" PRIu32
+           " voice_steals=%" PRIu32 "\n",
            voices, MEASURED_BLOCKS, BENCH_FRAMES,
            (double)total_ticks / (double)MEASURED_BLOCKS,
            (uintmax_t)durations[(MEASURED_BLOCKS * 99u - 1u) / 100u],
@@ -89,6 +90,7 @@ static int run_case(uint32_t voices)
                ((double)MEASURED_BLOCKS * (double)CLOCKS_PER_SEC),
            1000.0 * (double)durations[MEASURED_BLOCKS - 1u] /
                (double)CLOCKS_PER_SEC,
+           s760_pcm_active_voices(&engine),
            engine.voice_steals - steals_before);
     return 0;
 }
