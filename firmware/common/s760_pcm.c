@@ -24,7 +24,10 @@ static const uint64_t semitone_down_q32[12] = {
 /* Wrap-safe ordering for live voice ages. Live ages must never span >= 2^31 activations. */
 static int age_before(uint32_t a, uint32_t b)
 {
-    return (int32_t)(a - b) < 0;
+    /* The high bit of the modular difference identifies the older age.
+     * This avoids an implementation-defined uint32_t-to-int32_t conversion.
+     * Live ages must remain less than 2^31 activations apart. */
+    return ((a - b) & UINT32_C(0x80000000)) != 0u;
 }
 
 #define HANDLE_SLOT_BITS 2u
