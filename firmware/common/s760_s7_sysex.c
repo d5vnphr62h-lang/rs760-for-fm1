@@ -302,7 +302,7 @@ int s760_s7_handle(s760_s7_context_t *ctx, const uint8_t *message,
                 }
                 ctx->storage_state = S760_S7_STORAGE_RESTORE;
                 restored = ctx->ops.storage_restore(ctx->ops.user);
-                if (!restored) {
+                if (restored != 1) {
                     ctx->storage_state = S760_S7_STORAGE_FAULTED;
                     status = S760_S7_ERR_RESTORE;
                 } else {
