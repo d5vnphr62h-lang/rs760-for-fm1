@@ -28,7 +28,7 @@ Constants:
 - Protocol identifier: ASCII \`S7\` (\`0x53 0x37\`).
 - Version: \`1\`.
 - Session: non-zero 21-bit random identifier.
-- Sequence: 14-bit monotonically increasing per session; no wrap is required for a one-bank transfer.
+- Sequence: 14-bit monotonically increasing per session; no wrap is permitted. For the fixed 16 KiB image and 192-byte DATA maximum, exactly 86 DATA frames plus one COMMIT follow BEGIN. Therefore BEGIN sequence must be at most **16296** (= 16383 − 86 − 1). Values 16297 and 16383 are rejected.
 - Slot: \`0..7\`; HELLO may use \`0x7F\`.
 - Offset: 21-bit byte offset within one 16 KiB image.
 - Maximum DATA payload: 192 raw bytes (maximum complete packet remains below 256 bytes).
@@ -71,7 +71,17 @@ The transferred image is the existing 16 KiB slot image produced by \`tools/s760
 
 CRC32 uses the same reflected IEEE/zlib algorithm (\`zlib.crc32\`). The host and firmware independently validate it. S7PG playback compatibility is not implied by successful slot transfer.
 
-## 6. Firmware integration contract
+## 6. Storage-quiescence contract
+
+The portable core tracks `NORMAL → QUIESCE_REQUESTED → QUIESCED → STORAGE_ACTIVE → RESTORE → NORMAL`. The platform supplies two callbacks; the core never treats a silence observation as a lock.
+
+- `storage_quiesce(user, timeout_ms)`: return 1 only after atomically blocking new Note On admission and confirming all active voices and release tails are silent. Return 0 only after cancelling the request and reopening Note On admission on timeout. Return -1 if the gate state is uncertain; the core routes this through RESTORE and never assumes NORMAL.
+- `storage_restore(user)`: return 1 only after audio/MIDI admission is fully restored. On failure it must leave the platform in its safest gated/muted state; the core latches `FAULTED` and rejects later BEGIN/COMMIT operations.
+- Every successful quiesce is followed by RESTORE whether the writer succeeds or fails. An uncertain quiesce result also invokes RESTORE. Failed restore is reported as `ERR_RESTORE`, not success or NORMAL. Timeout is the sole direct return to NORMAL because the callback contract requires rollback before returning.
+- Storage write is synchronous; ABORT applies only before COMMIT enters QUIESCE_REQUESTED.
+- No physical adapter is implemented by this change.
+
+## 7. Firmware integration contract
 
 The portable core (\`firmware/common/s760_s7_sysex.c\`) owns framing, 7-bit decoding, CRCs, session/sequence validation, staging, record validation, and command state. It has no Dinghy dependency and no direct flash calls.
 
@@ -85,11 +95,11 @@ The target wrapper must provide:
 
 Do not wire the current \`s760_voices_silent()\` placeholder to this API. Do not copy or link Dinghy's GPL-3.0-only \`kit_backup.h\`.
 
-## 7. Host uploader
+## 8. Host uploader
 
-\`tools/s760_s7_upload.py\` validates \`.s7bank\` before connecting, emits protocol frames, waits for ACK/NAK, retries unacknowledged packets, checks accepted offsets, and transfers slots in bank order. It uses optional \`mido\` + \`python-rtmidi\` for a duplex MIDI port. The uploader is not an iOS browser uploader; the iPhone/WebMIDI limitation remains.
+\`tools/s760_s7_upload.py\` validates \`.s7bank\` before connecting, emits protocol frames, waits for ACK/NAK, retries unacknowledged packets, checks ACK slot, header offset, and payload accepted-offset fields for HELLO/BEGIN/DATA/COMMIT, and transfers slots in bank order. It uses optional \`mido\` + \`python-rtmidi\` for a duplex MIDI port. The uploader is not an iOS browser uploader; the iPhone/WebMIDI limitation remains.
 
-## 8. Test gates
+## 9. Test gates
 
 Host tests cover 7-bit packing, frame round trips, CRC rejection, malformed slot images, padding, sequential bounded transfer, duplicate DATA handling, invalid slot rejection, offset rejection, non-silent rejection, corrupted image rejection, and no flash callback on rejected transactions.
 
