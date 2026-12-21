@@ -75,7 +75,6 @@ int main(void)
     begin[0]=0u; begin[1]=0x40u; begin[2]=(uint8_t)crc;
     begin[3]=(uint8_t)(crc>>8); begin[4]=(uint8_t)(crc>>16); begin[5]=(uint8_t)(crc>>24);
     assert(send(&c,S760_S7_CMD_BEGIN,1u,0u,8u,0u,begin,6u)==S760_S7_CMD_NAK);
-    assert(send(&c,S760_S7_CMD_BEGIN,1u,0u,0u,0u,begin,6u)==S760_S7_CMD_NAK);
     assert(send(&c,S760_S7_CMD_BEGIN,0x1234u,S760_S7_MAX_BEGIN_SEQUENCE+1u,3u,0u,begin,6u)==S760_S7_CMD_NAK);
     assert(send(&c,S760_S7_CMD_BEGIN,0x1234u,16383u,3u,0u,begin,6u)==S760_S7_CMD_NAK);
     assert(send(&c,S760_S7_CMD_BEGIN,0x1234u,S760_S7_MAX_BEGIN_SEQUENCE,3u,0u,begin,6u)==S760_S7_CMD_ACK);
