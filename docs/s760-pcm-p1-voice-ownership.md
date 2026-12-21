@@ -106,6 +106,18 @@ Use deterministic resident PCM fixtures and render exactly 256 stereo frames per
 
 Host measurements are comparative only. They are not an FM-1 real-time acceptance result. Target acceptance requires the pinned firmware/SDK, target build and linker map, instrumentation in the actual callback, and concurrent UI/MIDI stress. The callback deadline must be taken from the pinned platform implementation, not inferred from host timings.
 
-## 6. Integration boundary
+## 6. Host benchmark implementation
+
+Run `tests/run_pcm_benchmark.sh` from the repository root. It builds a strict C99,
+optimized host executable and measures 2,000 blocks of 256 stereo frames after
+200 warm-up blocks for 0, 1, 2 and 4 voices. The PCM fixture is generated
+deterministically in memory and loops for the duration of each case.
+
+The report includes compiler version, build SHA, host OS/architecture,
+clock resolution, mean/p99/maximum CPU-clock ticks, mean/maximum milliseconds,
+and voice steals. The host clock is a comparative CPU-time measurement; it is
+not a hardware deadline or an FM-1 acceptance result.
+
+## 7. Integration boundary
 
 This P1 work does not connect the engine to `app_audio()`, access flash, change storage formats, flash hardware, alter licenses, or merge to `main`. Those remain separate gated tasks.
