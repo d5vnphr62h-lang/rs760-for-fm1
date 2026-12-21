@@ -21,6 +21,12 @@ static const uint64_t semitone_down_q32[12] = {
     UINT64_C(2553802834), UINT64_C(2410468894), UINT64_C(2275179671)
 };
 
+/* Wrap-safe ordering for live voice ages. Live ages must never span >= 2^31 activations. */
+static int age_before(uint32_t a, uint32_t b)
+{
+    return (int32_t)(a - b) < 0;
+}
+
 static int32_t saturate_q15(int64_t value)
 {
     if (value > INT16_MAX) return INT16_MAX;
@@ -101,7 +107,7 @@ int s760_pcm_note_on(s760_pcm_engine_t *e,
     for (i = 0u; i < S760_PCM_MAX_VOICES; ++i) {
         if (!e->voices[i].active) { chosen = i; break; }
         if (e->voices[i].releasing &&
-            (chosen == S760_PCM_MAX_VOICES || e->voices[i].age < oldest_release_age)) {
+            (chosen == S760_PCM_MAX_VOICES || age_before(e->voices[i].age, oldest_release_age))) {
             chosen = i;
             oldest_release_age = e->voices[i].age;
         }
@@ -109,7 +115,7 @@ int s760_pcm_note_on(s760_pcm_engine_t *e,
     if (chosen == S760_PCM_MAX_VOICES) {
         chosen = 0u;
         for (i = 1u; i < S760_PCM_MAX_VOICES; ++i)
-            if (e->voices[i].age < e->voices[chosen].age) chosen = i;
+            if (age_before(e->voices[i].age, e->voices[chosen].age)) chosen = i;
     }
     v = &e->voices[chosen];
     memset(v, 0, sizeof *v);
