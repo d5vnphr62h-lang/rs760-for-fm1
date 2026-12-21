@@ -1,0 +1,105 @@
+# PCM P1 — voice ownership, pitch bounds and benchmark contract
+
+Status: implementation contract for the next PCM patch. This document does not claim that the API or fixes below are implemented.
+
+## 1. Voice ownership API
+
+The current P0 API identifies a voice only by note number. That is insufficient for a multitimbral Performance: a Note Off on one MIDI channel can release voices on another channel.
+
+P1 API contract:
+
+```c
+typedef uint32_t s760_voice_handle_t;
+#define S760_VOICE_HANDLE_INVALID UINT32_C(0)
+
+s760_voice_handle_t s760_pcm_note_on(
+    s760_pcm_engine_t *engine,
+    const s760_pcm_sample_t *sample,
+    uint8_t channel,
+    uint8_t note,
+    uint8_t velocity,
+    int8_t pan);
+
+int s760_pcm_note_off(
+    s760_pcm_engine_t *engine,
+    uint8_t channel,
+    uint8_t note);
+
+int s760_pcm_note_off_handle(
+    s760_pcm_engine_t *engine,
+    s760_voice_handle_t handle);
+
+void s760_pcm_all_notes_off_channel(
+    s760_pcm_engine_t *engine,
+    uint8_t channel);
+```
+
+- Channel is the normalized MIDI channel value 0..15.
+- One channel/note Note Off releases exactly one unreleased matching voice, oldest Note On first (FIFO).
+- A handle releases exactly the voice activation that produced it; invalid, stale, already released, or stolen handles have no effect and return failure.
+- Handles must contain both voice-slot identity and a generation/token that changes on every slot activation. Slot reuse must not make a prior handle valid again.
+- Generation rollover behavior must be documented and tested. A handle value of zero is always invalid.
+- All Notes Off is explicitly channel-scoped in the API above. A separate all-engine panic operation may be provided with an unambiguous name.
+- MIDI Note Off cannot distinguish overlapping activations of the same note on the same channel beyond the chosen FIFO rule. The event router should retain handles when it needs exact ownership (for example, two Parts sharing a MIDI channel).
+
+## 2. Voice age ordering
+
+Voice age comparison must remain correct when the uint32 counter wraps:
+
+```c
+static int age_before(uint32_t a, uint32_t b)
+{
+    return (int32_t)(a - b) < 0;
+}
+```
+
+Precondition: compared live voice ages are never separated by 2^31 or more activations. The allocator must use this comparator consistently for releasing-voice preference and active-voice stealing. Add a test with the counter initialized near UINT32_MAX and activations on both sides of wrap.
+
+## 3. Pitch correctness
+
+- The advertised transposition range is -60..+60 semitones, inclusive.
+- Both endpoints must return valid nonzero phase steps when rates and tuning are valid.
+- Values outside the range must reject.
+- Current P0 guard rejects some valid endpoint values because it rejects octave count 4; correct the boundary without introducing unsigned-shift overflow.
+- Fine tune target: maximum absolute error <= 0.5 cent over integer cents -100..+100, measured against a high-precision reference.
+- Avoid floating-point and transcendental operations in the audio render callback. A fixed-point lookup/interpolation or equivalently bounded integer method is acceptable.
+- The test must report the worst cent error and its input cents value, not only pass/fail.
+
+## 4. Required functional test matrix
+
+| Area | Case | Expected result |
+|---|---|---|
+| Pitch | -60, -48, 0, +48, +60 semitones | Valid nonzero step |
+| Pitch | -61, +61 semitones | Rejected |
+| Fine tune | Every integer cent from -100 through +100 | Max error <= 0.5 cent |
+| Sample | NULL descriptor/data, zero frames/rate | Rejected |
+| Loop | start=end; start>end; end>frames | Rejected |
+| Loop | start=0; end=frames; one-frame loop | Deterministic valid behavior |
+| Ownership | Same note on channels 1 and 2; Note Off channel 1 | Only channel 1 voice releases |
+| Ownership | Different notes on same channel | Only requested note releases |
+| Ownership | Duplicate same-channel/same-note Note Ons | FIFO one-at-a-time release |
+| Handle | Invalid, stale, released, stolen handle | No unrelated voice changes |
+| Handle | Slot reused after release/steal | Old handle remains invalid |
+| Age | Counter wraps UINT32_MAX to zero | Oldest selection remains correct |
+| Release | Note Off during release | No release restart/extension |
+| Allocator | All slots active | Deterministic steal policy |
+| Render | 0, 1, 255, 256 frames | Valid |
+| Render | 257 frames or NULL output | Error, output untouched |
+| Saturation | Multiple full-scale voices | Saturated Q15 output |
+
+## 5. Benchmark contract
+
+Use deterministic resident PCM fixtures and render exactly 256 stereo frames per measured block. Benchmark voice counts 0, 1, 2, 4 and 8 (where the configured maximum permits 8). Warm up before measurement and report:
+
+- number of measured blocks;
+- mean, p99 and maximum block duration;
+- mean and maximum CPU time per block;
+- active voice count;
+- voice steals during the run;
+- compiler, optimization flags, host CPU and build SHA.
+
+Host measurements are comparative only. They are not an FM-1 real-time acceptance result. Target acceptance requires the pinned firmware/SDK, target build and linker map, instrumentation in the actual callback, and concurrent UI/MIDI stress. The callback deadline must be taken from the pinned platform implementation, not inferred from host timings.
+
+## 6. Integration boundary
+
+This P1 work does not connect the engine to `app_audio()`, access flash, change storage formats, flash hardware, alter licenses, or merge to `main`. Those remain separate gated tasks.
