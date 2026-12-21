@@ -1,6 +1,6 @@
 # PCM P1 — voice ownership, pitch bounds and benchmark contract
 
-Status: initial ownership API implemented on `work/s760-fm1-platform-p0-p1-patch`; host CI verification pending for the latest ownership commits. The legacy note-number API remains available for compatibility.
+Status: ownership API and voice-steal telemetry implemented on `work/s760-fm1-platform-p0-p1-patch`; latest host CI run passed strict C99 and address/undefined-behavior sanitizers. The legacy note-number API remains available for compatibility.
 
 ## 1. Voice ownership API
 
@@ -39,7 +39,8 @@ int s760_pcm_all_notes_off_channel(
 - A handle releases exactly the voice activation that produced it; invalid, stale, already released, or stolen handles have no effect and return failure.
 - Handles encode a two-bit voice slot and a 30-bit nonzero per-slot generation. The generation changes on every slot activation. Slot reuse does not make a prior handle valid again until the theoretical 30-bit generation cycle repeats for that same slot; applications must not retain handles indefinitely across billions of activations.
 - Generation rollover skips zero. A handle value of zero is always invalid. The finite generation field means absolute stale-handle uniqueness cannot be guaranteed across 2^30 activations of one slot; callers should retire handles when their note lifecycle ends.
-- All Notes Off is explicitly channel-scoped in the API above. A separate all-engine panic operation may be provided with an unambiguous name.
+- All Notes Off is explicitly channel-scoped in the API above. The legacy all-engine panic operation remains available as `s760_pcm_all_notes_off()`.
+- `engine->voice_steals` increments whenever Note On replaces an already-active voice, including a voice already in release. It is reset by `s760_pcm_init()`.
 - MIDI Note Off cannot distinguish overlapping activations of the same note on the same channel beyond the chosen FIFO rule. The event router should retain handles when it needs exact ownership (for example, two Parts sharing a MIDI channel).
 
 ## 2. Voice age ordering
@@ -53,7 +54,7 @@ static int age_before(uint32_t a, uint32_t b)
 }
 ```
 
-Precondition: compared live voice ages are never separated by 2^31 or more activations. The allocator must use this comparator consistently for releasing-voice preference and active-voice stealing. Add a test with the counter initialized near UINT32_MAX and activations on both sides of wrap.
+Precondition: compared live voice ages are never separated by 2^31 or more activations. The allocator must use this comparator consistently for releasing-voice preference and active-voice stealing. `voice_steals` records every replacement of an occupied slot. Add a test with the counter initialized near UINT32_MAX and activations on both sides of wrap.
 
 ## 3. Pitch correctness
 
