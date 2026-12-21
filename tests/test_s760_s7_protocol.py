@@ -10,10 +10,16 @@ from tools.s760_s7_upload import (
 
 def valid_slot():
     image = bytearray(b"\xff" * SLOT_BYTES)
-    payload = b"S7PG"
+    payload = bytearray(46)
+    payload[:4] = b"S7PG"
+    payload[4] = 1  # S7PG v1
+    payload[5] = 0  # PCM16 little-endian
+    struct.pack_into("<II", payload, 8, 44100, 1)
+    struct.pack_into("<I", payload, 40, 2)
+    payload[44:46] = b"\x00\x00"
     struct.pack_into("<III", image, 0, SLOT_MAGIC ^ STORE_MAGIC, len(payload),
                      zlib.crc32(payload) & 0xFFFFFFFF)
-    image[12:16] = payload
+    image[12:12 + len(payload)] = payload
     return bytes(image)
 
 
