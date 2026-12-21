@@ -128,6 +128,7 @@ static int note_on_internal(s760_pcm_engine_t *e,
             if (age_before(e->voices[i].age, e->voices[chosen].age)) chosen = i;
     }
     v = &e->voices[chosen];
+    if (v->active) ++e->voice_steals;
     {
         uint32_t generation = (v->generation + 1u) & HANDLE_GENERATION_MASK;
         if (generation == 0u) generation = 1u;
