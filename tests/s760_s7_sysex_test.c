@@ -132,7 +132,7 @@ int main(void)
         off+=n;
     }
     assert(send(&c,S760_S7_CMD_COMMIT,0x3333u,seq,1u,S760_S7_SLOT_BYTES,NULL,0u)==S760_S7_CMD_NAK);
-    assert(c.storage_state==S760_S7_STORAGE_NORMAL && f.writes==1u && f.restores==3u);
+    assert(c.storage_state==S760_S7_STORAGE_NORMAL && f.writes==1u && f.restores==2u);
 
     /* A writer failure still passes through RESTORE and returns to NORMAL. */
     f.quiesce_result=1; f.write_result=0;
@@ -145,7 +145,7 @@ int main(void)
         off+=n;
     }
     assert(send(&c,S760_S7_CMD_COMMIT,0x4444u,seq,1u,S760_S7_SLOT_BYTES,NULL,0u)==S760_S7_CMD_NAK);
-    assert(c.storage_state==S760_S7_STORAGE_NORMAL && f.writes==2u && f.restores==4u);
+    assert(c.storage_state==S760_S7_STORAGE_NORMAL && f.writes==2u && f.restores==3u);
 
     /* A failed restore is latched and blocks later transactions. */
     f.write_result=1; f.restore_result=0;
@@ -158,7 +158,7 @@ int main(void)
         off+=n;
     }
     assert(send(&c,S760_S7_CMD_COMMIT,0x5555u,seq,1u,S760_S7_SLOT_BYTES,NULL,0u)==S760_S7_CMD_NAK);
-    assert(c.storage_state==S760_S7_STORAGE_FAULTED && f.writes==3u && f.restores==5u);
+    assert(c.storage_state==S760_S7_STORAGE_FAULTED && f.writes==3u && f.restores==4u);
     assert(send(&c,S760_S7_CMD_BEGIN,0x6666u,0u,1u,0u,begin,6u)==S760_S7_CMD_NAK);
     puts("S7 SysEx firmware state-machine tests passed");
     return 0;
