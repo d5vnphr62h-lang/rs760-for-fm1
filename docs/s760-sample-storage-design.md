@@ -82,13 +82,13 @@ This gives a plausible **offline sample-bank installation** path without changin
 2. Set unique BACKUP_TAG0/BACKUP_TAG1 values (candidate "S7"), not Dinghy's default "DY".
 3. Have the host prepare complete sample-slot images with the platform's 12-byte magic/length/CRC32 header and a bounded S-760 page record in the payload.
 4. Restrict the host tool to the eight sample-slot addresses only. The generic backup helper can also reach settings and blobs, so host-side address allow-listing is mandatory.
-5. Define BACKUP_STOP() to silence audio and release all active notes. The first erase sets the backup lock; the main loop must service only backup_poll() until command 4, after which the device replies and reboots.
+5. Define BACKUP_STOP() to call the app's s760_backup_stop() hook. The app hook releases all active MIDI notes; the real voice-engine mute/stop must be added before PCM playback is enabled. Define S760_BACKUP_POLL() as backup_poll() in the wrapper. The first erase sets the backup lock; the app main loop services only S760_BACKUP_POLL() until command 4, after which the device replies and reboots.
 
 The backup helper's code is GPL-3.0-only and has not been copied or integrated into this repository. Using it requires the platform-base and licence review already identified elsewhere in this audit. Its use for offline bank installation is a documented option, not an approved licence or code-import decision.
 
 This protocol is not a live streaming solution: an erase/restore cycle stops the instrument and reboots after DONE. Live host-to-RAM page streaming during performance still requires a separate bounded transport path, an audio-safe page queue and measurements. USB Audio in the inspected Dinghy API is FM-1-to-host recording, not host-to-FM-1 sample input. BLE-MIDI is not a verified sample-data path.
 
-No sample-transfer protocol is implemented in this ADR. USB throughput, iOS WebMIDI availability, SysEx frame limits, queue pressure, retry behavior, flash-write timing and page-cache underrun handling all require explicit tests.
+No live sample-transfer protocol is implemented in this ADR. USB throughput, iOS WebMIDI availability, SysEx frame limits, queue pressure, retry behavior, flash-write timing and page-cache underrun handling all require explicit tests.
 
 ## 6. Required measurements and tests
 
@@ -130,3 +130,10 @@ The first fixture uses the eight shortest mono samples in the archive:
 These eight samples total 54,700 PCM bytes and 55,052 bytes including their S7PG page headers. They fit in eight slots without compression and leave most of the slot capacity unused. They are a small one-shot/FX-oriented bring-up fixture, not a decoded Performance or a representative full S-760 bank. Loop fields are preserved raw and must not be interpreted until their semantics are validated.
 
 The generated local fixture is `s760_demo_8_short_samples.s7bank`; it is intentionally not committed to GitHub. No sample audio is included in the repository. The fixture is **not playback-ready** until the firmware parser, unique store magic, backup tag, backup/restore integration and audio voice path are implemented and tested.
+
+
+## 9. App integration hooks prepared
+
+The S-760 app now has an optional `S760_BACKUP_POLL()` main-loop hook, defaulting to a no-op. A Dinghy wrapper can define it as `backup_poll()` after including the approved backup helper. The app also exposes `s760_backup_stop()` for the helper's `BACKUP_STOP()` hook; it releases active MIDI notes and suppresses still-held physical keys. The current audio callback is deliberately silent, so the wrapper must add a real voice-engine stop/mute operation before enabling sample playback or backup restore while PCM is active.
+
+The wrapper must call `backup_poll()` before `platform_poll()`, as specified by Dinghy, and must define a unique store magic and backup tag before including the relevant platform headers. These hooks are prepared but are not connected to Dinghy source in this repository.
