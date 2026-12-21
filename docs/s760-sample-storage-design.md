@@ -64,13 +64,31 @@ Proposed data path:
 6. Use the existing eight flash slots only as a user-selected persistent working set or recovery cache, and write them only after all voices and release tails are silent.
 7. Use double-buffered page transitions per active voice where required. A page is published atomically only after all bytes and CRC checks succeed; underrun behavior must be deterministic silence/hold, never an out-of-bounds read.
 
-## 5. Transport gate — unresolved
+## 5. Transport gate — offline transfer path exists; live streaming remains open
 
-Dinghy's USB-MIDI receive queue exposes channel messages to the app, while SysEx is used by the platform update path and does not reach midi_get(). Therefore the current application API cannot implement sample-page transfer by simply calling midi_get().
+The pinned Dinghy 0.6.1 source already has a separate USB-MIDI SysEx backup protocol in firmware/src/kit_backup.h. The USB parser assembles SysEx into the OTA frame queue; backup_poll() consumes matching backup frames through ota_frame_get(). The app-facing midi_get() still exposes only channel/system-realtime messages, not SysEx.
 
-Before writing a sample transport, inspect and modify the platform's USB-MIDI SysEx demultiplexer in a separate reviewed change. The new protocol must not consume, corrupt, or delay M-UPGRADE/update messages. USB Audio in the inspected Dinghy API is an FM-1-to-host recording stream, not a host-to-FM-1 sample-input transport. BLE-MIDI is not a verified data-transfer path for this platform.
+The backup protocol is:
+- frame: F0 7D tag0 tag1 command ... F7;
+- command 0: HELLO and allowed storage regions;
+- command 1: READ, 1–256 raw bytes;
+- command 2: ERASE one 4 KiB sector;
+- command 3: WRITE up to 256 raw bytes into an erased sector;
+- command 4: DONE, send reply and reboot;
+- payload bytes are 7-bit packed.
 
-No sample-transfer protocol is implemented in this ADR. USB throughput, iOS WebMIDI availability, SysEx payload limits, queue pressure, retry behavior, flash-write timing and audio underrun handling all require explicit tests.
+This gives a plausible **offline sample-bank installation** path without changing the low-level USB SysEx parser, provided the selected Dinghy base is approved:
+1. Set a project-unique outer STORE_MAGIC (candidate 0x30363753, ASCII "S760" in little-endian) before the platform store is included.
+2. Set unique BACKUP_TAG0/BACKUP_TAG1 values (candidate "S7"), not Dinghy's default "DY".
+3. Have the host prepare complete sample-slot images with the platform's 12-byte magic/length/CRC32 header and a bounded S-760 page record in the payload.
+4. Restrict the host tool to the eight sample-slot addresses only. The generic backup helper can also reach settings and blobs, so host-side address allow-listing is mandatory.
+5. Define BACKUP_STOP() to silence audio and release all active notes. The first erase sets the backup lock; the main loop must service only backup_poll() until command 4, after which the device replies and reboots.
+
+The backup helper's code is GPL-3.0-only and has not been copied or integrated into this repository. Using it requires the platform-base and licence review already identified elsewhere in this audit. Its use for offline bank installation is a documented option, not an approved licence or code-import decision.
+
+This protocol is not a live streaming solution: an erase/restore cycle stops the instrument and reboots after DONE. Live host-to-RAM page streaming during performance still requires a separate bounded transport path, an audio-safe page queue and measurements. USB Audio in the inspected Dinghy API is FM-1-to-host recording, not host-to-FM-1 sample input. BLE-MIDI is not a verified sample-data path.
+
+No sample-transfer protocol is implemented in this ADR. USB throughput, iOS WebMIDI availability, SysEx frame limits, queue pressure, retry behavior, flash-write timing and page-cache underrun handling all require explicit tests.
 
 ## 6. Required measurements and tests
 
