@@ -220,7 +220,6 @@ static void test_channel_all_notes_off_and_release_idempotence(void)
     assert(e.voices[ch1 & 3u].releasing == 0u);
     assert(s760_pcm_active_voices(&e) == 3u);
 
-    first_step = e.voices[ch1 & 3u].envelope_step_q16;
     assert(s760_pcm_note_off_handle(&e, ch1) == 0);
     first_step = e.voices[ch1 & 3u].envelope_step_q16;
     assert(s760_pcm_note_off_handle(&e, ch1) == -1);
@@ -232,37 +231,6 @@ static void test_channel_all_notes_off_and_release_idempotence(void)
     assert(s760_pcm_active_voices(&e) == 0u);
 }
 
-
-static void test_channel_all_notes_off_and_release_idempotence(void)
-{
-    s760_pcm_engine_t e;
-    s760_voice_handle_t ch0a, ch0b, ch1;
-    int32_t out[2];
-    uint32_t first_step;
-
-    s760_pcm_init(&e, 1000u, 4u);
-    ch0a = s760_pcm_note_on_owned(&e, &sample, 0u, 60u, 127u, 0);
-    ch0b = s760_pcm_note_on_owned(&e, &sample, 0u, 62u, 127u, 0);
-    ch1 = s760_pcm_note_on_owned(&e, &sample, 1u, 64u, 127u, 0);
-    assert(ch0a != S760_VOICE_HANDLE_INVALID);
-    assert(ch0b != S760_VOICE_HANDLE_INVALID);
-    assert(ch1 != S760_VOICE_HANDLE_INVALID);
-
-    assert(s760_pcm_all_notes_off_channel(&e, 0u) == 2);
-    assert(e.voices[ch0a & 3u].releasing == 1u);
-    assert(e.voices[ch0b & 3u].releasing == 1u);
-    assert(e.voices[ch1 & 3u].releasing == 0u);
-    assert(s760_pcm_active_voices(&e) == 3u);
-
-    assert(s760_pcm_note_off_handle(&e, ch1) == 0);
-    first_step = e.voices[ch1 & 3u].envelope_step_q16;
-    assert(s760_pcm_note_off_handle(&e, ch1) == -1);
-    assert(e.voices[ch1 & 3u].envelope_step_q16 == first_step);
-
-    while (s760_pcm_active_voices(&e) != 0u)
-        assert(s760_pcm_render(&e, out, 1u) == 0);
-    assert(s760_pcm_active_voices(&e) == 0u);
-}
 
 static void test_silence_and_saturation(void)
 {
