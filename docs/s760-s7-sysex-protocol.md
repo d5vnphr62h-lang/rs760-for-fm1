@@ -69,6 +69,8 @@ The transferred image is the existing 16 KiB slot image produced by \`tools/s760
 - bytes 12..(12+length-1): payload (currently S7PG v1 draft);
 - remaining bytes: \`0xFF\`.
 
+S7PG v1 stores five unsigned 32-bit 24.8 positions at image offsets 32, 36, 40, 44, and 48: start point, sustain start/end, and release start/end. The maximum legal coordinate is `frames << 8`; validators first require `frames <= UINT32_MAX / 256` before shifting. Start point is in `[0, frames << 8]`. A sustain or release loop is disabled only by the exact `(0,0)` pair; otherwise it must satisfy `0 < start < end <= frames << 8`. Half-zero pairs are invalid. These rules are identical in the packer, uploader, and C record validator.
+
 CRC32 uses the same reflected IEEE/zlib algorithm (\`zlib.crc32\`). The host and firmware independently validate it. S7PG playback compatibility is not implied by successful slot transfer.
 
 ## 6. Storage-quiescence contract
@@ -86,7 +88,7 @@ The portable core tracks `NORMAL → QUIESCE_REQUESTED → QUIESCED → STORAGE_
 The portable core (\`firmware/common/s760_s7_sysex.c\`) owns framing, 7-bit decoding, CRCs, session/sequence validation, staging, record validation, and command state. It has no Dinghy dependency and no direct flash calls.
 
 The target wrapper must provide:
-- a real \`is_silent()\` implementation that includes active voices and release tails;
+- an atomic quiescence implementation that blocks new Note On events, counts active voices and release tails, and safely cancels on timeout;
 - a \`write_slot()\` adapter with a closed slot-index allow-list, sector boundary checks, no settings/blob access, safe IRQ/flash sequencing, and readback verification;
 - a static 16 KiB staging buffer placed in an approved RAM region;
 - MIDI SysEx receive routing outside the audio ISR;
