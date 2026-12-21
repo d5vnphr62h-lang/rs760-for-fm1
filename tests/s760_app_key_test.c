@@ -12,8 +12,8 @@ static struct { uint8_t status, d1, d2; } midi_events[64];
 #define RGB(r,g,b) ((uint16_t)((((uint16_t)(r) & 31u) << 11) | (((uint16_t)(g) & 63u) << 5) | ((uint16_t)(b) & 31u)))
 #define C_BLACK 0u
 #define C_WHITE 0xFFFFu
-#define FONT_S 1
-#define FONT_L 2
+static const int FONT_S = 1;
+static const int FONT_L = 2;
 #define BTN_OCT_DOWN 0u
 #define BTN_OCT_UP 1u
 #define BTN_ENV 4u
