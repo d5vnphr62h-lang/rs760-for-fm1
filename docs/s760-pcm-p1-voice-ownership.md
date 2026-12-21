@@ -1,6 +1,6 @@
 # PCM P1 — voice ownership, pitch bounds and benchmark contract
 
-Status: implementation contract for the next PCM patch. This document does not claim that the API or fixes below are implemented.
+Status: initial ownership API implemented on `work/s760-fm1-platform-p0-p1-patch`; host CI verification pending for the latest ownership commits. The legacy note-number API remains available for compatibility.
 
 ## 1. Voice ownership API
 
@@ -12,7 +12,7 @@ P1 API contract:
 typedef uint32_t s760_voice_handle_t;
 #define S760_VOICE_HANDLE_INVALID UINT32_C(0)
 
-s760_voice_handle_t s760_pcm_note_on(
+s760_voice_handle_t s760_pcm_note_on_owned(
     s760_pcm_engine_t *engine,
     const s760_pcm_sample_t *sample,
     uint8_t channel,
@@ -20,7 +20,7 @@ s760_voice_handle_t s760_pcm_note_on(
     uint8_t velocity,
     int8_t pan);
 
-int s760_pcm_note_off(
+int s760_pcm_note_off_channel(
     s760_pcm_engine_t *engine,
     uint8_t channel,
     uint8_t note);
@@ -29,7 +29,7 @@ int s760_pcm_note_off_handle(
     s760_pcm_engine_t *engine,
     s760_voice_handle_t handle);
 
-void s760_pcm_all_notes_off_channel(
+int s760_pcm_all_notes_off_channel(
     s760_pcm_engine_t *engine,
     uint8_t channel);
 ```
@@ -37,8 +37,8 @@ void s760_pcm_all_notes_off_channel(
 - Channel is the normalized MIDI channel value 0..15.
 - One channel/note Note Off releases exactly one unreleased matching voice, oldest Note On first (FIFO).
 - A handle releases exactly the voice activation that produced it; invalid, stale, already released, or stolen handles have no effect and return failure.
-- Handles must contain both voice-slot identity and a generation/token that changes on every slot activation. Slot reuse must not make a prior handle valid again.
-- Generation rollover behavior must be documented and tested. A handle value of zero is always invalid.
+- Handles encode a two-bit voice slot and a 30-bit nonzero per-slot generation. The generation changes on every slot activation. Slot reuse does not make a prior handle valid again until the theoretical 30-bit generation cycle repeats for that same slot; applications must not retain handles indefinitely across billions of activations.
+- Generation rollover skips zero. A handle value of zero is always invalid. The finite generation field means absolute stale-handle uniqueness cannot be guaranteed across 2^30 activations of one slot; callers should retire handles when their note lifecycle ends.
 - All Notes Off is explicitly channel-scoped in the API above. A separate all-engine panic operation may be provided with an unambiguous name.
 - MIDI Note Off cannot distinguish overlapping activations of the same note on the same channel beyond the chosen FIFO rule. The event router should retain handles when it needs exact ownership (for example, two Parts sharing a MIDI channel).
 
@@ -76,6 +76,7 @@ Precondition: compared live voice ages are never separated by 2^31 or more activ
 | Loop | start=end; start>end; end>frames | Rejected |
 | Loop | start=0; end=frames; one-frame loop | Deterministic valid behavior |
 | Ownership | Same note on channels 1 and 2; Note Off channel 1 | Only channel 1 voice releases |
+| Ownership | All Notes Off channel 1 | All channel 1 voices release; other channels remain active |
 | Ownership | Different notes on same channel | Only requested note releases |
 | Ownership | Duplicate same-channel/same-note Note Ons | FIFO one-at-a-time release |
 | Handle | Invalid, stale, released, stolen handle | No unrelated voice changes |
