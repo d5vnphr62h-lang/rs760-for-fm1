@@ -59,8 +59,11 @@ def unpack7(encoded: bytes, length: int) -> bytes:
         p += 1
         if high & 0x80:
             raise ProtocolError("invalid high-bit map")
-        for bit in range(7):
-            if p == len(encoded) or len(out) == length:
+        group = min(7, length - len(out))
+        if high >> group:
+            raise ProtocolError("non-canonical unused high-bit map bits")
+        for bit in range(group):
+            if p == len(encoded):
                 break
             low = encoded[p]
             p += 1
