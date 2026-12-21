@@ -20,6 +20,10 @@
 #include <stddef.h>
 #include "../common/s760_key_state.h"
 
+#ifndef S760_BACKUP_POLL
+#define S760_BACKUP_POLL() 0
+#endif
+
 /* The platform header/source is supplied by the selected FM-1 base firmware.
  * In a Dinghy-style single-translation-unit build, include platform.c before
  * this file, or compile this file after including the platform declarations.
@@ -207,6 +211,14 @@ static void s760_release_held_keys(void)
         if ((active >> k) & 1u)
             midi_send((uint8_t)(0x80u | key_channel[k]), key_note[k], 0u);
     }
+}
+
+/* Wired to Dinghy's BACKUP_STOP() by the integration wrapper. The current
+ * app_audio() is deliberately silent; stop/mute the real voice engine here
+ * before PCM playback is enabled. */
+static void s760_backup_stop(void)
+{
+    s760_release_held_keys();
 }
 
 /* Valid only while app_audio() is silent. Replace with voice + release-tail
@@ -414,6 +426,9 @@ static void app_main(void)
     s760_draw();
 
     for (;;) {
+        /* Optional offline sample-bank restore hook; when active it owns the
+         * main loop until DONE/reboot and prevents UI/MIDI work during erase. */
+        if (S760_BACKUP_POLL()) continue;
         platform_poll();
         s760_poll_keys();
 
