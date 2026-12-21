@@ -50,6 +50,7 @@ typedef struct {
     s760_pcm_voice_t voices[S760_PCM_MAX_VOICES];
     uint32_t output_rate_hz;
     uint32_t age_counter;
+    uint32_t voice_steals;
     uint32_t release_ms;
 } s760_pcm_engine_t;
 
