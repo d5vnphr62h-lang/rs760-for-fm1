@@ -259,9 +259,9 @@ def upload(port: MidiTransport, slots: list[tuple[int, bytes]], store_magic: int
         validate_slot(image, store_magic)
         payload = struct.pack("<HI", SLOT_BYTES, zlib.crc32(image) & 0xFFFFFFFF)
         begin = encode_frame(BEGIN, session, seq, slot, 0, payload)
-        exchange(port, begin, session, seq, slot, 0, timeout, retries)
-        seq += 1
         try:
+            exchange(port, begin, session, seq, slot, 0, timeout, retries)
+            seq += 1
             for offset in range(0, SLOT_BYTES, DATA_MAX):
                 chunk = image[offset:offset + DATA_MAX]
                 packet = encode_frame(DATA, session, seq, slot, offset, chunk)
