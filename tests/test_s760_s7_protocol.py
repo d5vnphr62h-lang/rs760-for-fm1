@@ -99,7 +99,7 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(frames[-1][0], COMMIT)
 
     def test_uploader_rejects_ack_slot_and_offset_mismatches(self):
-        for port in (FakePort(slot_delta=1), FakePort(header_delta=1), FakePort(payload_delta=1)):
+        for port in (FakePort(slot_delta=-1), FakePort(header_delta=1), FakePort(payload_delta=1)):
             with self.assertRaises(ProtocolError):
                 upload(port, [(0, valid_slot())], STORE_MAGIC)
 
