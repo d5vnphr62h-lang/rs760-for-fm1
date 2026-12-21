@@ -95,6 +95,23 @@ static void test_voice_steal_and_invalid_start(void)
     assert(s760_pcm_note_on(&e, &sample, 60u, 0u, 0) == -1);
 }
 
+static void test_voice_age_counter_wrap(void)
+{
+    s760_pcm_engine_t e;
+    int oldest_slot;
+    s760_pcm_init(&e, 48000u, 20u);
+    e.age_counter = UINT32_MAX - 1u;
+    assert(s760_pcm_note_on(&e, &sample, 60u, 100u, 0) == 0); /* age UINT32_MAX */
+    assert(s760_pcm_note_on(&e, &sample, 61u, 100u, 0) == 1); /* age 0 after wrap */
+    assert(s760_pcm_note_on(&e, &sample, 62u, 100u, 0) == 2); /* age 1 */
+    s760_pcm_note_off(&e, 60u);
+    s760_pcm_note_off(&e, 61u);
+    oldest_slot = s760_pcm_note_on(&e, &sample, 80u, 100u, 0);
+    assert(oldest_slot == 0);
+    assert(e.voices[0].note == 80u);
+    assert(e.voices[1].note == 61u);
+}
+
 static void test_silence_and_saturation(void)
 {
     s760_pcm_engine_t e;
@@ -143,6 +160,7 @@ int main(void)
     test_silence_and_saturation();
     test_render_bounds();
     test_fractional_pitch_and_right_pan();
+    test_voice_age_counter_wrap();
     puts("s760_pcm: all tests passed");
     return 0;
 }
