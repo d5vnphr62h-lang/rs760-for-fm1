@@ -79,7 +79,7 @@ The portable core tracks `NORMAL → QUIESCE_REQUESTED → QUIESCED → STORAGE_
 
 - `storage_quiesce(user, timeout_ms)`: return 1 only after atomically blocking new Note On admission and confirming all active voices and release tails are silent. Return 0 only after cancelling the request and reopening Note On admission on timeout. Return -1 if the gate state is uncertain; the core routes this through RESTORE and never assumes NORMAL.
 - `storage_restore(user)`: return 1 only after audio/MIDI admission is fully restored. On failure it must leave the platform in its safest gated/muted state; the core latches `FAULTED` and rejects later BEGIN/COMMIT operations.
-- Every successful quiesce is followed by RESTORE whether the writer succeeds or fails. An uncertain quiesce result also invokes RESTORE. Failed restore is reported as `ERR_RESTORE`, not success or NORMAL. Timeout is the sole direct return to NORMAL because the callback contract requires rollback before returning.
+- Every successful quiesce is followed by RESTORE whether the writer succeeds or fails. An uncertain quiesce result also invokes RESTORE. Failed restore is reported as `ERR_RESTORE`, not success or NORMAL. Timeout is the sole direct return to NORMAL because the callback contract requires rollback before returning; the complete RAM-staged image remains available for a later COMMIT retry.
 - Storage write is synchronous; ABORT applies only before COMMIT enters QUIESCE_REQUESTED.
 - No physical adapter is implemented by this change.
 
