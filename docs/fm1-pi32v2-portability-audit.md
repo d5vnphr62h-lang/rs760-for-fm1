@@ -288,3 +288,12 @@ References:
 - https://github.com/zvenson/dinghy/blob/14cda7a85d867d9fce7fdc1359b811866cad360e/firmware/src/kit_backup.h
 - https://github.com/zvenson/dinghy/blob/14cda7a85d867d9fce7fdc1359b811866cad360e/firmware/src/usb.c
 - https://github.com/zvenson/dinghy/blob/14cda7a85d867d9fce7fdc1359b811866cad360e/firmware/src/ota.c
+
+
+## 15. Host sample-slot packer and real-archive fixture
+
+Added `tools/s760_sample_pack.py` and `tests/test_s760_sample_pack.py`. The packer is standard-library-only, takes the extracted manifest + WAV ZIP, and creates up to eight 16 KiB slot images with the platform's 12-byte record header (magic, length, CRC32) and a draft S7PG v1 PCM16 payload header. It rejects non-mono, non-PCM16, truncated and over-capacity samples. No sample data is committed.
+
+A real-archive fixture was generated locally from the eight shortest samples (indices 537, 530, 153, 560, 157, 566, 556, 103): 54,700 bytes PCM, 55,052 bytes including page headers. The resulting `s760_demo_8_short_samples.s7bank` remains a local working artifact, not a GitHub file. It is not playback-ready until a matching firmware page parser and the offline slot restore integration exist.
+
+CI run `50882273795` passed the strict C99 PCM, pure key-state and app-level MIDI tests, the Python sample packer tests, the deterministic benchmark, and ASan/UBSan for the C test suites.
