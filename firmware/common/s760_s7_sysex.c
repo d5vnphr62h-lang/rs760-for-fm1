@@ -293,7 +293,7 @@ int s760_s7_handle(s760_s7_context_t *ctx, const uint8_t *message,
                 ctx->storage_state = S760_S7_STORAGE_NORMAL;
                 status = S760_S7_ERR_NOT_SILENT;
             } else {
-                if (q > 0) {
+                if (q == 1) {
                     ctx->storage_state = S760_S7_STORAGE_QUIESCED;
                     ctx->storage_state = S760_S7_STORAGE_ACTIVE;
                     if (ctx->ops.write_slot != NULL)
@@ -307,7 +307,7 @@ int s760_s7_handle(s760_s7_context_t *ctx, const uint8_t *message,
                     status = S760_S7_ERR_RESTORE;
                 } else {
                     ctx->storage_state = S760_S7_STORAGE_NORMAL;
-                    if (q < 0) status = S760_S7_ERR_QUIESCE;
+                    if (q != 1) status = S760_S7_ERR_QUIESCE;
                     else if (!wrote) status = S760_S7_ERR_FLASH;
                     else {
                         ctx->active = 0u;
