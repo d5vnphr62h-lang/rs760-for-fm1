@@ -51,7 +51,7 @@ class ProtocolTests(unittest.TestCase):
     def test_frame_roundtrip_and_crc(self):
         raw = bytes(range(192))
         wire = encode_frame(DATA, 0x123456, 123, 7, 0x2345, raw)
-        command, session, seq, offset, payload = decode_frame(wire)
+        command, session, seq, slot, offset, payload = decode_frame(wire)
         self.assertEqual((command, session, seq, slot, offset, payload),
                          (DATA, 0x123456, 123, 7, 0x2345, raw))
         damaged = bytearray(wire)
