@@ -1,0 +1,102 @@
+# FM-1 / PI32v2 target-portability audit
+
+Date: 2026-12-21  
+Scope: Roland S-760 PCM engine and candidate Dinghy platform only.  
+Status: source audit; **not** a target build, hardware test, or authorization to flash.
+
+## Executive result
+
+The portable PCM engine passes its current host CI, but it is **not yet demonstrated to be PI32v2-linkable**. The most important source-level blocker is variable 64-bit division/modulo in production code. Dinghy's target rules explicitly state that PI32v2 has no usable 64-bit division helper (`__udivdi3`); the target link fails when such operations are emitted.
+
+The current FM-1 app source also targets an older Dinghy 0.3 snapshot. The newer upstream Dinghy 0.6.1 contains material platform fixes and a larger storage API. We should evaluate and pin that newer base rather than silently mixing the old fork and current upstream APIs.
+
+## 1. Candidate platform revisions
+
+| Candidate | Exact revision | Evidence / consequence |
+|---|---|---|
+| Existing app's referenced fork | `Wesleyx88/mvave-fm1-diy` main, `d44df7db09b98ccad2f1233b8f83f5f09c04829e` | README identifies status 0.3. This is the snapshot the existing hardware notes inspected. |
+| Current upstream candidate | `zvenson/dinghy` main, `14cda7a85d867d9fce7fdc1359b811866cad360e` | README / changelog identify 0.6.1. Includes newer FM-1 panel initialization and expanded flash/storage handling. |
+
+Do not treat these revisions as interchangeable without an API/source diff and a clean target build. The current app's API calls appear to overlap substantially, but the platform is a single-translation-unit build: `dinghy.c` includes `platform.c` first. The exact platform source and commit must be pinned in the repository before integration.
+
+References:
+- https://github.com/Wesleyx88/mvave-fm1-diy/commit/d44df7db09b98ccad2f1233b8f83f5f09c04829e
+- https://github.com/zvenson/dinghy/commit/14cda7a85d867d9fce7fdc1359b811866cad360e
+- https://github.com/zvenson/dinghy/blob/14cda7a85d867d9fce7fdc1359b811866cad360e/docs/API.md
+
+## 2. Confirmed audio callback contract (Dinghy 0.3 and 0.6.1)
+
+- `app_audio(int32_t *out, uint32_t n)` executes in the ALNK0 audio interrupt.
+- `n` is 256 stereo frames at 44,100 Hz; nominal block period is about 5.8 ms.
+- Output is interleaved L/R and zero-initialized; the app adds signed Q15 samples (approximately +/-32767).
+- The callback must not perform flash access, display work, waits, or `platform_poll()`.
+- The target notes recommend measuring with `fm1_ticks()` and keeping execution below half the nominal block budget (about 2.9 ms) to leave interrupt headroom.
+
+The PCM renderer's 256-frame bound matches this nominal block size. It does **not** prove the renderer fits the deadline; worst-case target timing remains unmeasured.
+
+## 3. Confirmed target compiler constraints
+
+Dinghy `docs/RULES.md` documents:
+- no `float` or `double` in target firmware;
+- no 64-bit division or modulo: the target lacks the required `__udivdi3` helper;
+- 64-bit multiplication is allowed;
+- no flash, display, waits, or main-loop polling in the audio ISR;
+- target build checks image/RAM/pool budgets and rejects unsafe calls from `.ram_text`.
+
+Reference: https://github.com/zvenson/dinghy/blob/14cda7a85d867d9fce7fdc1359b811866cad360e/docs/RULES.md
+
+### Production PCM source: concrete portability blockers
+
+The current `firmware/common/s760_pcm.c` contains variable 64-bit arithmetic divisions/modulo, including:
+
+1. `s760_pcm_pitch_step()`: `ratio / output_rate_hz`, `ratio % output_rate_hz`, `(remainder * source_rate_hz) / output_rate_hz`, and the overflow guard `UINT64_MAX / source_rate_hz`.
+2. Release-step calculation: `((uint64_t)output_rate_hz * release_ms) / 1000u` and, more importantly, a 64-bit numerator divided by variable `total_frames`.
+
+The constant-divisor cases may be strength-reduced by the compiler; that must be confirmed from target assembly. The variable 64-bit divisions/modulo are the definite source-level risk. Even if pitch calculation occurs outside the audio ISR, the target linker still has to resolve the helper.
+
+**Required correction:** redesign these calculations so that all runtime division/modulo is 32-bit, or replace it with bounded fixed-point reciprocal/shift arithmetic. Preserve the existing overflow, endpoint, and tuning accuracy tests. Then run the exact PI32v2 build and inspect the map/disassembly for unresolved helper references. Host CI alone cannot close this gate.
+
+The production source does not intentionally use floating point; the test harness uses host-only `double` math for tuning-error measurement and must remain excluded from the firmware image.
+
+## 4. Flash compatibility and storage
+
+### Old 0.3 fork
+
+The inspected `platform.c` sets `flash_ok` only when JEDEC ID equals `0x856014`. It therefore does not accept the reported FM-1 `0xB36014` UC25HQ80 variant. Settings reads/writes are gated by `flash_ok`; this old fork is not a safe common baseline for both flash variants.
+
+### Upstream 0.6.1 candidate
+
+The current upstream FM-1 flash map explicitly accepts both `0x856014` and `0xB36014`. It also includes the newer FM-1 screen initialization path and an explicit storage layout:
+- settings: one 4 KiB sector at `0xFC000`;
+- blobs: eight 4 KiB sectors beginning at `0xF4000`;
+- slots: eight slots, four 4 KiB sectors each, beginning at `0x97000`.
+
+These ranges are platform-owned and guarded. They are **not** permission to allocate or erase sample storage without reviewing the exact flash map, updater staging area, other firmware data, and the selected unit's JEDEC ID.
+
+References:
+- https://github.com/zvenson/dinghy/blob/14cda7a85d867d9fce7fdc1359b811866cad360e/firmware/hal/fm1_flash_map.h
+- https://github.com/zvenson/dinghy/blob/14cda7a85d867d9fce7fdc1359b811866cad360e/firmware/src/store.h
+
+The current PCM engine requires a complete immutable resident PCM buffer for each active voice. The platform's 8 × 16 KiB slots are not a complete sample-bank solution for the inspected archive. A paging/cache/streaming design and flash-read timing analysis are still required; no flash reads belong in the audio ISR.
+
+## 5. Reproducible target toolchain
+
+The old fork README pins the JieLi SDK branch:
+`AC79NN_SDK_V1.2.1_2023-12-13`
+
+It requires JieLi's PI32v2 clang toolchain (Linux x86-64, or the documented Docker path). The exact compiler package checksum/version and the exact SDK commit must be recorded before a target build can be called reproducible.
+
+Reference: https://github.com/Wesleyx88/mvave-fm1-diy/tree/d44df7db09b98ccad2f1233b8f83f5f09c04829e
+
+## 6. Gate list before enabling PCM on hardware
+
+1. Select and pin one Dinghy/Felucca base commit; do not combine source files from different revisions.
+2. Port all production 64-bit variable division/modulo out of the PCM engine.
+3. Build the full single-translation-unit firmware with the pinned PI32v2 toolchain and SDK.
+4. Save the linker map, section report, disassembly, and exact toolchain/SDK identifiers.
+5. Measure worst-case render time at 1, 2, 3, and 4 active voices, including release tails and loop boundaries.
+6. Verify flash JEDEC handling and panel initialization on the actual FM-1 revision.
+7. Design and test sample storage/prefetch outside the ISR; prove flash erase/write cannot occur while voices or release tails are active.
+8. Only after review and separate explicit authorization may a firmware flash be considered.
+
+No firmware was built or flashed as part of this audit. No merge or licence change is authorized by this document.
