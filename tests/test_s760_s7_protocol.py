@@ -24,9 +24,12 @@ def valid_slot():
 
 
 class FakePort:
-    def __init__(self):
+    def __init__(self, slot_delta=0, header_delta=0, payload_delta=0):
         self.sent = []
         self.last = None
+        self.slot_delta = slot_delta
+        self.header_delta = header_delta
+        self.payload_delta = payload_delta
 
     def send(self, message):
         self.last = message
@@ -40,7 +43,10 @@ class FakePort:
             ack_offset = SLOT_BYTES
         else:
             ack_offset = 0
-        return encode_frame(ACK, session, seq, slot, ack_offset, bytes([0, (ack_offset >> 14) & 0x7F, (ack_offset >> 7) & 0x7F, ack_offset & 0x7F]))
+        header_offset = ack_offset + self.header_delta
+        payload_offset = ack_offset + self.payload_delta
+        return encode_frame(ACK, session, seq, slot + self.slot_delta, header_offset,
+                            bytes([0, (payload_offset >> 14) & 0x7F, (payload_offset >> 7) & 0x7F, payload_offset & 0x7F]))
 
 
 class ProtocolTests(unittest.TestCase):
@@ -91,6 +97,11 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual([frame[4] for frame in data],
                          [n * 192 for n in range(86)])
         self.assertEqual(frames[-1][0], COMMIT)
+
+    def test_uploader_rejects_ack_slot_and_offset_mismatches(self):
+        for port in (FakePort(slot_delta=1), FakePort(header_delta=1), FakePort(payload_delta=1)):
+            with self.assertRaises(ProtocolError):
+                upload(port, [(0, valid_slot())], STORE_MAGIC)
 
     def test_24_8_loop_bounds_and_sentinel(self):
         image = bytearray(valid_slot())
