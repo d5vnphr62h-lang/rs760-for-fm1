@@ -232,6 +232,71 @@ static void test_channel_all_notes_off_and_release_idempotence(void)
 }
 
 
+static void test_release_timing_and_invalid_boundaries(void)
+{
+    static const int16_t pcm[16] = {
+        1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000,
+        9000, 10000, 11000, 12000, 13000, 14000, 15000, 16000
+    };
+    static const int16_t short_pcm[3] = {1000, 2000, 3000};
+    const s760_pcm_sample_t timed = {
+        pcm, 16u, 1000u, 0u, 0u, 60u, 0, 0u
+    };
+    const s760_pcm_sample_t short_sample = {
+        short_pcm, 3u, 1000u, 0u, 0u, 60u, 0, 0u
+    };
+    s760_pcm_engine_t e;
+    s760_voice_handle_t handle;
+    int32_t out[8];
+    uint32_t initial_step;
+
+    /* Four milliseconds at 1 kHz must retire the voice after four
+     * release samples, not restart or extend when Note Off is repeated. */
+    s760_pcm_init(&e, 1000u, 4u);
+    handle = s760_pcm_note_on_owned(&e, &timed, 0u, 60u, 127u, 0);
+    assert(handle != S760_VOICE_HANDLE_INVALID);
+    assert(s760_pcm_render(&e, out, 2u) == 0);
+    assert(s760_pcm_note_off_handle(&e, handle) == 0);
+    initial_step = e.voices[handle & 3u].envelope_step_q16;
+    assert(initial_step == 16384u);
+    assert(s760_pcm_render(&e, out, 3u) == 0);
+    assert(e.voices[handle & 3u].active == 1u);
+    assert(e.voices[handle & 3u].envelope_q16 == 16383u);
+    assert(s760_pcm_note_off_handle(&e, handle) == -1);
+    assert(e.voices[handle & 3u].envelope_step_q16 == initial_step);
+    assert(s760_pcm_render(&e, out, 1u) == 0);
+    assert(e.voices[handle & 3u].active == 0u);
+    assert(s760_pcm_active_voices(&e) == 0u);
+
+    /* A one-shot sample that reaches its natural end during release must
+     * retire cleanly rather than remain as a silent active voice. */
+    s760_pcm_init(&e, 1000u, 100u);
+    handle = s760_pcm_note_on_owned(&e, &short_sample, 0u, 60u, 127u, 0);
+    assert(handle != S760_VOICE_HANDLE_INVALID);
+    assert(s760_pcm_render(&e, out, 2u) == 0);
+    assert(s760_pcm_note_off_handle(&e, handle) == 0);
+    assert(s760_pcm_active_voices(&e) == 1u);
+    assert(s760_pcm_render(&e, out, 1u) == 0);
+    assert(s760_pcm_active_voices(&e) == 1u);
+    assert(s760_pcm_render(&e, out, 1u) == 0);
+    assert(s760_pcm_active_voices(&e) == 0u);
+
+    /* Null engines and out-of-range MIDI channels fail without mutation. */
+    assert(s760_pcm_note_on(NULL, &timed, 60u, 100u, 0) == -1);
+    assert(s760_pcm_note_on_owned(NULL, &timed, 0u, 60u, 100u, 0) ==
+           S760_VOICE_HANDLE_INVALID);
+    assert(s760_pcm_note_off_channel(NULL, 0u, 60u) == -1);
+    assert(s760_pcm_note_off_channel(&e, 16u, 60u) == -1);
+    assert(s760_pcm_all_notes_off_channel(&e, 16u) == -1);
+    assert(s760_pcm_note_off_handle(NULL, 1u) == -1);
+    assert(s760_pcm_pitch_step(UINT32_MAX, 1u, 120u, 60u, 0) == 0u);
+
+    s760_pcm_init(&e, 0u, 4u);
+    assert(s760_pcm_note_on(&e, &timed, 60u, 100u, 0) == -1);
+    assert(s760_pcm_note_off_channel(&e, 0u, 60u) == -1);
+    assert(s760_pcm_all_notes_off_channel(&e, 0u) == -1);
+}
+
 static void test_silence_and_saturation(void)
 {
     s760_pcm_engine_t e;
@@ -284,7 +349,7 @@ int main(void)
     test_voice_age_counter_wrap();
     test_channel_fifo_and_handles();
     test_channel_all_notes_off_and_release_idempotence();
-    test_channel_all_notes_off_and_release_idempotence();
+    test_release_timing_and_invalid_boundaries();
     puts("s760_pcm: all tests passed");
     return 0;
 }
