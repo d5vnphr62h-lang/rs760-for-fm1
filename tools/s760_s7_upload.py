@@ -101,6 +101,8 @@ def decode_frame(message: bytes) -> tuple[int, int, int, int, bytes]:
     if any(b > 0x7F for b in message[1:-1]):
         raise ProtocolError("non-7-bit SysEx byte")
     b = message[4:-1]
+    if b[0] != VERSION:
+        raise ProtocolError("unsupported S7 SysEx version")
     length = _get7(b[11:13])
     enc_len = length + (length + 6) // 7
     if length > DATA_MAX or len(b) != 13 + enc_len + 3:
@@ -117,6 +119,11 @@ def validate_slot(image: bytes, store_magic: int) -> None:
     magic, size, crc = struct.unpack_from("<III", image)
     if magic != (SLOT_MAGIC ^ store_magic) or not 4 <= size <= SLOT_BYTES - HEADER:
         raise ProtocolError("invalid slot record magic/length")
+    if size < 44 or image[12:16] != b"S7PG" or image[16] != 1 or image[17] != 0:
+        raise ProtocolError("unsupported S7PG payload version or codec")
+    rate, frames, pcm_bytes = struct.unpack_from("<II", image, 20)[0], struct.unpack_from("<I", image, 24)[0], struct.unpack_from("<I", image, 52)[0]
+    if rate == 0 or frames == 0 or image[28] > 127 or pcm_bytes != size - 44 or frames * 2 != pcm_bytes:
+        raise ProtocolError("inconsistent S7PG v1 PCM metadata")
     if zlib.crc32(image[HEADER:HEADER + size]) & 0xFFFFFFFF != crc:
         raise ProtocolError("slot record payload CRC32 mismatch")
     if image[HEADER + size:] != b"\xFF" * (SLOT_BYTES - HEADER - size):
