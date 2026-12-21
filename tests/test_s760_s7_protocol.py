@@ -30,7 +30,7 @@ def valid_slot():
     return bytes(image)
 
 from tools.s760_sample_pack import (
-    MAX_MANIFEST_BYTES, MAX_WAV_FILE_BYTES, PackError, build_bank,
+    MAX_MANIFEST_BYTES, MAX_WAV_FILE_BYTES, MAX_ZIP_ENTRIES, PackError, build_bank,
     validate_loop_metadata as validate_packer_loop_metadata,
 )
 
@@ -236,6 +236,20 @@ class ProtocolTests(unittest.TestCase):
             result = build_bank(manifest, wav_zip, [1], output)
             self.assertEqual(result["slots_used"], 1)
             self.assertTrue(output.exists())
+
+    def test_sample_packer_rejects_excessive_zip_entry_count(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            wav_zip = root / "samples.zip"
+            with zipfile.ZipFile(wav_zip, "w") as archive:
+                for index in range(MAX_ZIP_ENTRIES + 1):
+                    archive.writestr(f"unused/{index:05d}.bin", b"")
+            manifest = root / "manifest.json"
+            manifest.write_text(json.dumps({
+                "samples": [{"index": 1, "wav": "one.wav", "frames": 2, "bytes": 4}]
+            }), encoding="utf-8")
+            with self.assertRaises(PackError):
+                build_bank(manifest, wav_zip, [1], root / "out.s7bank")
 
     def test_sample_packer_rejects_oversized_manifest_and_wav(self):
         with tempfile.TemporaryDirectory() as tmp:
