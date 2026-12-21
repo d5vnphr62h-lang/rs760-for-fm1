@@ -137,3 +137,10 @@ The generated local fixture is `s760_demo_8_short_samples.s7bank`; it is intenti
 The S-760 app now has an optional `S760_BACKUP_POLL()` main-loop hook, defaulting to a no-op. A Dinghy wrapper can define it as `backup_poll()` after including the approved backup helper. The app also exposes `s760_backup_stop()` for the helper's `BACKUP_STOP()` hook; it releases active MIDI notes and suppresses still-held physical keys. The current audio callback is deliberately silent, so the wrapper must add a real voice-engine stop/mute operation before enabling sample playback or backup restore while PCM is active.
 
 The wrapper must call `backup_poll()` before `platform_poll()`, as specified by Dinghy, and must define a unique store magic and backup tag before including the relevant platform headers. These hooks are prepared but are not connected to Dinghy source in this repository.
+
+
+## 10. Existing iPhone companion-player limitation
+
+The existing Library artifact Roland_S760_FM1_Companion_Player_v1.html is a standalone Web Audio sample player and 647-record library inspector. It embeds 16 audition samples and allows additional WAV imports, but its own connection panel states that it does not receive real FM-1 MIDI controls and does not write samples to the controller. Its MIDI connection requests `navigator.requestMIDIAccess({sysex:false})`, so it cannot send the tagged SysEx backup protocol even on a browser with WebMIDI support. The page also warns that WebMIDI is generally unavailable in iOS Chrome.
+
+Therefore this existing HTML is useful for host-side sample audition and library inspection, not for sample-bank upload. A future uploader must request SysEx permission (`sysex:true`) and must be tested on the exact iPhone/iOS/browser path. If iOS WebMIDI remains unavailable or permission is blocked, the host transfer requires a native CoreMIDI companion app or a different tested host (Android/desktop). Do not advertise the existing player as a controller or sample uploader.
