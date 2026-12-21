@@ -354,7 +354,7 @@ static void s760_poll_keys(void)
 
     for (k = 0; k < S760_KEYS; ++k) {
         /* Retire an earlier activation before retriggering the same key. */
-        if (((events.released & ~events.short_tap) >> k) & 1u)
+        if (((events.retriggered | (events.released & ~events.short_tap)) >> k) & 1u)
             s760_send_key(k, 0u);
         if ((events.pressed >> k) & 1u) s760_send_key(k, 1u);
         /* A quick tap can be pressed and released between loop passes. */
