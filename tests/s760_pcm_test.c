@@ -37,6 +37,11 @@ static void test_pitch(void)
     assert(semitone_down < root && semitone_down > root - root / 16u);
     assert(s760_pcm_pitch_step(0u, 48000u, 60u, 60u, 0) == 0u);
     assert(s760_pcm_pitch_step(48000u, 48000u, 60u, 60u, 101) == 0u);
+    /* The documented +/-60-semitone endpoints are inclusive. */
+    assert(s760_pcm_pitch_step(48000u, 48000u, 120u, 60u, 0) == root * 32u);
+    assert(s760_pcm_pitch_step(48000u, 48000u, 0u, 60u, 0) == root / 32u);
+    assert(s760_pcm_pitch_step(48000u, 48000u, 121u, 60u, 0) == 0u);
+    assert(s760_pcm_pitch_step(48000u, 48000u, 127u, 60u, 0) == 0u);
 }
 
 static void test_render_loop_and_pan(void)
