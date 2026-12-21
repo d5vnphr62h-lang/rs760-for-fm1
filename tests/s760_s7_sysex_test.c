@@ -98,7 +98,7 @@ int main(void)
     assert(send(&c,S760_S7_CMD_COMMIT,0x1234u,seq,3u,S760_S7_SLOT_BYTES,NULL,0u)==S760_S7_CMD_ACK);
 
     /* A CRC-correct image with a half-zero sustain loop is still invalid. */
-    memcpy(bad,image,sizeof bad); bad[36]=1u;
+    memcpy(bad,image,sizeof bad); bad[40]=1u;
     crc=s760_s7_crc32(&bad[12],46u);
     bad[8]=(uint8_t)crc; bad[9]=(uint8_t)(crc>>8);
     bad[10]=(uint8_t)(crc>>16); bad[11]=(uint8_t)(crc>>24);
