@@ -181,6 +181,7 @@ int main(void)
     /* Failed ABORT must not break the idempotent COMMIT-ACK retry. */
     assert(send(&c,S760_S7_CMD_COMMIT,0x1234u,seq,3u,
                 S760_S7_SLOT_BYTES,NULL,0u)==S760_S7_CMD_ACK);
+    assert(f.writes==1u && f.slot==3u);
     assert(c.active==0u && c.completed==1u);
     assert(c.completed_session==0x1234u &&
            c.completed_slot==3u && c.completed_sequence==seq);
