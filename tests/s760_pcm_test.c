@@ -43,6 +43,14 @@ static void test_pitch(void)
     assert(s760_pcm_pitch_step(48000u, 48000u, 0u, 60u, 0) == root / 32u);
     assert(s760_pcm_pitch_step(48000u, 48000u, 121u, 60u, 0) == 0u);
     assert(s760_pcm_pitch_step(48000u, 48000u, 127u, 60u, 0) == 0u);
+
+    /* Large intermediate product, but a representable final quotient. */
+    assert(s760_pcm_pitch_step(UINT32_MAX, UINT32_MAX, 120u, 60u, 0) ==
+           S760_PCM_Q32_ONE * 32u);
+    assert(s760_pcm_pitch_step(UINT32_MAX, UINT32_MAX, 0u, 60u, 0) ==
+           S760_PCM_Q32_ONE / 32u);
+    /* A genuinely unrepresentable result must still reject safely. */
+    assert(s760_pcm_pitch_step(UINT32_MAX, 1u, 120u, 60u, 0) == 0u);
 }
 
 static void test_fine_tune_accuracy(void)
@@ -330,8 +338,17 @@ static void test_render_bounds(void)
     s760_pcm_engine_t e;
     int32_t out[2] = {123, 456};
     s760_pcm_init(&e, 48000u, 10u);
+    assert(s760_pcm_note_on(&e, &sample, 60u, 100u, 0) >= 0);
+    {
+        const uint64_t phase_before = e.voices[0].phase_q32;
+        assert(s760_pcm_render(&e, out, 0u) == 0);
+        assert(out[0] == 123 && out[1] == 456);
+        assert(e.voices[0].phase_q32 == phase_before);
+        assert(e.voices[0].active == 1u);
+    }
     assert(s760_pcm_render(&e, out, S760_PCM_MAX_RENDER_FRAMES + 1u) == -1);
     assert(out[0] == 123 && out[1] == 456);
+    assert(s760_pcm_render(&e, NULL, 0u) == -1);
     assert(s760_pcm_render(&e, NULL, 1u) == -1);
 }
 
