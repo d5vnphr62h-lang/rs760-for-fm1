@@ -175,7 +175,14 @@ int main(void)
     /* Stale session plus wrong slot must preserve the completed cache. */
     assert(send(&c,S760_S7_CMD_ABORT,0x9999u,seq,4u,0u,NULL,0u)==S760_S7_CMD_NAK);
     assert(last_reply_status==S760_S7_ERR_SESSION);
-    assert(c.completed && c.completed_session==0x1234u &&
+    assert(c.active==0u && c.completed==1u);
+    assert(c.completed_session==0x1234u &&
+           c.completed_slot==3u && c.completed_sequence==seq);
+    /* Failed ABORT must not break the idempotent COMMIT-ACK retry. */
+    assert(send(&c,S760_S7_CMD_COMMIT,0x1234u,seq,3u,
+                S760_S7_SLOT_BYTES,NULL,0u)==S760_S7_CMD_ACK);
+    assert(c.active==0u && c.completed==1u);
+    assert(c.completed_session==0x1234u &&
            c.completed_slot==3u && c.completed_sequence==seq);
 
     /* A CRC-correct image with a half-zero sustain loop is still invalid. */
