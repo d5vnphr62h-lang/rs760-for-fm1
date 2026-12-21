@@ -36,6 +36,8 @@ class ProtocolTests(unittest.TestCase):
     def test_slot_record_and_corrupt_crc(self):
         image = valid_slot()
         validate_slot(image, STORE_MAGIC)
+        with self.assertRaises(ProtocolError):
+            validate_slot(image, STORE_MAGIC ^ 1)
         bad = bytearray(image)
         bad[12] ^= 1
         with self.assertRaises(ProtocolError):
