@@ -297,3 +297,10 @@ Added `tools/s760_sample_pack.py` and `tests/test_s760_sample_pack.py`. The pack
 A real-archive fixture was generated locally from the eight shortest samples (indices 537, 530, 153, 560, 157, 566, 556, 103): 54,700 bytes PCM, 55,052 bytes including page headers. The resulting `s760_demo_8_short_samples.s7bank` remains a local working artifact, not a GitHub file. It is not playback-ready until a matching firmware page parser and the offline slot restore integration exist.
 
 CI run `50882273795` passed the strict C99 PCM, pure key-state and app-level MIDI tests, the Python sample packer tests, the deterministic benchmark, and ASan/UBSan for the C test suites.
+
+
+## 16. Optional offline restore hooks in the S-760 app
+
+The app now defines `S760_BACKUP_POLL()` as a no-op by default. A future, approved Dinghy integration wrapper may define it as `backup_poll()`; the app calls this hook before `platform_poll()` and skips all normal UI/MIDI work while the restore helper returns active. The app also provides `s760_backup_stop()` for Dinghy's `BACKUP_STOP()` hook. It releases active MIDI notes and suppresses still-held keys. Because `app_audio()` remains deliberately silent, the real PCM voice engine must be muted/stopped in this hook before any playback-enabled firmware uses flash restore.
+
+CI run `50882931263` passed the updated app-level restore-stop test along with all host suites, benchmark and sanitizers. The helper itself remains unintegrated; no GPL-3.0-only code was copied, no new flash region was allocated and no firmware was flashed.
