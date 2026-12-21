@@ -4,8 +4,11 @@ CC=${CC:-cc}
 CFLAGS="-std=c99 -Wall -Wextra -Werror -pedantic -O2"
 OUT=${TMPDIR:-/tmp}/s760_pcm_test
 KEY_OUT=${TMPDIR:-/tmp}/s760_key_state_test
-trap 'rm -f "$OUT" "$KEY_OUT"' EXIT HUP INT TERM
+APP_OUT=${TMPDIR:-/tmp}/s760_app_key_test
+trap 'rm -f "$OUT" "$KEY_OUT" "$APP_OUT"' EXIT HUP INT TERM
 $CC $CFLAGS tests/s760_pcm_test.c firmware/common/s760_pcm.c -o "$OUT" -lm
 "$OUT"
 $CC $CFLAGS tests/s760_key_state_test.c -o "$KEY_OUT"
 "$KEY_OUT"
+$CC $CFLAGS -Wno-unused-function tests/s760_app_key_test.c -o "$APP_OUT"
+"$APP_OUT"
