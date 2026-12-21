@@ -159,7 +159,8 @@ static size_t make_reply(const s7_frame_t *request, uint8_t command,
 
 static int loop_pair_valid(uint32_t start, uint32_t end, uint32_t frame_limit)
 {
-    if (start == 0u && end == 0u) return 1;
+    if ((start == 0u) != (end == 0u)) return 0;
+    if (start == 0u) return 1;
     return start < end && end <= frame_limit;
 }
 
