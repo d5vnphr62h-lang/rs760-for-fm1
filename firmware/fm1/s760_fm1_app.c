@@ -18,6 +18,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <stddef.h>
+#include "../common/s760_key_state.h"
 
 /* The platform header/source is supplied by the selected FM-1 base firmware.
  * In a Dinghy-style single-translation-unit build, include platform.c before
@@ -121,7 +122,7 @@ typedef struct {
 static s760_state_t s760;
 static uint8_t key_note[S760_KEYS];
 static uint8_t key_channel[S760_KEYS];
-static uint32_t key_prev;
+static s760_key_state_t key_state;
 static uint8_t last_rx_note = 0;
 static uint8_t last_rx_channel = 0;
 static uint8_t midi_rx_seen = 0;
@@ -201,11 +202,11 @@ static s760_partial_t *s760_active_partial_rw(void)
 static void s760_release_held_keys(void)
 {
     uint32_t k;
+    uint32_t active = s760_key_state_force_release(&key_state);
     for (k = 0; k < S760_KEYS; ++k) {
-        if ((key_prev >> k) & 1u)
+        if ((active >> k) & 1u)
             midi_send((uint8_t)(0x80u | key_channel[k]), key_note[k], 0u);
     }
-    key_prev = 0u;
 }
 
 /* Valid only while app_audio() is silent. Replace with voice + release-tail
@@ -347,15 +348,17 @@ static void s760_send_key(uint32_t key, uint8_t on)
 static void s760_poll_keys(void)
 {
     uint32_t held = fm1_in.notes;
-    uint32_t released = key_prev & ~held;
     uint32_t k;
+    s760_key_events_t events = s760_key_state_update(
+        &key_state, held, fm1_input_note_edges());
 
     for (k = 0; k < S760_KEYS; ++k) {
-        if ((held >> k) & 1u && !(key_prev >> k & 1u)) s760_send_key(k, 1u);
-        if ((released >> k) & 1u) s760_send_key(k, 0u);
+        if ((events.pressed >> k) & 1u) s760_send_key(k, 1u);
+        /* A quick tap can be pressed and released between loop passes;
+         * the state helper returns that key in both masks. */
+        if ((events.released >> k) & 1u) s760_send_key(k, 0u);
         fm1_led_key(KEY_LED(k), (held >> k) & 1u);
     }
-    key_prev = held;
 }
 
 static void s760_adjust(uint32_t knob, int32_t delta)
