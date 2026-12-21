@@ -96,7 +96,7 @@ def encode_frame(command: int, session: int, seq: int, slot: int,
     return b"\xF0" + bytes((MFR,)) + IDENT + bytes(body) + b"\xF7"
 
 
-def decode_frame(message: bytes) -> tuple[int, int, int, int, bytes]:
+def decode_frame(message: bytes) -> tuple[int, int, int, int, int, bytes]:
     if len(message) < 21 or message[0] != 0xF0 or message[-1] != 0xF7 or message[1:4] != bytes((MFR,)) + IDENT:
         raise ProtocolError("invalid S7 SysEx envelope")
     if any(b > 0x7F for b in message[1:-1]):
