@@ -27,11 +27,16 @@ typedef struct {
     uint8_t loop_enabled;
 } s760_pcm_sample_t;
 
+typedef uint32_t s760_voice_handle_t;
+#define S760_VOICE_HANDLE_INVALID UINT32_C(0)
+
 typedef struct {
     uint64_t phase_q32;
     uint64_t step_q32;
     const s760_pcm_sample_t *sample;
     uint32_t age;
+    uint32_t generation;
+    uint8_t channel;
     uint32_t envelope_q16;
     uint32_t envelope_step_q16;
     uint8_t note;
@@ -62,6 +67,21 @@ int s760_pcm_note_on(s760_pcm_engine_t *engine,
                      uint8_t note,
                      uint8_t velocity,
                      int8_t pan);
+/* Ownership-aware API: channel is the zero-based MIDI channel (0..15). */
+s760_voice_handle_t s760_pcm_note_on_owned(s760_pcm_engine_t *engine,
+                     const s760_pcm_sample_t *sample,
+                     uint8_t channel,
+                     uint8_t note,
+                     uint8_t velocity,
+                     int8_t pan);
+int s760_pcm_note_off_channel(s760_pcm_engine_t *engine,
+                              uint8_t channel,
+                              uint8_t note);
+int s760_pcm_note_off_handle(s760_pcm_engine_t *engine,
+                             s760_voice_handle_t handle);
+void s760_pcm_all_notes_off_channel(s760_pcm_engine_t *engine,
+                                    uint8_t channel);
+/* Legacy compatibility API: note_off releases all matching notes on all channels. */
 void s760_pcm_note_off(s760_pcm_engine_t *engine, uint8_t note);
 void s760_pcm_all_notes_off(s760_pcm_engine_t *engine);
 int s760_pcm_render(s760_pcm_engine_t *engine,
