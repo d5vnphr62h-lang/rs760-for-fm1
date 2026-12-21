@@ -240,8 +240,6 @@ int s760_s7_handle(s760_s7_context_t *ctx, const uint8_t *message,
         } else if (ctx->active) status = S760_S7_ERR_BUSY;
         else if (ctx->staging == NULL || ctx->staging_capacity < S760_S7_SLOT_BYTES)
             status = S760_S7_ERR_LENGTH;
-        else if (ctx->ops.is_silent == NULL || !ctx->ops.is_silent(ctx->ops.user))
-            status = S760_S7_ERR_NOT_SILENT;
         else {
             ctx->session = f.session; ctx->slot = f.slot;
             ctx->expected_crc32 = get32le(&f.payload[2]);
