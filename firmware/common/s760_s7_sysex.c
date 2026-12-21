@@ -157,10 +157,17 @@ static size_t make_reply(const s7_frame_t *request, uint8_t command,
     return total;
 }
 
+static int loop_pair_valid(uint32_t start, uint32_t end, uint32_t frame_limit)
+{
+    if (start == 0u && end == 0u) return 1;
+    return start < end && end <= frame_limit;
+}
+
 static uint8_t record_valid(const uint8_t *image, uint32_t expected_image_crc)
 {
     uint32_t magic, payload_len, payload_crc;
     size_t i;
+    uint32_t frames, frame_limit, start_point;
     if (s760_s7_crc32(image, S760_S7_SLOT_BYTES) != expected_image_crc) return 0u;
     magic = get32le(image);
     payload_len = get32le(&image[4]);
@@ -169,10 +176,16 @@ static uint8_t record_valid(const uint8_t *image, uint32_t expected_image_crc)
         payload_len > S760_S7_SLOT_PAYLOAD_MAX) return 0u;
     if (memcmp(&image[S760_S7_SLOT_HEADER_BYTES], "S7PG", 4u) != 0 ||
         image[16] != 1u || image[17] != 0u) return 0u;
-    if (get32le(&image[20]) == 0u || get32le(&image[24]) == 0u ||
-        image[28] > 127u || get32le(&image[52]) != payload_len - 44u ||
-        get32le(&image[24]) > UINT32_MAX / 2u ||
-        get32le(&image[24]) * 2u != get32le(&image[52])) return 0u;
+    frames = get32le(&image[24]);
+    if (get32le(&image[20]) == 0u || frames == 0u || image[28] > 127u ||
+        get32le(&image[52]) != payload_len - 44u ||
+        frames > UINT32_MAX / 256u || frames > UINT32_MAX / 2u ||
+        frames * 2u != get32le(&image[52])) return 0u;
+    frame_limit = frames << 8;
+    start_point = get32le(&image[32]);
+    if (start_point > frame_limit ||
+        !loop_pair_valid(get32le(&image[36]), get32le(&image[40]), frame_limit) ||
+        !loop_pair_valid(get32le(&image[44]), get32le(&image[48]), frame_limit)) return 0u;
     if (s760_s7_crc32(&image[S760_S7_SLOT_HEADER_BYTES], payload_len) != payload_crc)
         return 0u;
     for (i = S760_S7_SLOT_HEADER_BYTES + payload_len; i < S760_S7_SLOT_BYTES; ++i)
@@ -217,6 +230,8 @@ int s760_s7_handle(s760_s7_context_t *ctx, const uint8_t *message,
         else if (f.session == 0u || f.offset != 0u || f.raw_length != 6u ||
                  get16le(f.payload) != S760_S7_SLOT_BYTES)
             status = S760_S7_ERR_LENGTH;
+        else if (f.sequence > S760_S7_MAX_BEGIN_SEQUENCE)
+            status = S760_S7_ERR_SEQUENCE;
         else if (ctx->active && f.session == ctx->session && f.slot == ctx->slot &&
                  f.sequence == ctx->begin_sequence &&
                  get32le(&f.payload[2]) == ctx->expected_crc32) {
@@ -268,18 +283,43 @@ int s760_s7_handle(s760_s7_context_t *ctx, const uint8_t *message,
                  f.offset != S760_S7_SLOT_BYTES || ctx->received != S760_S7_SLOT_BYTES)
             status = S760_S7_ERR_LENGTH;
         else if (!record_valid(ctx->staging, ctx->expected_crc32)) status = S760_S7_ERR_RECORD;
-        else if (ctx->ops.is_silent == NULL || !ctx->ops.is_silent(ctx->ops.user))
-            status = S760_S7_ERR_NOT_SILENT;
-        else if (ctx->ops.write_slot == NULL ||
-                 !ctx->ops.write_slot(ctx->ops.user, ctx->slot, ctx->staging,
-                                      S760_S7_SLOT_BYTES, ctx->expected_crc32))
-            status = S760_S7_ERR_FLASH;
+        else if (ctx->storage_state == S760_S7_STORAGE_FAULTED) status = S760_S7_ERR_RESTORE;
+        else if (ctx->ops.storage_quiesce == NULL || ctx->ops.storage_restore == NULL)
+            status = S760_S7_ERR_QUIESCE;
         else {
-            ctx->active = 0u;
-            ctx->completed = 1u;
-            ctx->completed_session = ctx->session;
-            ctx->completed_slot = ctx->slot;
-            ctx->completed_sequence = f.sequence;
+            int q, wrote = 0, restored;
+            ctx->storage_state = S760_S7_STORAGE_QUIESCE_REQUESTED;
+            q = ctx->ops.storage_quiesce(ctx->ops.user, S760_S7_QUIESCE_TIMEOUT_MS);
+            if (q == 0) {
+                ctx->storage_state = S760_S7_STORAGE_NORMAL;
+                status = S760_S7_ERR_NOT_SILENT;
+            } else {
+                if (q > 0) {
+                    ctx->storage_state = S760_S7_STORAGE_QUIESCED;
+                    ctx->storage_state = S760_S7_STORAGE_ACTIVE;
+                    if (ctx->ops.write_slot != NULL)
+                        wrote = ctx->ops.write_slot(ctx->ops.user, ctx->slot, ctx->staging,
+                                                    S760_S7_SLOT_BYTES, ctx->expected_crc32);
+                }
+                ctx->storage_state = S760_S7_STORAGE_RESTORE;
+                restored = ctx->ops.storage_restore(ctx->ops.user);
+                if (!restored) {
+                    ctx->storage_state = S760_S7_STORAGE_FAULTED;
+                    status = S760_S7_ERR_RESTORE;
+                } else {
+                    ctx->storage_state = S760_S7_STORAGE_NORMAL;
+                    if (q < 0) status = S760_S7_ERR_QUIESCE;
+                    else if (!wrote) status = S760_S7_ERR_FLASH;
+                    else {
+                        ctx->active = 0u;
+                        ctx->completed = 1u;
+                        ctx->completed_session = ctx->session;
+                        ctx->completed_slot = ctx->slot;
+                        ctx->completed_sequence = f.sequence;
+                    }
+                }
+            }
+            if (status >= S760_S7_ERR_FRAME) s760_s7_abort(ctx);
         }
     } else if (f.command == S760_S7_CMD_ABORT) {
         if (!ctx->active || f.session != ctx->session) status = S760_S7_ERR_SESSION;
