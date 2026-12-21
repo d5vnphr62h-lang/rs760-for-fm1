@@ -46,6 +46,7 @@ int main(void)
     s760_s7_ops_t ops={silent_fn,write_fn,&f}; s760_s7_context_t c;
     uint32_t crc; uint32_t off; uint16_t seq;
     s760_s7_init(&c,stage,sizeof stage,&ops);
+    memset(chunk,0,sizeof chunk);
     memset(image,0xFF,sizeof image);
     image[0]=(uint8_t)S760_S7_RECORD_MAGIC; image[1]=(uint8_t)(S760_S7_RECORD_MAGIC>>8);
     image[2]=(uint8_t)(S760_S7_RECORD_MAGIC>>16); image[3]=(uint8_t)(S760_S7_RECORD_MAGIC>>24);
