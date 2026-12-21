@@ -100,3 +100,25 @@ Reference: https://github.com/Wesleyx88/mvave-fm1-diy/tree/d44df7db09b98ccad2f12
 8. Only after review and separate explicit authorization may a firmware flash be considered.
 
 No firmware was built or flashed as part of this audit. No merge or licence change is authorized by this document.
+
+
+## 7. Follow-up: variable 64-bit division removed from PCM core
+
+The source-level correction is now committed on the platform patch branch:
+
+- `65a6de286deb7002a33f190640963896daef77f4` — replace variable 64-bit division/modulo in pitch-step calculation with a bounded 32-bit restoring divider and checked 64×32 multiplication; remove the variable 64-bit release-envelope division.
+- `60e3c0117252e785eafd93c11f63796489b41f30` — add an extreme output-rate × release-duration regression case.
+- `87eaaa7a402775fa88ace563787fb60f0170a646` — add the deterministic benchmark and PR validation trigger to this branch's host workflow.
+
+GitHub Actions passed on exact head `87eaaa7a402775fa88ace563787fb60f0170a646`:
+- strict C99 host tests;
+- deterministic PCM host benchmark;
+- AddressSanitizer / UndefinedBehaviorSanitizer.
+
+Runs:
+- push: https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/50876819316
+- pull request: https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/50876827404
+
+The new divider helper uses 32-bit remainder/divisor operations and 64-bit shifts; checked multiplication uses 64-bit multiplication and overflow checks. A deterministic arithmetic cross-check was also performed against exact integer division/multiplication over boundary values and 5,000 generated cases, with no mismatches.
+
+**Remaining target caveat:** the renderer still contains constant-divisor 64-bit expressions (for example Q32 interpolation and fixed normalization/pan divisors). PI32v2 `-Os` assembly must confirm these are strength-reduced and that no `__udivdi3`/related helper remains in the final image. No target compiler was available in this environment, so this is not yet a target-link result. The Dinghy base revision, SDK/toolchain checksums, linker map, ISR timing and flash behavior remain open gates.
