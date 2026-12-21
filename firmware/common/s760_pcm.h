@@ -79,8 +79,8 @@ int s760_pcm_note_off_channel(s760_pcm_engine_t *engine,
                               uint8_t note);
 int s760_pcm_note_off_handle(s760_pcm_engine_t *engine,
                              s760_voice_handle_t handle);
-void s760_pcm_all_notes_off_channel(s760_pcm_engine_t *engine,
-                                    uint8_t channel);
+int s760_pcm_all_notes_off_channel(s760_pcm_engine_t *engine,
+                                   uint8_t channel);
 /* Legacy compatibility API: note_off releases all matching notes on all channels. */
 void s760_pcm_note_off(s760_pcm_engine_t *engine, uint8_t note);
 void s760_pcm_all_notes_off(s760_pcm_engine_t *engine);
