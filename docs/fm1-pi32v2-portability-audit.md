@@ -122,3 +122,39 @@ Runs:
 The new divider helper uses 32-bit remainder/divisor operations and 64-bit shifts; checked multiplication uses 64-bit multiplication and overflow checks. A deterministic arithmetic cross-check was also performed against exact integer division/multiplication over boundary values and 5,000 generated cases, with no mismatches.
 
 **Remaining target caveat:** the renderer still contains constant-divisor 64-bit expressions (for example Q32 interpolation and fixed normalization/pan divisors). PI32v2 `-Os` assembly must confirm these are strength-reduced and that no `__udivdi3`/related helper remains in the final image. No target compiler was available in this environment, so this is not yet a target-link result. The Dinghy base revision, SDK/toolchain checksums, linker map, ISR timing and flash behavior remain open gates.
+
+
+## 8. Dinghy 0.3 → 0.6.1 application API compatibility check
+
+Compared the complete current application source `firmware/fm1/s760_fm1_app.c` with the pinned Dinghy 0.3 fork source at `Wesleyx88/mvave-fm1-diy@d44df7db09b98ccad2f1233b8f83f5f09c04829e` and upstream Dinghy 0.6.1 at `zvenson/dinghy@14cda7a85d867d9fce7fdc1359b811866cad360e`.
+
+### Result: named application API is compatible
+
+All application-facing names used by the S-760 UI/MIDI slice are present in both platform revisions:
+
+- panel: `fm1_in`, `fm1_input_edges`, `fm1_enc_take`, `fm1_led_key`, `KEY_LED`;
+- display: `lcd_fill`, `draw_text_box`, `FONT_S`, `FONT_L`, `RGB`, `C_BLACK`, `C_WHITE`;
+- MIDI: `midi_get`, `midi_send`;
+- lifecycle and settings: `platform_poll`, `settings_load`, `settings_save`, `fm1_ms`;
+- callback contract: `app_audio(int32_t *, uint32_t)` and `app_main(void)`.
+
+The FM-1 button IDs and key LED mapping remain the same. The encoder numeric IDs changed in 0.6.1 (the FM-1 `ENC_SELECT` is 0 in the old fork and 1 in 0.6.1; the later encoder IDs move accordingly). The S-760 app uses symbolic `ENC_*` names and the four knob IDs are contiguous in both versions, so it does not hard-code the old numeric mapping. No encoder compatibility shim is indicated.
+
+The 0.6.1 settings API retains the `settings_load(void *, uint32_t)` / `settings_save(const void *, uint32_t)` contract and expands the available payload capacity. The current S-760 settings record is only four bytes. `midi_get` returns a nonzero source value (USB or TRS) for each message; the app's `while (midi_get(...))` loop is compatible with that contract. `midi_send` remains a main-loop API, and the current S-760 calls are made from the main loop.
+
+### Integration consequence
+
+At the application API level, Dinghy 0.6.1 is the preferred candidate and no compatibility shim is currently required for this app slice. This is **not** a drop-in firmware build result:
+
+1. Dinghy is a single-translation-unit build. Its app translation unit includes `platform.c` first, then defines `app_audio()` and `app_main()`. The S-760 app source is written to be included after the platform declarations; it is not an independent linkable application binary.
+2. The integration must replace the Dinghy demo app body, not compile a second competing `app_main()` / `app_audio()`.
+3. A clean PI32v2 build is still required to detect compile-time issues, target-only compiler diagnostics, linker helpers, RAM/pool usage and image size.
+4. The upstream revision and its GPL-3.0-only licensing must be reviewed as a project-level base decision before vendoring or copying platform code. This audit does not change or grant permission to change any licence.
+5. The current app's `s760_voices_silent()` remains a placeholder that always returns true. It is safe only while `app_audio()` is deliberately silent. It must be replaced with real voice and release-tail accounting before PCM playback or sample storage writes are enabled.
+
+References:
+- https://github.com/Wesleyx88/mvave-fm1-diy/blob/d44df7db09b98ccad2f1233b8f83f5f09c04829e/firmware/src/platform.c
+- https://github.com/zvenson/dinghy/blob/14cda7a85d867d9fce7fdc1359b811866cad360e/firmware/src/platform.c
+- https://github.com/zvenson/dinghy/blob/14cda7a85d867d9fce7fdc1359b811866cad360e/docs/API.md
+
+No platform source was vendored, no application source was changed, and no target build or flash was performed during this compatibility check.
