@@ -62,7 +62,6 @@ uint64_t s760_pcm_pitch_step(uint32_t source_rate_hz,
     int32_t semitones = (int32_t)note - (int32_t)root_key;
     uint32_t octaves, rem;
     uint64_t ratio, step;
-    int32_t cents_factor;
     if (source_rate_hz == 0u || output_rate_hz == 0u ||
         fine_tune_cents < -100 || fine_tune_cents > 100 ||
         semitones < -60 || semitones > 60) return 0u;
@@ -81,10 +80,19 @@ uint64_t s760_pcm_pitch_step(uint32_t source_rate_hz,
         if (octaves > 5u) return 0u;
         ratio <<= octaves;
     }
-    /* First-order cents correction: 1 + cents*ln(2)/1200. */
-    cents_factor = 1000000 + (int32_t)fine_tune_cents * 578;
-    ratio = (ratio / UINT64_C(1000000)) * (uint64_t)cents_factor +
-            ((ratio % UINT64_C(1000000)) * (uint64_t)cents_factor) / UINT64_C(1000000);
+    /*
+     * Second-order fixed-point exp approximation for 2^(cents/1200):
+     * exp(x) ~= 1 + x + x^2/2, x = cents*ln(2)/1200.
+     * Q30 keeps the maximum +/-100-cent approximation error below 0.5 cent.
+     */
+    {
+        const int64_t q30 = INT64_C(1073741824);
+        const int64_t x_q30 = (int64_t)fine_tune_cents * INT64_C(619633);
+        const int64_t factor_q30 = q30 + x_q30 + (x_q30 * x_q30) / (2 * q30);
+        const uint64_t factor = (uint64_t)factor_q30;
+        ratio = (ratio >> 30) * factor +
+                (((ratio & ((UINT64_C(1) << 30) - 1u)) * factor) >> 30);
+    }
     if (ratio == 0u || ratio > UINT64_MAX / source_rate_hz) return 0u;
     step = (ratio * source_rate_hz) / output_rate_hz;
     return step;
