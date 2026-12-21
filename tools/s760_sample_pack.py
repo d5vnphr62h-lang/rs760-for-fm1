@@ -1,0 +1,200 @@
+#!/usr/bin/env python3
+"""Build a bounded S-760 sample working-set image for FM-1 slot storage.
+
+No sample audio is included in this repository. The tool consumes the user's
+extracted WAV ZIP and manifest, and emits up to eight 16 KiB slot images.
+The outer 12-byte record matches Dinghy's slot_store format when the S-760
+wrapper uses the selected STORE_MAGIC. The inner S7PG page record is a draft
+format and requires a matching firmware parser before it can be played.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import io
+import json
+import struct
+import wave
+import zipfile
+import zlib
+from pathlib import Path, PurePosixPath
+
+SLOT_BYTES = 4 * 4096
+SLOT_HEADER_BYTES = 12
+SLOT_MAX = SLOT_BYTES - SLOT_HEADER_BYTES
+SLOT_MAGIC = 0x544F4C53  # "SLOT"
+DEFAULT_STORE_MAGIC = 0x30363753  # "S760" in little-endian bytes
+PAGE_MAGIC = b"S7PG"
+PAGE_VERSION = 1
+CODEC_PCM16_LE = 0
+FLAG_RATE_ASSUMED = 1 << 0
+FLAG_LOOP_FIELDS_RAW = 1 << 1
+
+# S7PG, version, codec, sample index, rate, frames, original key, raw loop mode,
+# flags, start point, sustain start/end, release start/end, PCM byte count.
+PAGE_HEADER = struct.Struct("<4sBBHII BBH IIIIII")
+
+
+class PackError(ValueError):
+    """Invalid source sample or output slot."""
+
+
+def _read_wav(wav_bytes: bytes, sample: dict) -> tuple[bytes, int, int]:
+    try:
+        with wave.open(io.BytesIO(wav_bytes), "rb") as wav:
+            channels = wav.getnchannels()
+            width = wav.getsampwidth()
+            rate = wav.getframerate()
+            frames = wav.getnframes()
+            compression = wav.getcomptype()
+            pcm = wav.readframes(frames)
+    except (wave.Error, EOFError) as exc:
+        raise PackError(f"invalid WAV for sample {sample.get('index')}: {exc}") from exc
+
+    if channels != 1:
+        raise PackError(f"sample {sample.get('index')}: expected mono WAV, got {channels} channels")
+    if width != 2 or compression != "NONE":
+        raise PackError(f"sample {sample.get('index')}: expected uncompressed 16-bit PCM")
+    if len(pcm) != frames * 2:
+        raise PackError(f"sample {sample.get('index')}: truncated PCM payload")
+    if sample.get("frames") != frames or sample.get("bytes") != len(pcm):
+        raise PackError(f"sample {sample.get('index')}: WAV length differs from manifest")
+    return pcm, rate, frames
+
+
+def build_slot_image(sample_index: int, sample: dict, wav_bytes: bytes,
+                     store_magic: int = DEFAULT_STORE_MAGIC) -> tuple[bytes, dict]:
+    """Return a complete 16 KiB slot image and a JSON-safe summary."""
+    if not 0 <= sample_index <= 0xFFFF:
+        raise PackError("sample index must fit uint16")
+    pcm, rate, frames = _read_wav(wav_bytes, sample)
+    original_key = int(sample.get("original_key_midi", 60))
+    loop_mode = int(sample.get("loop_mode_raw", 0))
+    if not 0 <= original_key <= 127 or not 0 <= loop_mode <= 255:
+        raise PackError(f"sample {sample_index}: invalid key or loop mode")
+
+    flags = FLAG_RATE_ASSUMED | FLAG_LOOP_FIELDS_RAW
+    fields = (
+        PAGE_MAGIC, PAGE_VERSION, CODEC_PCM16_LE, sample_index,
+        rate, frames, original_key, loop_mode, flags,
+        int(sample.get("start_point_24_8", 0)),
+        int(sample.get("sustain_loop_start_24_8", 0)),
+        int(sample.get("sustain_loop_end_24_8", 0)),
+        int(sample.get("release_loop_start_24_8", 0)),
+        int(sample.get("release_loop_end_24_8", 0)),
+        len(pcm),
+    )
+    page_header = PAGE_HEADER.pack(*fields)
+    payload = page_header + pcm
+    if len(payload) > SLOT_MAX:
+        raise PackError(
+            f"sample {sample_index} needs {len(payload)} payload bytes; slot limit is {SLOT_MAX}. "
+            "Choose a shorter sample or implement paging/compression."
+        )
+
+    outer_magic = SLOT_MAGIC ^ (store_magic & 0xFFFFFFFF)
+    crc = zlib.crc32(payload) & 0xFFFFFFFF
+    record_header = struct.pack("<III", outer_magic, len(payload), crc)
+    image = record_header + payload + (b"\xFF" * (SLOT_BYTES - len(record_header) - len(payload)))
+    summary = {
+        "slot_magic": outer_magic,
+        "slot_index": None,
+        "sample_index": sample_index,
+        "name": sample.get("directory_name", ""),
+        "wav": sample.get("wav", ""),
+        "codec": "pcm16_le",
+        "sample_rate_hz_from_wav": rate,
+        "sample_rate_is_assumed_in_source_manifest": True,
+        "frames": frames,
+        "pcm_bytes": len(pcm),
+        "page_header_bytes": len(page_header),
+        "payload_bytes": len(payload),
+        "record_crc32": f"{crc:08x}",
+        "record_sha256": hashlib.sha256(image).hexdigest(),
+    }
+    return image, summary
+
+
+def build_bank(manifest_path: Path, wav_zip_path: Path, sample_indices: list[int],
+               output_path: Path, store_magic: int = DEFAULT_STORE_MAGIC) -> dict:
+    if not sample_indices or len(sample_indices) > 8:
+        raise PackError("select between 1 and 8 sample indices")
+    if len(set(sample_indices)) != len(sample_indices):
+        raise PackError("sample indices must be unique")
+
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    samples = manifest.get("samples", [])
+    by_index = {int(s["index"]): s for s in samples}
+    missing = [i for i in sample_indices if i not in by_index]
+    if missing:
+        raise PackError(f"sample indices not found in manifest: {missing}")
+
+    with zipfile.ZipFile(wav_zip_path, "r") as source_zip:
+        by_basename = {}
+        for member in source_zip.namelist():
+            if member.lower().endswith(".wav"):
+                basename = PurePosixPath(member).name
+                if basename in by_basename:
+                    raise PackError(f"duplicate WAV basename in archive: {basename}")
+                by_basename[basename] = member
+
+        entries = []
+        slot_images = []
+        for slot_index, sample_index in enumerate(sample_indices):
+            sample = by_index[sample_index]
+            wav_name = sample.get("wav")
+            member = by_basename.get(wav_name)
+            if not member:
+                raise PackError(f"sample {sample_index}: WAV not found: {wav_name}")
+            image, summary = build_slot_image(sample_index, sample, source_zip.read(member), store_magic)
+            summary["slot_index"] = slot_index
+            entries.append(summary)
+            slot_images.append(image)
+
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    bank_manifest = {
+        "format": "S760-FM1-S7BANK",
+        "format_version": 1,
+        "inner_page_format": "S7PG v1 (draft; firmware parser not yet implemented)",
+        "store_magic": f"0x{store_magic & 0xFFFFFFFF:08x}",
+        "slot_record_magic": f"0x{(SLOT_MAGIC ^ store_magic) & 0xFFFFFFFF:08x}",
+        "backup_sysex_tag_candidate": "S7",
+        "slot_bytes": SLOT_BYTES,
+        "slot_payload_limit": SLOT_MAX,
+        "slots_used": len(entries),
+        "source_manifest_sha256": hashlib.sha256(manifest_path.read_bytes()).hexdigest(),
+        "samples": entries,
+        "warnings": [
+            "This is a data-packaging prototype, not a firmware-compatible playback guarantee.",
+            "The 44.1 kHz source rate and loop semantics remain provisional/raw.",
+            "Only mono, uncompressed 16-bit PCM samples that fit one slot are accepted.",
+            "No sample audio is embedded in the repository.",
+        ],
+    }
+    with zipfile.ZipFile(output_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as out:
+        out.writestr("bank.json", json.dumps(bank_manifest, indent=2, sort_keys=True) + "\n")
+        for slot_index, image in enumerate(slot_images):
+            out.writestr(f"slots/slot_{slot_index:02d}.bin", image)
+    return bank_manifest
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--manifest", type=Path, required=True)
+    parser.add_argument("--wav-zip", type=Path, required=True)
+    parser.add_argument("--sample-index", type=int, nargs="+", required=True,
+                        help="one to eight sample indices from the extracted S-760 manifest")
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--store-magic", type=lambda x: int(x, 0), default=DEFAULT_STORE_MAGIC)
+    args = parser.parse_args()
+    try:
+        result = build_bank(args.manifest, args.wav_zip, args.sample_index, args.output, args.store_magic)
+    except (OSError, KeyError, json.JSONDecodeError, zipfile.BadZipFile, PackError) as exc:
+        parser.error(str(exc))
+    total = sum(x["payload_bytes"] for x in result["samples"])
+    print(f"wrote {args.output}: {len(result['samples'])} slots, {total} payload bytes")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
