@@ -124,12 +124,16 @@ int main(void)
     /* A future sequence is rejected after DATA; staging remains unchanged. */
     assert(send(&c,S760_S7_CMD_BEGIN,0xA55Bu,10u,1u,0u,begin,6u)==S760_S7_CMD_ACK);
     assert(send(&c,S760_S7_CMD_DATA,0xA55Bu,11u,1u,0u,chunk,1u)==S760_S7_CMD_ACK);
-    assert(rejects_abort(&c,chunk,1u,13u,0u,0u));
+    assert(send(&c,S760_S7_CMD_ABORT,0xA55Bu,13u,1u,0u,NULL,0u)==S760_S7_CMD_NAK);
     assert(c.active && c.received==1u && stage[0]==0x5Au);
     /* Stale/replayed session cannot cancel the current active session. */
     assert(send(&c,S760_S7_CMD_ABORT,0xA55Au,12u,1u,0u,NULL,0u)==S760_S7_CMD_NAK);
     assert(c.active && c.session==0xA55Bu && c.received==1u && stage[0]==0x5Au);
     assert(send(&c,S760_S7_CMD_ABORT,0xA55Bu,12u,1u,0u,NULL,0u)==S760_S7_CMD_ACK);
+    assert(!c.active && c.received==0u);
+    /* BEGIN@10 itself is also an accepted lower boundary. */
+    assert(send(&c,S760_S7_CMD_BEGIN,0xA55Cu,10u,1u,0u,begin,6u)==S760_S7_CMD_ACK);
+    assert(send(&c,S760_S7_CMD_ABORT,0xA55Cu,10u,1u,0u,NULL,0u)==S760_S7_CMD_ACK);
     assert(!c.active && c.received==0u);
 
     assert(send(&c,S760_S7_CMD_BEGIN,1u,0u,8u,0u,begin,6u)==S760_S7_CMD_NAK);
@@ -155,6 +159,10 @@ int main(void)
     assert(send(&c,S760_S7_CMD_COMMIT,0x1234u,seq,3u,S760_S7_SLOT_BYTES,NULL,0u)==S760_S7_CMD_ACK);
     assert(f.writes==1u && f.slot==3u && c.storage_state==S760_S7_STORAGE_NORMAL);
     assert(send(&c,S760_S7_CMD_COMMIT,0x1234u,seq,3u,S760_S7_SLOT_BYTES,NULL,0u)==S760_S7_CMD_ACK);
+    /* Replayed ABORT after COMMIT cannot alter the completed-transaction cache. */
+    assert(send(&c,S760_S7_CMD_ABORT,0x1234u,seq,3u,0u,NULL,0u)==S760_S7_CMD_NAK);
+    assert(c.completed && c.completed_session==0x1234u &&
+           c.completed_slot==3u && c.completed_sequence==seq);
 
     /* A CRC-correct image with a half-zero sustain loop is still invalid. */
     memcpy(bad,image,sizeof bad); bad[40]=1u;
