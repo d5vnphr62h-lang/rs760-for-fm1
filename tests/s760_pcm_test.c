@@ -2,6 +2,7 @@
 
 #include <assert.h>
 #include <limits.h>
+#include <math.h>
 #include <stdio.h>
 
 static const int16_t ramp[] = {0, 1000, 2000, 3000, 4000, 5000, 6000, 7000};
@@ -42,6 +43,26 @@ static void test_pitch(void)
     assert(s760_pcm_pitch_step(48000u, 48000u, 0u, 60u, 0) == root / 32u);
     assert(s760_pcm_pitch_step(48000u, 48000u, 121u, 60u, 0) == 0u);
     assert(s760_pcm_pitch_step(48000u, 48000u, 127u, 60u, 0) == 0u);
+}
+
+static void test_fine_tune_accuracy(void)
+{
+    int cents;
+    double worst_error = 0.0;
+    int worst_cents = 0;
+    for (cents = -100; cents <= 100; ++cents) {
+        uint64_t step = s760_pcm_pitch_step(48000u, 48000u, 60u, 60u, (int8_t)cents);
+        double actual = (double)step / 4294967296.0;
+        double expected = pow(2.0, (double)cents / 1200.0);
+        double error = fabs(1200.0 * log(actual / expected) / log(2.0));
+        assert(step != 0u);
+        if (error > worst_error) {
+            worst_error = error;
+            worst_cents = cents;
+        }
+    }
+    printf("fine_tune worst error: %.6f cents at %+d cents\\n", worst_error, worst_cents);
+    assert(worst_error <= 0.5);
 }
 
 static void test_render_loop_and_pan(void)
@@ -219,6 +240,7 @@ int main(void)
 {
     test_validation();
     test_pitch();
+    test_fine_tune_accuracy();
     test_render_loop_and_pan();
     test_release_and_all_notes_off();
     test_voice_steal_and_invalid_start();
