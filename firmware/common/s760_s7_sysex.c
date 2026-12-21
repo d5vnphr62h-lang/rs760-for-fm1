@@ -318,7 +318,8 @@ int s760_s7_handle(s760_s7_context_t *ctx, const uint8_t *message,
                     }
                 }
             }
-            if (status >= S760_S7_ERR_FRAME) s760_s7_abort(ctx);
+            if (status >= S760_S7_ERR_FRAME && status != S760_S7_ERR_NOT_SILENT)
+                s760_s7_abort(ctx);
         }
     } else if (f.command == S760_S7_CMD_ABORT) {
         if (!ctx->active || f.session != ctx->session) status = S760_S7_ERR_SESSION;
