@@ -102,9 +102,11 @@ typedef struct {
     uint8_t storage_state;
 } s760_s7_context_t;
 
+/* Boot-time initialization only. Never call to clear a runtime FAULTED latch;
+ * recovery requires a controlled platform reset after safe-state verification. */
 void s760_s7_init(s760_s7_context_t *ctx, uint8_t *staging,
                   size_t staging_capacity, const s760_s7_ops_t *ops);
-/* Discard an in-progress RAM transaction; never touches flash. */
+/* Discard an in-progress RAM transaction; never touches flash or clears FAULTED. */
 void s760_s7_abort(s760_s7_context_t *ctx);
 /* Handles one complete MIDI SysEx message including F0/F7. Returns 1 when a
  * reply was written, 0 for an ignored/empty input, and -1 for no reply space. */
