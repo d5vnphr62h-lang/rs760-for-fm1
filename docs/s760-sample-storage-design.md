@@ -108,3 +108,25 @@ No sample-transfer protocol is implemented in this ADR. USB throughput, iOS WebM
 - No modification to the platform SysEx/update path is included.
 - No sample data is copied into this repository.
 - No firmware flashing or hardware storage write is authorized by this design note.
+
+
+## 8. First bounded sample-bank fixture
+
+Added `tools/s760_sample_pack.py`, a standard-library-only host packer. It accepts a manifest and the extracted WAV ZIP, selects one to eight sample indices, and emits one complete 16 KiB slot image per selected sample. It validates mono PCM16 WAV headers and lengths, writes the 12-byte platform slot record header (magic, length, CRC32), and places a versioned S7PG metadata header plus raw PCM in the payload. The inner S7PG v1 format is a draft and still needs a matching firmware parser.
+
+The first fixture uses the eight shortest mono samples in the archive:
+
+| Sample index | Name | PCM bytes |
+|---:|---|---:|
+| 537 | FX :ElectricBart | 3,928 |
+| 530 | FX :Bottle | 5,878 |
+| 153 | MLT:Rp Scratch 1 | 6,672 |
+| 560 | FX :Pop | 7,032 |
+| 157 | MLT:Rp Silverwar | 7,348 |
+| 566 | FX :Silverware | 7,348 |
+| 556 | FX :Metal Stick | 7,496 |
+| 103 | MLT:Jz Atak K1 R | 8,998 |
+
+These eight samples total 54,700 PCM bytes and 55,052 bytes including their S7PG page headers. They fit in eight slots without compression and leave most of the slot capacity unused. They are a small one-shot/FX-oriented bring-up fixture, not a decoded Performance or a representative full S-760 bank. Loop fields are preserved raw and must not be interpreted until their semantics are validated.
+
+The generated local fixture is `s760_demo_8_short_samples.s7bank`; it is intentionally not committed to GitHub. No sample audio is included in the repository. The fixture is **not playback-ready** until the firmware parser, unique store magic, backup tag, backup/restore integration and audio voice path are implemented and tested.
