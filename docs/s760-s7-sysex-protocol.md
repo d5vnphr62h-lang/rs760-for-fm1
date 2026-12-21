@@ -3,7 +3,7 @@
 Date: 2026-12-21  
 Protocol: S7 SysEx v1  
 Status: protocol design checkpoint; platform adapter and hardware validation remain open.  
-Scope: offline transfer of complete 16 KiB S-760/FM-1 slot images to the eight approved sample slots only.
+Scope: offline transfer of complete 16 KiB S-760/FM-1 slot images to eight logical sample slots; physical slot mapping remains provisional pending target validation.
 
 ## 1. Safety boundary
 
