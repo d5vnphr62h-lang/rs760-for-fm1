@@ -226,7 +226,8 @@ int s760_s7_handle(s760_s7_context_t *ctx, const uint8_t *message,
     else if (f.command == S760_S7_CMD_HELLO) {
         if (f.raw_length != 0u) status = S760_S7_ERR_LENGTH;
     } else if (f.command == S760_S7_CMD_BEGIN) {
-        if (f.slot >= S760_S7_SLOT_COUNT) status = S760_S7_ERR_SLOT;
+        if (ctx->storage_state == S760_S7_STORAGE_FAULTED) status = S760_S7_ERR_RESTORE;
+        else if (f.slot >= S760_S7_SLOT_COUNT) status = S760_S7_ERR_SLOT;
         else if (f.session == 0u || f.offset != 0u || f.raw_length != 6u ||
                  get16le(f.payload) != S760_S7_SLOT_BYTES)
             status = S760_S7_ERR_LENGTH;
