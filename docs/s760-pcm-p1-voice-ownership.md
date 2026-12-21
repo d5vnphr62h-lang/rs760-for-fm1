@@ -50,11 +50,11 @@ Voice age comparison must remain correct when the uint32 counter wraps:
 ```c
 static int age_before(uint32_t a, uint32_t b)
 {
-    return (int32_t)(a - b) < 0;
+    return ((a - b) & UINT32_C(0x80000000)) != 0u;
 }
 ```
 
-Precondition: compared live voice ages are never separated by 2^31 or more activations. The allocator must use this comparator consistently for releasing-voice preference and active-voice stealing. `voice_steals` records every replacement of an occupied slot. Add a test with the counter initialized near UINT32_MAX and activations on both sides of wrap.
+Precondition: compared live voice ages are never separated by 2^31 or more activations. The unsigned modular comparator avoids implementation-defined conversion of an out-of-range uint32_t to int32_t. The allocator must use this comparator consistently for releasing-voice preference and active-voice stealing. `voice_steals` records every replacement of an occupied slot.
 
 ## 3. Pitch correctness
 
@@ -63,6 +63,7 @@ Precondition: compared live voice ages are never separated by 2^31 or more activ
 - Values outside the range must reject.
 - Current P0 guard rejects some valid endpoint values because it rejects octave count 4; correct the boundary without introducing unsigned-shift overflow.
 - Fine tune target: maximum absolute error <= 0.5 cent over integer cents -100..+100, measured against a high-precision reference. The current exhaustive host test reports a worst observed error of 0.152162 cent at -100 cents.
+- Rate scaling must not reject a representable final phase step merely because the intermediate `ratio * source_rate` product would overflow uint64_t. Use quotient/remainder decomposition and explicit overflow checks on the final sum.
 - Avoid floating-point and transcendental operations in the audio render callback. A fixed-point lookup/interpolation or equivalently bounded integer method is acceptable.
 - The test must report the worst cent error and its input cents value, not only pass/fail.
 
@@ -86,16 +87,17 @@ Precondition: compared live voice ages are never separated by 2^31 or more activ
 | Release | Note Off during release | No release restart/extension (handle API rejects repeated release; envelope step remains unchanged) |
 | Release | Four-millisecond envelope at 1 kHz | Retires after exactly four release samples; repeated handle Note Off does not alter the step |
 | Release | One-shot sample ends during release | Natural sample termination retires the voice without leaving a silent active slot |
-| Boundary | NULL engine, channel 16, zero output rate, pitch-step overflow | Rejected without invalid voice mutation |
+| Boundary | NULL engine, channel 16, zero output rate, genuinely unrepresentable pitch step | Rejected without invalid voice mutation |
+| Pitch | UINT32_MAX source/output rates with +/-60 semitones | Correct nonzero quotient despite overflowing naive intermediate product |
 | Age | UINT32 wrap comparator | Uses unsigned modular comparison; no out-of-range signed conversion |
 | Allocator | All slots active | Deterministic steal policy |
-| Render | 0, 1, 255, 256 frames | Valid |
+| Render | 0, 1, 255, 256 frames | Valid; zero-frame call does not advance voice state |
 | Render | 257 frames or NULL output | Error, output untouched |
 | Saturation | Multiple full-scale voices | Saturated Q15 output |
 
 ## 5. Benchmark contract
 
-Use deterministic resident PCM fixtures and render exactly 256 stereo frames per measured block. Benchmark voice counts 0, 1, 2, 4 and 8 (where the configured maximum permits 8). Warm up before measurement and report:
+Use deterministic resident PCM fixtures and render exactly 256 stereo frames per measured block. Benchmark voice counts 0, 1, 2, 4 and 8. The current handle format intentionally caps the configured engine at four voices, so the 8-voice case must report as skipped under the default build; configuring eight voices is a compile-time rejection test, not a supported runtime mode. Warm up before measurement and report:
 
 - number of measured blocks;
 - mean, p99 and maximum block duration;
@@ -115,7 +117,7 @@ deterministically in memory and loops for the duration of each case.
 
 The report includes compiler version, build SHA, host OS/architecture,
 clock resolution, mean/p99/maximum CPU-clock ticks, mean/maximum milliseconds,
-and voice steals. The host clock is a comparative CPU-time measurement; it is
+and voice steals. The 8-voice stress case is reported as skipped when the compile-time maximum is four. The host clock is a comparative CPU-time measurement; it is
 not a hardware deadline or an FM-1 acceptance result.
 
 ## 7. Integration boundary
