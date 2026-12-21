@@ -18,6 +18,7 @@ typedef struct {
     uint32_t pressed;
     uint32_t released;
     uint32_t short_tap;
+    uint32_t retriggered;
 } s760_key_events_t;
 
 static inline uint32_t s760_key_state_force_release(s760_key_state_t *state)
@@ -37,7 +38,7 @@ static inline uint32_t s760_key_state_force_release(s760_key_state_t *state)
 static inline s760_key_events_t s760_key_state_update(
     s760_key_state_t *state, uint32_t held_now, uint32_t pressed_edges)
 {
-    s760_key_events_t events = {0u, 0u, 0u};
+    s760_key_events_t events = {0u, 0u, 0u, 0u};
     if (!state) return events;
 
     held_now &= S760_KEY_MASK;
@@ -51,6 +52,7 @@ static inline s760_key_events_t s760_key_state_update(
     /* A fresh press edge while a key was active means its release and
      * re-press both happened between polls. Retire the old note before
      * the caller starts the new one. */
+    events.retriggered = state->active & pressed_edges;
     events.released = (state->active & (~held_now | pressed_edges));
     events.short_tap = events.pressed & ~held_now;
     events.released |= events.short_tap;
