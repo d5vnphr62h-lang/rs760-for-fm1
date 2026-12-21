@@ -165,8 +165,14 @@ static uint8_t record_valid(const uint8_t *image, uint32_t expected_image_crc)
     magic = get32le(image);
     payload_len = get32le(&image[4]);
     payload_crc = get32le(&image[8]);
-    if (magic != S760_S7_RECORD_MAGIC || payload_len < 4u ||
+    if (magic != S760_S7_RECORD_MAGIC || payload_len < 44u ||
         payload_len > S760_S7_SLOT_PAYLOAD_MAX) return 0u;
+    if (memcmp(&image[S760_S7_SLOT_HEADER_BYTES], "S7PG", 4u) != 0 ||
+        image[16] != 1u || image[17] != 0u) return 0u;
+    if (get32le(&image[20]) == 0u || get32le(&image[24]) == 0u ||
+        image[28] > 127u || get32le(&image[52]) != payload_len - 44u ||
+        get32le(&image[24]) > UINT32_MAX / 2u ||
+        get32le(&image[24]) * 2u != get32le(&image[52])) return 0u;
     if (s760_s7_crc32(&image[S760_S7_SLOT_HEADER_BYTES], payload_len) != payload_crc)
         return 0u;
     for (i = S760_S7_SLOT_HEADER_BYTES + payload_len; i < S760_S7_SLOT_BYTES; ++i)
