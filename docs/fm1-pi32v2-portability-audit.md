@@ -168,9 +168,9 @@ A second issue existed when the app forcibly released held notes before changing
 
 The correction adds `firmware/common/s760_key_state.h`:
 - consumes the platform's retained key press-edge mask and current 27-bit held mask;
-- emits a balanced Note On/Note Off pair for a press+release between main-loop passes;
+- emits a balanced Note On/Note Off pair for a press+release between main-loop passes; emits Note Off before Note On when a held key is released and re-pressed between polls;
 - tracks active notes separately from physically suppressed keys;
-- after a forced release, suppresses still-held keys until their next physical release or a newly observed press edge;
+- after a forced release, suppresses still-held keys until their next physical release or a newly observed press edge; if release/re-press occurs between polls, retires the previous MIDI note before retriggering;
 - preserves the physical key LEDs as a direct reflection of `fm1_in.notes`.
 
 The helper is independent of platform hardware and has host tests for normal press/hold/release, missed-loop short taps, forced release while held, release/re-press between polls, 27-bit masking and null safety. The strict host test runner now executes both the PCM suite and the keyboard-state suite.
