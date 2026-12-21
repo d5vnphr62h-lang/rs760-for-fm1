@@ -85,6 +85,32 @@ static int rejects_abort(s760_s7_context_t *ctx, uint8_t *chunk,
            == S760_S7_CMD_NAK;
 }
 
+static int accepts_golden_hello(s760_s7_context_t *ctx)
+{
+    static const uint8_t frame[] = {
+        0xF0u,0x7Du,0x53u,0x37u,0x01u,0x01u,0x48u,0x68u,0x56u,0x02u,
+        0x23u,0x7Fu,0x00u,0x00u,0x00u,0x00u,0x00u,0x01u,0x4Du,0x7Fu,0xF7u
+    };
+    uint8_t reply[64]; size_t reply_bytes=0u;
+    return s760_s7_handle(ctx,frame,sizeof frame,reply,sizeof reply,&reply_bytes)==1 &&
+           reply_bytes>=21u && reply[5]==S760_S7_CMD_ACK &&
+           reply[18]==S760_S7_STATUS_OK;
+}
+
+static int rejects_unknown_version(s760_s7_context_t *ctx)
+{
+    uint8_t frame[21]={0}, reply[64]; size_t reply_bytes=0u; uint16_t crc;
+    frame[0]=0xF0u; frame[1]=0x7Du; frame[2]=0x53u; frame[3]=0x37u;
+    frame[4]=2u; frame[5]=S760_S7_CMD_HELLO;
+    put7(&frame[6],3u,1u); put7(&frame[9],2u,0u);
+    frame[11]=0x7Fu; put7(&frame[12],3u,0u); put7(&frame[15],2u,0u);
+    crc=s760_s7_crc16(&frame[4],13u); put7(&frame[17],3u,crc);
+    frame[20]=0xF7u;
+    return s760_s7_handle(ctx,frame,sizeof frame,reply,sizeof reply,&reply_bytes)==1 &&
+           reply_bytes>=21u && reply[5]==S760_S7_CMD_NAK &&
+           reply[18]==S760_S7_ERR_VERSION;
+}
+
 int main(void)
 {
     uint8_t stage[S760_S7_SLOT_BYTES], image[S760_S7_SLOT_BYTES], bad[S760_S7_SLOT_BYTES];
@@ -93,6 +119,8 @@ int main(void)
     uint32_t crc; uint32_t off; uint16_t seq;
     s760_s7_init(&c,stage,sizeof stage,&ops);
     f.ctx=&c;
+    assert(accepts_golden_hello(&c));
+    assert(rejects_unknown_version(&c));
     assert(rejects_noncanonical_frame(&c,0x02u,0));
     assert(rejects_noncanonical_frame(&c,0x00u,1));
 
@@ -169,6 +197,7 @@ int main(void)
     assert(c.next_sequence == 16383u && seq == 16383u);
     f.quiesce_result=0;
     assert(send(&c,S760_S7_CMD_COMMIT,0x1234u,seq,3u,S760_S7_SLOT_BYTES,NULL,0u)==S760_S7_CMD_NAK);
+    assert(last_reply_status==S760_S7_ERR_NOT_SILENT);
     assert(f.writes==0u && c.storage_state==S760_S7_STORAGE_NORMAL);
     f.quiesce_result=1; f.abort_during_write=1u;
     assert(send(&c,S760_S7_CMD_COMMIT,0x1234u,seq,3u,S760_S7_SLOT_BYTES,NULL,0u)==S760_S7_CMD_ACK);
@@ -228,6 +257,7 @@ int main(void)
         off+=n;
     }
     assert(send(&c,S760_S7_CMD_COMMIT,0x3333u,seq,1u,S760_S7_SLOT_BYTES,NULL,0u)==S760_S7_CMD_NAK);
+    assert(last_reply_status==S760_S7_ERR_QUIESCE);
     assert(c.storage_state==S760_S7_STORAGE_NORMAL && f.writes==1u && f.restores==2u);
 
     /* A writer failure still passes through RESTORE and returns to NORMAL. */
@@ -241,6 +271,7 @@ int main(void)
         off+=n;
     }
     assert(send(&c,S760_S7_CMD_COMMIT,0x4444u,seq,1u,S760_S7_SLOT_BYTES,NULL,0u)==S760_S7_CMD_NAK);
+    assert(last_reply_status==S760_S7_ERR_FLASH);
     assert(c.storage_state==S760_S7_STORAGE_NORMAL && f.writes==2u && f.restores==3u);
 
     /* A failed restore is latched and blocks later transactions. */
@@ -254,9 +285,12 @@ int main(void)
         off+=n;
     }
     assert(send(&c,S760_S7_CMD_COMMIT,0x5555u,seq,1u,S760_S7_SLOT_BYTES,NULL,0u)==S760_S7_CMD_NAK);
+    assert(last_reply_status==S760_S7_ERR_RESTORE);
     assert(c.storage_state==S760_S7_STORAGE_FAULTED && f.writes==3u && f.restores==4u);
     assert(send(&c,S760_S7_CMD_BEGIN,0x6666u,0u,1u,0u,begin,6u)==S760_S7_CMD_NAK);
+    assert(last_reply_status==S760_S7_ERR_RESTORE);
     assert(send(&c,S760_S7_CMD_ABORT,0x5555u,0u,1u,0u,NULL,0u)==S760_S7_CMD_NAK);
+    assert(last_reply_status==S760_S7_ERR_RESTORE);
     s760_s7_abort(&c);
     assert(c.storage_state==S760_S7_STORAGE_FAULTED);
     puts("S7 SysEx firmware state-machine tests passed");
