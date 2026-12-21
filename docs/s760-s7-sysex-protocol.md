@@ -93,7 +93,7 @@ The target wrapper must provide:
 - a \`write_slot()\` adapter with a closed slot-index allow-list, sector boundary checks, no settings/blob access, safe IRQ/flash sequencing, and readback verification;
 - a `write_slot()` adapter with a closed slot-index allow-list, verified target flash map (not the historical candidate above), sector boundary checks, no settings/blob access, safe IRQ/flash sequencing, and readback verification;
 - MIDI SysEx receive routing outside the audio ISR;
-- timeout policy and a call to \`s760_s7_abort()\` on inactivity timeout/link loss;
+- timeout policy that queues a serialized `s760_s7_abort()` request on inactivity timeout/link loss;
 - explicit integration with backup-stop / voice mute before any storage write.
 
 Do not wire the current \`s760_voices_silent()\` placeholder to this API. Do not copy or link Dinghy's GPL-3.0-only \`kit_backup.h\`.
