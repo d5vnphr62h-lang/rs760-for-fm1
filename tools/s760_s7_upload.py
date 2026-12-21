@@ -1,0 +1,250 @@
+#!/usr/bin/env python3
+"""Upload a validated S760-FM1-S7BANK v1 archive over clean-room S7 SysEx.
+
+Optional MIDI dependency: python -m pip install mido python-rtmidi.
+This requires matching firmware handler support; it is not the old GPL backup
+helper and is not an iOS browser uploader.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import secrets
+import struct
+import sys
+import time
+import zipfile
+import zlib
+from pathlib import Path
+
+MFR, IDENT, VERSION = 0x7D, b"S7", 1
+SLOT_COUNT, SLOT_BYTES, HEADER, DATA_MAX = 8, 16384, 12, 192
+STORE_MAGIC, SLOT_MAGIC = 0x30363753, 0x544F4C53
+HELLO, BEGIN, DATA, COMMIT, ABORT, ACK, NAK = 1, 2, 3, 4, 5, 0x70, 0x71
+
+
+class ProtocolError(RuntimeError):
+    pass
+
+
+def _put7(v: int, n: int) -> bytes:
+    if v < 0 or v >= 1 << (7 * n):
+        raise ValueError("integer exceeds 7-bit field")
+    return bytes((v >> (7 * i)) & 0x7F for i in range(n - 1, -1, -1))
+
+
+def _get7(b: bytes) -> int:
+    if any(x & 0x80 for x in b):
+        raise ProtocolError("non-7-bit field")
+    v = 0
+    for x in b:
+        v = (v << 7) | x
+    return v
+
+
+def pack7(raw: bytes) -> bytes:
+    out = bytearray()
+    for i in range(0, len(raw), 7):
+        group = raw[i:i + 7]
+        out.append(sum(((b >> 7) & 1) << j for j, b in enumerate(group)))
+        out.extend(b & 0x7F for b in group)
+    return bytes(out)
+
+
+def unpack7(encoded: bytes, length: int) -> bytes:
+    out, p = bytearray(), 0
+    while p < len(encoded) and len(out) < length:
+        high = encoded[p]
+        p += 1
+        if high & 0x80:
+            raise ProtocolError("invalid high-bit map")
+        for bit in range(7):
+            if p == len(encoded) or len(out) == length:
+                break
+            low = encoded[p]
+            p += 1
+            if low & 0x80:
+                raise ProtocolError("invalid encoded payload")
+            out.append(low | (((high >> bit) & 1) << 7))
+    if p != len(encoded) or len(out) != length:
+        raise ProtocolError("encoded payload length mismatch")
+    return bytes(out)
+
+
+def crc16(data: bytes) -> int:
+    crc = 0xFFFF
+    for b in data:
+        crc ^= b << 8
+        for _ in range(8):
+            crc = ((crc << 1) ^ 0x1021) & 0xFFFF if crc & 0x8000 else (crc << 1) & 0xFFFF
+    return crc
+
+
+def encode_frame(command: int, session: int, seq: int, slot: int,
+                 offset: int = 0, payload: bytes = b"") -> bytes:
+    if len(payload) > DATA_MAX or not 0 <= slot <= 0x7F:
+        raise ValueError("invalid frame payload or slot")
+    body = bytearray((VERSION, command))
+    body.extend(_put7(session, 3))
+    body.extend(_put7(seq, 2))
+    body.append(slot)
+    body.extend(_put7(offset, 3))
+    body.extend(_put7(len(payload), 2))
+    body.extend(pack7(payload))
+    body.extend(_put7(crc16(bytes(body)), 3))
+    return b"\xF0" + bytes((MFR,)) + IDENT + bytes(body) + b"\xF7"
+
+
+def decode_frame(message: bytes) -> tuple[int, int, int, int, bytes]:
+    if len(message) < 21 or message[0] != 0xF0 or message[-1] != 0xF7 or message[1:4] != bytes((MFR,)) + IDENT:
+        raise ProtocolError("invalid S7 SysEx envelope")
+    if any(b > 0x7F for b in message[1:-1]):
+        raise ProtocolError("non-7-bit SysEx byte")
+    b = message[4:-1]
+    length = _get7(b[11:13])
+    enc_len = length + (length + 6) // 7
+    if length > DATA_MAX or len(b) != 13 + enc_len + 3:
+        raise ProtocolError("invalid frame length")
+    payload = unpack7(b[13:13 + enc_len], length)
+    if crc16(b[:-3]) != _get7(b[-3:]):
+        raise ProtocolError("frame CRC16 mismatch")
+    return b[1], _get7(b[2:5]), _get7(b[5:7]), _get7(b[8:11]), payload
+
+
+def validate_slot(image: bytes, store_magic: int) -> None:
+    if len(image) != SLOT_BYTES:
+        raise ProtocolError("slot image must be exactly 16384 bytes")
+    magic, size, crc = struct.unpack_from("<III", image)
+    if magic != (SLOT_MAGIC ^ store_magic) or not 4 <= size <= SLOT_BYTES - HEADER:
+        raise ProtocolError("invalid slot record magic/length")
+    if zlib.crc32(image[HEADER:HEADER + size]) & 0xFFFFFFFF != crc:
+        raise ProtocolError("slot record payload CRC32 mismatch")
+    if image[HEADER + size:] != b"\xFF" * (SLOT_BYTES - HEADER - size):
+        raise ProtocolError("slot padding is not erased")
+
+
+def load_bank(path: Path) -> tuple[int, list[tuple[int, bytes]]]:
+    try:
+        with zipfile.ZipFile(path) as z:
+            meta = json.loads(z.read("bank.json"))
+            if meta.get("format") != "S760-FM1-S7BANK" or meta.get("format_version") != 1:
+                raise ProtocolError("unsupported S7BANK format")
+            store_magic = int(meta["store_magic"], 16)
+            count = int(meta["slots_used"])
+            if not 1 <= count <= SLOT_COUNT:
+                raise ProtocolError("bank must contain 1..8 slots")
+            slots = []
+            for slot in range(count):
+                image = z.read(f"slots/slot_{slot:02d}.bin")
+                validate_slot(image, store_magic)
+                slots.append((slot, image))
+            return store_magic, slots
+    except (OSError, KeyError, ValueError, zipfile.BadZipFile, json.JSONDecodeError) as exc:
+        raise ProtocolError(f"invalid bank archive: {exc}") from exc
+
+
+class MidiTransport:
+    def __init__(self, port_name: str):
+        try:
+            import mido
+        except ImportError as exc:
+            raise ProtocolError("install mido and python-rtmidi first") from exc
+        self.mido = mido
+        self.port = mido.open_ioport(port_name)
+
+    def send(self, frame: bytes) -> None:
+        self.port.send(self.mido.Message("sysex", data=tuple(frame[1:-1])))
+
+    def receive(self, timeout: float) -> bytes | None:
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            msg = self.port.poll()
+            if msg is not None and msg.type == "sysex":
+                return b"\xF0" + bytes(msg.data) + b"\xF7"
+            time.sleep(0.005)
+        return None
+
+    def close(self) -> None:
+        self.port.close()
+
+
+def exchange(port: MidiTransport, frame: bytes, session: int, seq: int,
+             timeout: float, retries: int) -> tuple[int, int, int, int, bytes]:
+    for _ in range(retries + 1):
+        port.send(frame)
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            raw = port.receive(deadline - time.monotonic())
+            if raw is None:
+                break
+            try:
+                reply = decode_frame(raw)
+            except ProtocolError:
+                continue
+            command, sid, rseq, offset, payload = reply
+            if sid != session or rseq != seq:
+                continue
+            if command == NAK:
+                raise ProtocolError(f"device NAK status={payload[0] if payload else -1}, offset={offset}")
+            if command != ACK or len(payload) != 4 or payload[0] not in (0, 1):
+                raise ProtocolError("malformed ACK")
+            return reply
+    raise ProtocolError(f"no ACK for sequence {seq}")
+
+
+def upload(port: MidiTransport, slots: list[tuple[int, bytes]], store_magic: int,
+           timeout: float = 2.0, retries: int = 3) -> None:
+    session = secrets.randbelow((1 << 21) - 1) + 1
+    seq = 0
+    exchange(port, encode_frame(HELLO, session, seq, 0x7F), session, seq, timeout, retries)
+    seq += 1
+    for slot, image in slots:
+        validate_slot(image, store_magic)
+        payload = struct.pack("<HI", SLOT_BYTES, zlib.crc32(image) & 0xFFFFFFFF)
+        begin = encode_frame(BEGIN, session, seq, slot, 0, payload)
+        exchange(port, begin, session, seq, timeout, retries)
+        seq += 1
+        try:
+            for offset in range(0, SLOT_BYTES, DATA_MAX):
+                chunk = image[offset:offset + DATA_MAX]
+                packet = encode_frame(DATA, session, seq, slot, offset, chunk)
+                ack = exchange(port, packet, session, seq, timeout, retries)
+                if ack[3] != offset + len(chunk):
+                    raise ProtocolError("device accepted offset differs from sent offset")
+                seq += 1
+            packet = encode_frame(COMMIT, session, seq, slot, SLOT_BYTES)
+            exchange(port, packet, session, seq, timeout, retries)
+            seq += 1
+        except Exception:
+            abort = encode_frame(ABORT, session, seq, slot)
+            try:
+                exchange(port, abort, session, seq, timeout, 0)
+            except Exception:
+                pass  # platform inactivity timeout/reset is the fallback
+            raise
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("bank", type=Path)
+    parser.add_argument("--port", required=True, help="duplex MIDI port with SysEx enabled")
+    parser.add_argument("--timeout", type=float, default=2.0)
+    parser.add_argument("--retries", type=int, default=3)
+    args = parser.parse_args()
+    port = None
+    try:
+        magic, slots = load_bank(args.bank)  # validate all slots before opening MIDI
+        port = MidiTransport(args.port)
+        upload(port, slots, magic, args.timeout, args.retries)
+    except (OSError, ProtocolError) as exc:
+        print(f"S7 upload failed: {exc}", file=sys.stderr)
+        return 2
+    finally:
+        if port is not None:
+            port.close()
+    print(f"Device acknowledged {len(slots)} slot commit(s).")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
