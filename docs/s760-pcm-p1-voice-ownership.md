@@ -62,7 +62,7 @@ Precondition: compared live voice ages are never separated by 2^31 or more activ
 - Both endpoints must return valid nonzero phase steps when rates and tuning are valid.
 - Values outside the range must reject.
 - Current P0 guard rejects some valid endpoint values because it rejects octave count 4; correct the boundary without introducing unsigned-shift overflow.
-- Fine tune target: maximum absolute error <= 0.5 cent over integer cents -100..+100, measured against a high-precision reference.
+- Fine tune target: maximum absolute error <= 0.5 cent over integer cents -100..+100, measured against a high-precision reference. The current exhaustive host test reports a worst observed error of 0.152162 cent at -100 cents.
 - Avoid floating-point and transcendental operations in the audio render callback. A fixed-point lookup/interpolation or equivalently bounded integer method is acceptable.
 - The test must report the worst cent error and its input cents value, not only pass/fail.
 
