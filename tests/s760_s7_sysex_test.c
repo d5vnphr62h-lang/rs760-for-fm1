@@ -54,7 +54,9 @@ int main(void)
     memcpy(&image[12],"S7PG",4u);
     image[16]=1u; image[17]=0u;
     image[20]=0x44u; image[21]=0xACu; image[22]=0u; image[23]=0u;
-    image[24]=1u; image[28]=60u; image[52]=2u;
+    image[24]=1u; image[25]=0u; image[26]=0u; image[27]=0u;
+    image[28]=60u; image[29]=0u; image[52]=2u;
+    image[53]=0u; image[54]=0u; image[55]=0u;
     crc=s760_s7_crc32(&image[12],46u);
     image[8]=(uint8_t)crc; image[9]=(uint8_t)(crc>>8);
     image[10]=(uint8_t)(crc>>16); image[11]=(uint8_t)(crc>>24);
