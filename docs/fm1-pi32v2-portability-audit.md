@@ -253,3 +253,17 @@ The S-760 app currently performs a full 240×240 redraw whenever its single scre
 The app file is included **after** the platform source in Dinghy's single-translation-unit model. Therefore this cannot be solved inside the app file alone: the final integration wrapper must declare and wire an `s760_lcd_idle()` callback before `#include "platform.c"`. That callback must be guarded so it drains the app's MIDI queue only during S-760-owned drawing, never recursively during update/crash screens. The MIDI queue drain logic should be shared with the normal main loop to avoid divergent parsing.
 
 The current app source has not yet been placed into that wrapper and no display/MIDI stress test has been run. This remains a P1 integration gate before high-rate MIDI input is considered reliable during redraws. A later UI pass should also replace the unconditional full-screen redraw with bounded dirty-region updates.
+
+
+## 13. App-level key/MIDI integration tests
+
+Added `tests/s760_app_key_test.c`, which compiles the actual S-760 app source against a minimal FM-1 platform stub and exercises the static app key handlers. It verifies:
+- a held key sends Note On and later Note Off on the captured channel;
+- a press/release between main-loop passes sends a balanced pair;
+- forced release before a Part/channel change sends Note Off on the old channel and does not retrigger while the physical key remains held;
+- a new physical press after release uses the new channel;
+- release/re-press between polls sends the old Note Off before the new Note On.
+
+The strict test runner now includes the PCM tests, pure key-state tests and app-level MIDI integration tests. CI run `50880888984` passed all three suites, the deterministic host benchmark, and ASan/UBSan for the PCM, key-state and app-level key tests. The first app-test run caught an unused mock-font constant under `-Werror`; that test fixture was corrected and the complete run then passed.
+
+This validates host-side event sequencing only. It is not a Dinghy target compile, hardware key scan test, MIDI throughput test or audio test.
