@@ -93,6 +93,11 @@ class ProtocolTests(unittest.TestCase):
         raw = bytes(range(256))
         self.assertEqual(unpack7(pack7(raw), len(raw)), raw)
 
+    def test_shared_c_python_golden_hello_frame(self):
+        golden = bytes.fromhex("f07d5337010148685602237f0000000000014d7ff7")
+        self.assertEqual(encode_frame(HELLO, 0x123456, 0x123, 0x7F), golden)
+        self.assertEqual(decode_frame(golden), (HELLO, 0x123456, 0x123, 0x7F, 0, b""))
+
     def test_frame_roundtrip_and_crc(self):
         raw = bytes(range(192))
         wire = encode_frame(DATA, 0x123456, 123, 7, 0x2345, raw)
