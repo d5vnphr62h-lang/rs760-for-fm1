@@ -1,0 +1,147 @@
+#include <assert.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+typedef struct { uint32_t notes; } fm1_input_t;
+static fm1_input_t fm1_in;
+static uint32_t next_note_edges;
+static uint32_t midi_count;
+static struct { uint8_t status, d1, d2; } midi_events[64];
+
+#define RGB(r,g,b) ((uint16_t)((((uint16_t)(r) & 31u) << 11) | (((uint16_t)(g) & 63u) << 5) | ((uint16_t)(b) & 31u)))
+#define C_BLACK 0u
+#define C_WHITE 0xFFFFu
+#define FONT_S 1
+#define FONT_L 2
+#define BTN_OCT_DOWN 0u
+#define BTN_OCT_UP 1u
+#define BTN_ENV 4u
+#define BTN_LFO 5u
+#define BTN_EDIT 6u
+#define BTN_GLO 7u
+#define BTN_HOME 8u
+#define BTN_SAVE 9u
+#define BTN_SEL 3u
+#define ENC_SELECT 0u
+#define ENC_ALGORITHM 1u
+#define ENC_KNOB1 2u
+#define ENC_PRESETS 6u
+#define KEY_LED(k) (14u + (k))
+
+static void lcd_fill(int32_t x, int32_t y, int32_t w, int32_t h, uint16_t c)
+{ (void)x; (void)y; (void)w; (void)h; (void)c; }
+static void draw_text_box(int32_t x, int32_t y, int32_t w, const int *font,
+                          const char *s, uint16_t c, int align)
+{ (void)x; (void)y; (void)w; (void)font; (void)s; (void)c; (void)align; }
+static void fm1_led_key(uint32_t id, int on) { (void)id; (void)on; }
+static uint32_t fm1_input_edges(uint32_t *released)
+{ if (released) *released = 0u; return 0u; }
+static uint32_t fm1_input_note_edges(void)
+{ uint32_t r = next_note_edges; next_note_edges = 0u; return r; }
+static int32_t fm1_enc_take(uint32_t encoder) { (void)encoder; return 0; }
+static int midi_get(uint8_t *status, uint8_t *d1, uint8_t *d2)
+{ (void)status; (void)d1; (void)d2; return 0; }
+static void midi_send(uint8_t status, uint8_t d1, uint8_t d2)
+{
+    assert(midi_count < sizeof midi_events / sizeof midi_events[0]);
+    midi_events[midi_count].status = status;
+    midi_events[midi_count].d1 = d1;
+    midi_events[midi_count].d2 = d2;
+    ++midi_count;
+}
+static void platform_poll(void) {}
+static int settings_load(void *p, uint32_t n) { (void)p; (void)n; return -1; }
+static int settings_save(const void *p, uint32_t n) { (void)p; (void)n; return 0; }
+
+#include "../firmware/fm1/s760_fm1_app.c"
+
+static void reset_fixture(void)
+{
+    memset(&fm1_in, 0, sizeof fm1_in);
+    memset(&key_state, 0, sizeof key_state);
+    memset(key_note, 0, sizeof key_note);
+    memset(key_channel, 0, sizeof key_channel);
+    next_note_edges = 0u;
+    midi_count = 0u;
+    s760_defaults();
+    s760.parts[0].midi_channel = 2u;
+}
+
+static void test_normal_press_and_release(void)
+{
+    reset_fixture();
+    fm1_in.notes = 1u;
+    next_note_edges = 1u;
+    s760_poll_keys();
+    assert(midi_count == 1u);
+    assert(midi_events[0].status == 0x92u);
+    assert(midi_events[0].d1 == 53u && midi_events[0].d2 == 100u);
+
+    fm1_in.notes = 0u;
+    s760_poll_keys();
+    assert(midi_count == 2u);
+    assert(midi_events[1].status == 0x82u);
+    assert(midi_events[1].d1 == 53u && midi_events[1].d2 == 0u);
+}
+
+static void test_short_tap_is_balanced(void)
+{
+    reset_fixture();
+    fm1_in.notes = 0u;
+    next_note_edges = 1u << 1;
+    s760_poll_keys();
+    assert(midi_count == 2u);
+    assert(midi_events[0].status == 0x92u && midi_events[0].d1 == 54u);
+    assert(midi_events[1].status == 0x82u && midi_events[1].d1 == 54u);
+}
+
+static void test_forced_release_does_not_retrigger_held_key(void)
+{
+    reset_fixture();
+    fm1_in.notes = 1u;
+    next_note_edges = 1u;
+    s760_poll_keys();
+    assert(midi_count == 1u);
+
+    s760.parts[0].midi_channel = 5u;
+    s760_release_held_keys();
+    assert(midi_count == 2u);
+    assert(midi_events[1].status == 0x82u); /* captured old channel */
+
+    s760_poll_keys(); /* key remains physically held */
+    assert(midi_count == 2u); /* no accidental Note On on channel 6 */
+
+    fm1_in.notes = 0u;
+    s760_poll_keys(); /* physical release clears suppression */
+    fm1_in.notes = 1u;
+    next_note_edges = 1u;
+    s760_poll_keys();
+    assert(midi_count == 3u);
+    assert(midi_events[2].status == 0x95u); /* new channel */
+}
+
+static void test_repress_releases_old_activation_first(void)
+{
+    reset_fixture();
+    fm1_in.notes = 1u;
+    next_note_edges = 1u;
+    s760_poll_keys();
+    assert(midi_count == 1u);
+
+    next_note_edges = 1u; /* release + re-press happened between polls */
+    s760_poll_keys();
+    assert(midi_count == 3u);
+    assert(midi_events[1].status == 0x82u); /* old note off */
+    assert(midi_events[2].status == 0x92u); /* then new note on */
+}
+
+int main(void)
+{
+    test_normal_press_and_release();
+    test_short_tap_is_balanced();
+    test_forced_release_does_not_retrigger_held_key();
+    test_repress_releases_old_activation_first();
+    puts("S-760 app key integration tests: PASS");
+    return 0;
+}
