@@ -57,13 +57,13 @@ uint64_t s760_pcm_pitch_step(uint32_t source_rate_hz,
         octaves = down / 12u;
         rem = down % 12u;
         ratio = semitone_down_q32[rem];
-        if (octaves >= 4u) return 0u;
+        if (octaves > 5u) return 0u;
         ratio >>= octaves;
     } else {
         octaves = (uint32_t)semitones / 12u;
         rem = (uint32_t)semitones % 12u;
         ratio = semitone_q32[rem];
-        if (octaves >= 4u) return 0u;
+        if (octaves > 5u) return 0u;
         ratio <<= octaves;
     }
     /* First-order cents correction: 1 + cents*ln(2)/1200. */
