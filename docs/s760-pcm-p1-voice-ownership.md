@@ -1,6 +1,6 @@
 # PCM P1 — voice ownership, pitch bounds and benchmark contract
 
-Status: ownership API and voice-steal telemetry implemented on `work/s760-fm1-platform-p0-p1-patch`; latest host CI run passed strict C99 and address/undefined-behavior sanitizers. The legacy note-number API remains available for compatibility.
+Status: ownership API and voice-steal telemetry are implemented on `work/s760-fm1-platform-p0-p1-patch`. Host CI run 50833575103 passed strict C99 and address/undefined-behavior sanitizers on its checked-out commit (91fb249); that run predates the subsequent checkpoint and current unvalidated changes. The legacy note-number API remains available for compatibility.
 
 ## 1. Voice ownership API
 
@@ -115,9 +115,9 @@ optimized host executable and measures 2,000 blocks of 256 stereo frames after
 200 warm-up blocks for 0, 1, 2 and 4 voices. The PCM fixture is generated
 deterministically in memory and loops for the duration of each case.
 
-The report includes compiler version, build SHA, host OS/architecture,
-clock resolution, mean/p99/maximum CPU-clock ticks, mean/maximum milliseconds,
-and voice steals. The 8-voice stress case is reported as skipped when the compile-time maximum is four. The host clock is a comparative CPU-time measurement; it is
+The report includes compiler version and strict C99 optimization flags, build SHA,
+host OS/architecture, clock resolution, requested and active voice counts,
+mean/p99/maximum CPU-clock ticks, mean/maximum milliseconds, and voice steals. The 8-voice stress case is reported as skipped when the compile-time maximum is four. The host clock is a comparative CPU-time measurement; it is
 not a hardware deadline or an FM-1 acceptance result.
 
 ## 7. Integration boundary
