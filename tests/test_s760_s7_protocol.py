@@ -38,7 +38,7 @@ from tools.s760_sample_pack import (
 
 
 class FakePort:
-    def __init__(self, slot_delta=0, header_delta=0, payload_delta=0, drop_first=0, drop_command=None, drop_command_count=0, nak_command=None, nak_status=0, nak_command_count=0):
+    def __init__(self, slot_delta=0, header_delta=0, payload_delta=0, drop_first=0, drop_command=None, drop_command_count=0, nak_command=None, nak_status=0, nak_command_count=0, nak_header_delta=0, nak_payload_delta=0):
         self.sent = []
         self.last = None
         self.slot_delta = slot_delta
@@ -50,6 +50,8 @@ class FakePort:
         self.nak_command = nak_command
         self.nak_status = nak_status
         self.nak_command_remaining = nak_command_count
+        self.nak_header_delta = nak_header_delta
+        self.nak_payload_delta = nak_payload_delta
 
     def send(self, message):
         self.last = message
@@ -71,9 +73,11 @@ class FakePort:
             ack_offset = 0
         if command == self.nak_command and self.nak_command_remaining:
             self.nak_command_remaining -= 1
-            nak_payload = bytes([self.nak_status, (ack_offset >> 14) & 0x7F,
-                                 (ack_offset >> 7) & 0x7F, ack_offset & 0x7F])
-            return encode_frame(0x71, session, seq, slot, ack_offset, nak_payload)
+            nak_payload_offset = ack_offset + self.nak_payload_delta
+            nak_header_offset = ack_offset + self.nak_header_delta
+            nak_payload = bytes([self.nak_status, (nak_payload_offset >> 14) & 0x7F,
+                                 (nak_payload_offset >> 7) & 0x7F, nak_payload_offset & 0x7F])
+            return encode_frame(0x71, session, seq, slot, nak_header_offset, nak_payload)
         header_offset = ack_offset + self.header_delta
         payload_offset = ack_offset + self.payload_delta
         return encode_frame(ACK, session, seq, slot + self.slot_delta, header_offset,
@@ -168,6 +172,21 @@ class ProtocolTests(unittest.TestCase):
         commits = [frame for frame in port.sent if decode_frame(frame)[0] == COMMIT]
         self.assertEqual(len(commits), 2)
         self.assertEqual(commits[0], commits[1])
+
+    def test_uploader_rejects_retryable_commit_nak_offset_mismatches(self):
+        ports = (
+            FakePort(nak_command=COMMIT, nak_status=27, nak_command_count=1,
+                     nak_header_delta=1),
+            FakePort(nak_command=COMMIT, nak_status=27, nak_command_count=1,
+                     nak_payload_delta=1),
+        )
+        for port in ports:
+            with self.subTest(port=port):
+                with self.assertRaises(ProtocolError):
+                    upload(port, [(0, valid_slot())], STORE_MAGIC, timeout=0.01, retries=1)
+                commands = [decode_frame(frame)[0] for frame in port.sent]
+                self.assertEqual(commands.count(COMMIT), 1)
+                self.assertEqual(commands[-1], 5)  # ABORT after invalid retryable NAK
 
     def test_uploader_does_not_retry_fatal_commit_nak(self):
         port = FakePort(nak_command=COMMIT, nak_status=28, nak_command_count=1)
