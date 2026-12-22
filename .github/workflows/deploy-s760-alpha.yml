@@ -1,0 +1,34 @@
+name: Deploy S-760 Virtual Instrument Alpha
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: s760-alpha-pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Check out Alpha branch
+        uses: actions/checkout@v4
+        with:
+          ref: work/s760-virtual-instrument-alpha-0.1
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+      - name: Upload webplayer artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./web
+      - name: Deploy Alpha webplayer
+        id: deployment
+        uses: actions/deploy-pages@v4
