@@ -1,3 +1,4 @@
+import hashlib
 import io
 import json
 import struct
@@ -235,6 +236,8 @@ class ProtocolTests(unittest.TestCase):
             manifest.write_text(json.dumps({"samples": [sample]}), encoding="utf-8")
             result = build_bank(manifest, wav_zip, [1], output)
             self.assertEqual(result["slots_used"], 1)
+            self.assertEqual(result["source_manifest_sha256"],
+                             hashlib.sha256(manifest.read_bytes()).hexdigest())
             self.assertTrue(output.exists())
 
     def test_sample_packer_rejects_excessive_zip_entry_count(self):
