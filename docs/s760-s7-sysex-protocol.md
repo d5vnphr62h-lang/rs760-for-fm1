@@ -62,7 +62,7 @@ ACK status \`0\` is success; \`1\` is an idempotent duplicate. Error statuses ar
 
 ## 5. Slot image validation
 
-The transferred image is the existing 16 KiB slot image produced by \`tools/s760_sample_pack.py\`:
+The transferred image is the existing 16 KiB slot image produced by \`tools/s760_sample_pack.py\`. The packer checks the opened source ZIP's compressed file size before passing its handle to \`zipfile.ZipFile\`, limiting the archive to **512 MiB** before central-directory parsing. It additionally limits the central directory to 10,000 entries and aggregate uncompressed member size to 512 MiB; selected WAV inputs are individually bounded. These checks constrain archive parsing and extraction, but do not make arbitrary untrusted archives safe against every parser/runtime defect.
 - bytes 0..3: little-endian \`SLOT_MAGIC ^ STORE_MAGIC\` (\`0x64797B00\` for current constants);
 - bytes 4..7: payload length, little-endian, maximum 16,372;
 - bytes 8..11: CRC32 of payload, little-endian;
@@ -99,7 +99,7 @@ Do not wire the current \`s760_voices_silent()\` placeholder to this API. Do not
 
 ## 8. Host uploader
 
-\`tools/s760_s7_upload.py\` validates \`.s7bank\` before connecting, emits protocol frames, waits for ACK/NAK, retries unacknowledged packets, checks ACK slot, header offset, and payload accepted-offset fields for HELLO/BEGIN/DATA/COMMIT, and transfers slots in bank order. It uses optional \`mido\` + \`python-rtmidi\` for a duplex MIDI port. The uploader is not an iOS browser uploader; the iPhone/WebMIDI limitation remains.
+\`tools/s760_s7_upload.py\` validates \`.s7bank\` before connecting, emits protocol frames, waits for ACK/NAK, retries unacknowledged packets, checks ACK slot, header offset, and payload accepted-offset fields for HELLO/BEGIN/DATA/COMMIT, and transfers slots in bank order. A COMMIT NAK is retryable only for \`ERR_NOT_SILENT\`; before retrying, the uploader also requires both NAK offset fields to equal the full accepted slot length (16,384 bytes). It uses optional \`mido\` + \`python-rtmidi\` for a duplex MIDI port. The uploader is not an iOS browser uploader; the iPhone/WebMIDI limitation remains.
 
 ## 9. Test gates
 
