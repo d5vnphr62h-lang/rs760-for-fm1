@@ -1,12 +1,12 @@
 # S-760 CD-ROM object-graph reconstruction
 
-Date: 2026-12-22. Source: CDROM2.iso from S760CD.zip. Metadata only; no PCM is included.
+Date: 2026-12-22. Source: `CDROM2.iso` from `S760CD.zip`. Metadata only; no PCM is included.
 
 ## Result
 
 The complete Volume → Performance → Patch → Partial → Sample graph was decoded directly from the ISO parameter regions. The source SHA-256 was recomputed and matches the extraction baseline:
 
-1e3e25be27366d9499927417cf9a8194cc66269bca263466ce576e26b8291618
+`1e3e25be27366d9499927417cf9a8194cc66269bca263466ce576e26b8291618`
 
 ## Parameter layout decoded from this image
 
@@ -35,36 +35,29 @@ All 10 Performances, 93 Patches, 376 Partials and 562 Samples are referenced. Or
 
 The 6,790 Patch → Partial count represents key assignments, not 6,790 distinct Partials. The distinct Partial count is 376. Adjacent keys mapped to the same Partial are run-length encoded by the parser.
 
-## Per-volume totals
+## Runtime graph
 
-| Volume | Patches | Distinct Partials | Distinct Samples | Key assignments |
-|---|---:|---:|---:|---:|
-| K4 :KAWAI K4 | 12 | 76 | 79 | 1,029 |
-| U20:Roland U220 | 1 | 33 | 33 | 33 |
-| HS5:Yamaha HS5 | 19 | 52 | 41 | 1,618 |
-| ABS:Analog Bass | 13 | 13 | 5 | 1,144 |
-| VL :YAMAHA PLGVL | 9 | 20 | 32 | 792 |
-| BST:B-Station | 8 | 11 | 24 | 704 |
-| CRY:Crystal | 5 | 5 | 18 | 440 |
-| NGH:NoteGraphica | 4 | 8 | 14 | 352 |
-| SW8:SuperWave P8 | 5 | 5 | 10 | 440 |
-| DRC:Drumatic | 17 | 153 | 306 | 238 |
-| **Total** | **93** | **376** | **562** | **6,790** |
+The browser asset `web/data/s760-cdrom-graph.json.gz.b64` is a compact gzip-compressed JSON projection of this decoded graph. It retains all 10 Volumes, 10 Performances, 93 Patches, 376 Partials and 562 Samples, including the complete 88-key Patch keymaps and all four Partial sample slots. It contains no PCM.
+
+The player only responds to the FM-1-inspired 27-key window, MIDI 60–86, but retains the original full key map in its data model. It resolves the selected Volume, Performance and Part to a Patch, then maps a pressed note to its Partial and first non-empty Sample slot. Other active Partial slots are not yet mixed or interpreted as stereo.
+
+The extracted WAV naming convention is matched by sample ordinal plus a sanitized sample name, e.g. `001_K4_K4-BassDrum1.wav`. Users must select their local extracted WAV files; the browser decodes them locally. No sample audio is committed.
 
 ## Reproduction
 
-The metadata-only decoder is tools/s760_cdrom_graph.py:
+The metadata-only decoder is `tools/s760_cdrom_graph.py`:
 
-\`\`\`sh
+```sh
 python tools/s760_cdrom_graph.py CDROM2.iso -o object-graph-full.json
 python tools/s760_cdrom_graph.py CDROM2.iso --compact -o docs/s760-cdrom/object-graph.json
 python -m unittest discover -s tests -p 'test_s760_cdrom_graph.py' -v
-\`\`\`
+npm run test:web
+```
 
-The parser uses mmap and does not extract PCM. Tests use a synthetic fixture and cover a valid complete path plus invalid references and malformed metadata.
+The parser uses mmap and does not extract PCM. Tests use synthetic fixtures and the committed runtime graph is separately decompressed and validated by the Node test suite.
 
 ## Evidence boundary
 
 Established from this image: directory/parameter locations and strides, object names, all four relationship layers, and zero invalid or orphan references.
 
-Not established: hardware playback fidelity, full semantics of non-reference parameter bytes, sample-rate-code mapping, de-emphasis, stereo playback, loop/release behavior, or TVF/TVA/LFO DSP. Those remain separate investigations. The independent MR25A reference is bmxcode/samplerdisc, docs/formats/roland-s7xx.md; this project's Performance → Patch and Patch → Partial maps were decoded from this ISO's bytes rather than inferred from names.
+Not established: hardware playback fidelity, full semantics of non-reference parameter bytes, sample-rate-code mapping, de-emphasis, stereo playback, loop/release behavior, or TVF/TVA/LFO DSP. Those remain separate investigations. The independent MR25A reference is bmxcode/samplerdisc, `docs/formats/roland-s7xx.md`; this project's Performance → Patch and Patch → Partial maps were decoded from this ISO's bytes rather than inferred from names.
