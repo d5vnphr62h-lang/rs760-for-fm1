@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#111412">
+  <meta name="description" content="Standalone Roland S-760 virtual instrument prototype with an FM-1-inspired control surface.">
+  <title>Roland S-760 — Virtual Instrument Alpha 0.1</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <main class="instrument" aria-label="Roland S-760 virtual instrument">
+    <header class="topline">
+      <div class="brand"><span class="brand-mark">S</span><div><strong>ROLAND S-760</strong><small>VIRTUAL INSTRUMENT · ALPHA 0.1</small></div></div>
+      <div class="system-state"><span class="status-dot" id="audioDot"></span><span id="audioState">AUDIO STANDBY</span><span class="divider-v"></span><span>LOCAL BROWSER</span></div>
+    </header>
+
+    <section class="screen-frame" aria-label="Instrument display">
+      <div class="screen-top"><span id="modeLabel">PERFORMANCE PLAY</span><span id="dirtyState">VOL 01 · PERF 01</span></div>
+      <div class="screen-content">
+        <section class="screen-page active" data-page="performance">
+          <div class="screen-heading"><span>PERFORMANCE 01</span><strong id="performanceName">INIT PERFORMANCE</strong></div>
+          <div class="screen-grid">
+            <div class="screen-cell"><small>PART</small><strong>01 / 32</strong></div>
+            <div class="screen-cell"><small>PATCH</small><strong id="patchName">SAMPLE PLAYER</strong></div>
+            <div class="screen-cell"><small>CHANNEL</small><strong>LOCAL</strong></div>
+            <div class="screen-cell"><small>VOICES</small><strong id="voiceCount">00 / 04</strong></div>
+          </div>
+          <div class="screen-message" id="mainMessage">LOAD A MONO OR STEREO WAV TO BEGIN</div>
+          <div class="meter"><span id="levelMeter"></span></div>
+        </section>
+        <section class="screen-page" data-page="patch"><div class="screen-heading"><span>PATCH 001</span><strong>SAMPLE PATCH</strong></div><p>Patch structure is represented in the first browser slice. Key-zone editing and multi-Partial routing are not implemented yet.</p><div class="screen-message">ONE SAMPLE · 27-NOTE AUDITION RANGE</div></section>
+        <section class="screen-page" data-page="partial"><div class="screen-heading"><span>PARTIAL 01</span><strong>PCM PLAYBACK</strong></div><p>Single resident browser AudioBuffer per voice. Four-voice allocation with release-first stealing.</p><div class="screen-message" id="partialMessage">NO SAMPLE LOADED</div></section>
+        <section class="screen-page" data-page="sample"><div class="screen-heading"><span>SAMPLE EDIT</span><strong id="sampleName">NO SAMPLE</strong></div><div class="sample-stats"><span>RATE <b id="sampleRate">—</b></span><span>FRAMES <b id="sampleFrames">—</b></span><span>LENGTH <b id="sampleDuration">—</b></span><span>CHANNELS <b id="sampleChannels">—</b></span></div><div class="screen-message">WAV IS DECODED LOCALLY IN THIS BROWSER</div></section>
+        <section class="screen-page" data-page="disk"><div class="screen-heading"><span>DISK / VOLUME</span><strong>LOCAL SAMPLE IMPORT</strong></div><p>Choose an audio file from this device. The file is not uploaded to a server and is not written to hardware storage.</p><button class="action-button" id="importFromDisk">SELECT WAV FILE</button></section>
+        <section class="screen-page" data-page="system"><div class="screen-heading"><span>SYSTEM</span><strong>BROWSER AUDIO</strong></div><p>Audio is rendered by the browser Web Audio API. Physical MIDI, USB, BLE and FM-1 firmware are intentionally absent from Alpha 0.1.</p><div class="screen-message" id="systemMessage">AUDIO CONTEXT NOT STARTED</div></section>
+      </div>
+      <div class="screen-bottom"><span id="sampleStatus">SAMPLE: EMPTY</span><span>WEB AUDIO · 4 VOICES</span></div>
+    </section>
+
+    <section class="control-row" aria-label="Instrument controls">
+      <div class="mode-buttons" role="group" aria-label="S-760 modes">
+        <button class="mode-button active" data-mode="performance">PERF</button>
+        <button class="mode-button" data-mode="patch">PATCH</button>
+        <button class="mode-button" data-mode="partial">PARTIAL</button>
+        <button class="mode-button" data-mode="sample">SAMPLE</button>
+        <button class="mode-button" data-mode="disk">DISK</button>
+        <button class="mode-button" data-mode="system">SYSTEM</button>
+      </div>
+      <div class="controls">
+        <label class="control"><span>ROOT KEY</span><output id="rootValue">C4</output><input id="rootKey" type="range" min="0" max="127" value="60"></label>
+        <label class="control"><span>FINE TUNE</span><output id="tuneValue">0 ct</output><input id="fineTune" type="range" min="-100" max="100" value="0"></label>
+        <label class="control"><span>MASTER</span><output id="masterValue">80%</output><input id="master" type="range" min="0" max="100" value="80"></label>
+        <label class="toggle-control"><input id="loopToggle" type="checkbox"><span class="toggle-track"></span><span>LOOP</span></label>
+      </div>
+      <div class="action-buttons">
+        <button id="audioButton" class="action-button primary">ENABLE AUDIO</button>
+        <button id="stopButton" class="action-button">ALL NOTES OFF</button>
+        <button id="loadButton" class="action-button">LOAD WAV</button>
+      </div>
+    </section>
+
+    <section class="keyboard-section" aria-label="27-note virtual keyboard">
+      <div class="keyboard-heading"><span>VIRTUAL KEYBOARD</span><span>27 MUSICAL KEYS · MIDI NOTES 60–86</span></div>
+      <div class="keyboard" id="keyboard"></div>
+    </section>
+    <footer><span>STANDALONE BROWSER TEST · NO PHYSICAL FM-1 REQUIRED</span><span id="footerStatus">WAITING FOR SAMPLE</span></footer>
+    <input id="wavFile" type="file" accept="audio/wav,.wav" hidden>
+  </main>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

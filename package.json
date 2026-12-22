@@ -1,0 +1,6 @@
+{
+  "name": "s760-virtual-instrument-alpha",
+  "private": true,
+  "type": "module",
+  "scripts": { "test:web": "node --test tests/s760_web_engine.test.mjs" }
+}

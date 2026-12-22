@@ -1,0 +1,169 @@
+export const KEYBOARD_FIRST_NOTE = 60;
+export const KEYBOARD_NOTE_COUNT = 27;
+export const MAX_BROWSER_VOICES = 4;
+
+export function midiToFrequency(note) {
+  if (!Number.isInteger(note) || note < 0 || note > 127) {
+    throw new RangeError('MIDI note must be an integer from 0 to 127');
+  }
+  return 440 * (2 ** ((note - 69) / 12));
+}
+
+export function playbackRateForNote(note, rootKey, fineTuneCents = 0) {
+  if (!Number.isInteger(note) || note < 0 || note > 127) {
+    throw new RangeError('MIDI note must be an integer from 0 to 127');
+  }
+  if (!Number.isInteger(rootKey) || rootKey < 0 || rootKey > 127) {
+    throw new RangeError('Root key must be an integer from 0 to 127');
+  }
+  if (!Number.isFinite(fineTuneCents) || fineTuneCents < -100 || fineTuneCents > 100) {
+    throw new RangeError('Fine tune must be between -100 and +100 cents');
+  }
+  return 2 ** ((note - rootKey + fineTuneCents / 100) / 12);
+}
+
+export function keyboardNotes(first = KEYBOARD_FIRST_NOTE, count = KEYBOARD_NOTE_COUNT) {
+  if (!Number.isInteger(first) || !Number.isInteger(count) || count < 1 || first < 0 || first + count - 1 > 127) {
+    throw new RangeError('Invalid keyboard MIDI range');
+  }
+  const blackClasses = new Set([1, 3, 6, 8, 10]);
+  let whiteIndex = 0;
+  return Array.from({ length: count }, (_, index) => {
+    const note = first + index;
+    const pitchClass = note % 12;
+    const black = blackClasses.has(pitchClass);
+    const position = black ? whiteIndex : whiteIndex++;
+    return { note, black, whiteIndex: position, label: noteName(note) };
+  });
+}
+
+export function noteName(note) {
+  const names = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+  return `${names[note % 12]}${Math.floor(note / 12) - 1}`;
+}
+
+export function chooseVoiceToSteal(voices) {
+  if (!Array.isArray(voices) || voices.length === 0) return -1;
+  const releasing = voices.filter(voice => voice && voice.active && voice.releasing);
+  const pool = releasing.length ? releasing : voices.filter(voice => voice && voice.active);
+  if (!pool.length) return -1;
+  const oldest = pool.reduce((a, b) => a.startedAt <= b.startedAt ? a : b);
+  return voices.indexOf(oldest);
+}
+
+export class BrowserSampleEngine {
+  constructor({ maxVoices = MAX_BROWSER_VOICES, releaseSeconds = 0.09 } = {}) {
+    this.maxVoices = maxVoices;
+    this.releaseSeconds = releaseSeconds;
+    this.context = null;
+    this.buffer = null;
+    this.voices = [];
+    this.rootKey = 60;
+    this.fineTuneCents = 0;
+    this.loopEnabled = false;
+    this.masterGain = 0.8;
+    this.voiceSteals = 0;
+  }
+
+  async ensureAudio() {
+    if (!this.context) {
+      const AudioContextClass = globalThis.AudioContext || globalThis.webkitAudioContext;
+      if (!AudioContextClass) throw new Error('Web Audio API is not available in this browser.');
+      this.context = new AudioContextClass();
+    }
+    if (this.context.state !== 'running') await this.context.resume();
+    return this.context;
+  }
+
+  async loadArrayBuffer(arrayBuffer) {
+    const context = await this.ensureAudio();
+    const decoded = await context.decodeAudioData(arrayBuffer.slice(0));
+    if (!decoded || decoded.length < 1 || decoded.numberOfChannels < 1) {
+      throw new Error('The selected file did not decode to usable audio.');
+    }
+    this.stopAll();
+    this.buffer = decoded;
+    return {
+      duration: decoded.duration,
+      sampleRate: decoded.sampleRate,
+      frames: decoded.length,
+      channels: decoded.numberOfChannels,
+    };
+  }
+
+  setMasterGain(value) {
+    this.masterGain = Math.max(0, Math.min(1, Number(value)));
+    for (const voice of this.voices) {
+      if (voice.active) voice.output.gain.setTargetAtTime(this.masterGain * voice.velocity, this.context.currentTime, 0.008);
+    }
+  }
+
+  noteOn(note, velocity = 100) {
+    if (!this.buffer) throw new Error('Load a WAV sample before playing.');
+    if (!Number.isInteger(note) || note < 0 || note > 127) throw new RangeError('Invalid MIDI note.');
+    if (!Number.isFinite(velocity) || velocity <= 0 || velocity > 127) return null;
+    const context = this.context;
+    const active = this.voices.filter(voice => voice.active);
+    if (active.length >= this.maxVoices) {
+      const index = chooseVoiceToSteal(this.voices);
+      if (index >= 0) {
+        this.#retire(this.voices[index], 0.005);
+        this.voiceSteals += 1;
+      }
+    }
+    const source = context.createBufferSource();
+    const output = context.createGain();
+    const normalizedVelocity = velocity / 127;
+    source.buffer = this.buffer;
+    source.playbackRate.setValueAtTime(playbackRateForNote(note, this.rootKey, this.fineTuneCents), context.currentTime);
+    source.loop = this.loopEnabled;
+    if (source.loop) {
+      source.loopStart = 0;
+      source.loopEnd = this.buffer.duration;
+    }
+    output.gain.setValueAtTime(this.masterGain * normalizedVelocity, context.currentTime);
+    source.connect(output);
+    output.connect(context.destination);
+    const voice = { note, velocity: normalizedVelocity, source, output, startedAt: context.currentTime, active: true, releasing: false };
+    source.onended = () => {
+      voice.active = false;
+      try { source.disconnect(); output.disconnect(); } catch { /* already disconnected */ }
+      this.voices = this.voices.filter(item => item !== voice);
+    };
+    this.voices.push(voice);
+    source.start();
+    return voice;
+  }
+
+  noteOff(note) {
+    const voice = this.voices.filter(item => item.active && item.note === note && !item.releasing)
+      .sort((a, b) => a.startedAt - b.startedAt)[0];
+    if (voice) this.#release(voice);
+  }
+
+  stopAll() {
+    for (const voice of [...this.voices]) this.#retire(voice, 0.015);
+    this.voices = [];
+  }
+
+  #release(voice) {
+    if (!voice.active || voice.releasing) return;
+    voice.releasing = true;
+    const now = this.context.currentTime;
+    voice.output.gain.cancelScheduledValues(now);
+    voice.output.gain.setValueAtTime(Math.max(0.0001, voice.output.gain.value), now);
+    voice.output.gain.exponentialRampToValueAtTime(0.0001, now + this.releaseSeconds);
+    voice.source.stop(now + this.releaseSeconds + 0.01);
+  }
+
+  #retire(voice, seconds) {
+    if (!voice?.active) return;
+    voice.releasing = true;
+    voice.active = false;
+    const now = this.context.currentTime;
+    voice.output.gain.cancelScheduledValues(now);
+    voice.output.gain.setValueAtTime(Math.max(0.0001, voice.output.gain.value), now);
+    voice.output.gain.linearRampToValueAtTime(0, now + seconds);
+    try { voice.source.stop(now + seconds + 0.005); } catch { /* already stopped */ }
+  }
+}

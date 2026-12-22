@@ -17,6 +17,16 @@ The sound libraries and extracted WAV files are source material for the Sample l
 
 See [the reference architecture and project definition](docs/roland-s760-reference-architecture.md) for the documented modules, signal/control flow, implementation phases and acceptance criteria.
 
+## Alpha 0.1 — standalone browser instrument
+
+The first webplayer milestone is a standalone browser test instrument with an FM-1-inspired visual surface. It does **not** require a physical FM-1 or use physical MIDI, USB, BLE, firmware or flash storage. It imports a user-selected WAV locally, exposes 27 musical virtual keys (MIDI 60–86), and provides a four-voice sample-audition path using the browser Web Audio API.
+
+- Open the [webplayer](web/) when serving this repository over HTTP or HTTPS.
+- Read the [Alpha 0.1 scope and limitations](docs/alpha-0.1-browser-prototype.md).
+- Run browser-engine host tests with `npm run test:web`.
+
+This is a browser audition prototype, not yet a faithful S-760 disk-image decoder or complete Roland instrument reconstruction. The current disk image has not yet yielded an independently verified and auditioned sample. Alpha 0.1 therefore uses a WAV selected by the tester.
+
 ## Project scope
 
 This repository is exclusively for the Roland S-760 / S-7xx sampler project. It is not the Modular Synth Emulator, Moog55, or FM Tune project.
@@ -29,8 +39,8 @@ This repository is exclusively for the Roland S-760 / S-7xx sampler project. It 
 - Separate verified Roland behavior from project interpretations and unverified hardware assumptions.
 - Preserve source provenance and redistribution permissions.
 - Do not redistribute sample binaries unless their permissions explicitly allow it.
-- Do not change the repository licence or flash hardware without explicit approval.
+- Do not change the repository license or flash hardware without explicit approval.
 
 ## Current status
 
-The initial S-760 disk and L-Series extraction have been inspected and documented. A reference-architecture specification based on Roland's manuals and technical specifications is now in the development branch. The DSP engine, complete media parser, faithful instrument reconstruction and FM-1 integration remain implementation work.
+The initial S-760 disk and L-Series extraction have been inspected and documented. A reference-architecture specification and host-tested PCM core are available on development branches. The standalone browser Alpha 0.1 is being built as the first audible virtual-instrument test path. Full S-760 object decoding, synthesis functions, faithful disk import and FM-1 integration remain later work.
