@@ -21,7 +21,11 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Run browser-engine unit tests
+      - name: Syntax-check browser instrument modules
+        run: |
+          node --check web/app.js
+          node --check web/s760-web-engine.js
+      - name: Run browser-engine and mocked Web Audio tests
         run: npm run test:web
       - name: Run portable PCM, key-state and sample-packer host tests
         run: sh tests/run_s760_pcm_tests.sh
