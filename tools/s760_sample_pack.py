@@ -24,6 +24,8 @@ SLOT_HEADER_BYTES = 12
 SLOT_MAX = SLOT_BYTES - SLOT_HEADER_BYTES
 MAX_MANIFEST_BYTES = 1 * 1024 * 1024
 MAX_ZIP_ENTRIES = 10000
+# Bound central-directory parsing before ZipFile constructs its in-memory index.
+MAX_ZIP_ARCHIVE_BYTES = 512 * 1024 * 1024
 MAX_ZIP_UNCOMPRESSED_BYTES = 512 * 1024 * 1024
 MAX_WAV_FILE_BYTES = SLOT_MAX + 64 * 1024
 SLOT_MAGIC = 0x544F4C53  # "SLOT"
@@ -192,39 +194,47 @@ def build_bank(manifest_path: Path, wav_zip_path: Path, sample_indices: list[int
     if missing:
         raise PackError(f"sample indices not found in manifest: {missing}")
 
-    with zipfile.ZipFile(wav_zip_path, "r") as source_zip:
-        infos = source_zip.infolist()
-        names = [info.filename for info in infos]
-        if len(infos) > MAX_ZIP_ENTRIES or len(names) != len(set(names)):
-            raise PackError("WAV archive has too many entries or duplicate names")
-        if sum(info.file_size for info in infos) > MAX_ZIP_UNCOMPRESSED_BYTES:
-            raise PackError("WAV archive exceeds total uncompressed size limit")
-        by_basename = {}
-        for info in infos:
-            member = info.filename
-            if member.lower().endswith(".wav"):
-                basename = PurePosixPath(member).name
-                if basename in by_basename:
-                    raise PackError(f"duplicate WAV basename in archive: {basename}")
-                by_basename[basename] = info
-
-        entries = []
-        slot_images = []
-        for slot_index, sample_index in enumerate(sample_indices):
-            sample = by_index[sample_index]
-            wav_name = sample.get("wav")
-            info = by_basename.get(wav_name)
-            if info is None:
-                raise PackError(f"sample {sample_index}: WAV not found: {wav_name}")
-            if info.flag_bits & 1:
-                raise PackError(f"sample {sample_index}: encrypted WAV entries are not supported")
-            if info.file_size > MAX_WAV_FILE_BYTES:
-                raise PackError(f"sample {sample_index}: WAV exceeds {MAX_WAV_FILE_BYTES} byte input limit")
-            image, summary = build_slot_image(sample_index, sample, source_zip.read(info), store_magic)
-            summary["slot_index"] = slot_index
-            entries.append(summary)
-            slot_images.append(image)
-
+    # Open without parsing, then measure the opened handle before ZipFile
+    # reads the central directory and allocates its in-memory entry index.
+    with wav_zip_path.open("rb") as archive_file:
+        archive_file.seek(0, 2)
+        archive_size = archive_file.tell()
+        if archive_size > MAX_ZIP_ARCHIVE_BYTES:
+            raise PackError(f"WAV archive exceeds {MAX_ZIP_ARCHIVE_BYTES} byte compressed input limit")
+        archive_file.seek(0)
+        with zipfile.ZipFile(archive_file, "r") as source_zip:
+            infos = source_zip.infolist()
+            names = [info.filename for info in infos]
+            if len(infos) > MAX_ZIP_ENTRIES or len(names) != len(set(names)):
+                raise PackError("WAV archive has too many entries or duplicate names")
+            if sum(info.file_size for info in infos) > MAX_ZIP_UNCOMPRESSED_BYTES:
+                raise PackError("WAV archive exceeds total uncompressed size limit")
+            by_basename = {}
+            for info in infos:
+                member = info.filename
+                if member.lower().endswith(".wav"):
+                    basename = PurePosixPath(member).name
+                    if basename in by_basename:
+                        raise PackError(f"duplicate WAV basename in archive: {basename}")
+                    by_basename[basename] = info
+    
+            entries = []
+            slot_images = []
+            for slot_index, sample_index in enumerate(sample_indices):
+                sample = by_index[sample_index]
+                wav_name = sample.get("wav")
+                info = by_basename.get(wav_name)
+                if info is None:
+                    raise PackError(f"sample {sample_index}: WAV not found: {wav_name}")
+                if info.flag_bits & 1:
+                    raise PackError(f"sample {sample_index}: encrypted WAV entries are not supported")
+                if info.file_size > MAX_WAV_FILE_BYTES:
+                    raise PackError(f"sample {sample_index}: WAV exceeds {MAX_WAV_FILE_BYTES} byte input limit")
+                image, summary = build_slot_image(sample_index, sample, source_zip.read(info), store_magic)
+                summary["slot_index"] = slot_index
+                entries.append(summary)
+                slot_images.append(image)
+    
     output_path.parent.mkdir(parents=True, exist_ok=True)
     bank_manifest = {
         "format": "S760-FM1-S7BANK",
