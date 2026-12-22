@@ -1,3 +1,6 @@
+import { gunzipSync } from 'node:zlib';
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { getPartsForPerformance, resolveSampleForNote, sampleWavFilename, validateS760ObjectGraph } from '../web/s760-object-graph.js';
@@ -39,4 +42,15 @@ test('rejects broken object references and graph count drift', () => {
 });
 test('derives the exact numbered WAV filename convention used by the extraction manifest', () => {
   assert.equal(sampleWavFilename(graph.samples[1], 1), '002_Test_Sample_A.wav');
+});
+
+test('committed CD-ROM runtime graph decompresses and validates against source inventory', async () => {
+  const path = fileURLToPath(new URL('../web/data/s760-cdrom-graph.json.gz.b64', import.meta.url));
+  const encoded = (await readFile(path, 'utf8')).trim();
+  const graph = JSON.parse(gunzipSync(Buffer.from(encoded, 'base64')).toString('utf8'));
+  assert.equal(validateS760ObjectGraph(graph), true);
+  assert.deepEqual(graph.counts, { volumes: 10, performances: 10, patches: 93, partials: 376, samples: 562 });
+  assert.equal(graph.source_sha256, '1e3e25be27366d9499927417cf9a8194cc66269bca263466ce576e26b8291618');
+  assert.ok(graph.patches.every(patch => patch.key_zones.every(([start, end]) => start >= 60 && end <= 86)));
+  assert.equal(resolveSampleForNote(graph, { volumeIndex: 0, performanceIndex: 0, part: 1 }, 60).sample.name, 'K4 :K4-BassDrum1');
 });
