@@ -53,6 +53,12 @@ export function chooseVoiceToSteal(voices) {
 
 export class BrowserSampleEngine {
   constructor({ maxVoices = MAX_BROWSER_VOICES, releaseSeconds = 0.09 } = {}) {
+    if (!Number.isInteger(maxVoices) || maxVoices < 1 || maxVoices > 32) {
+      throw new RangeError('maxVoices must be an integer from 1 to 32');
+    }
+    if (!Number.isFinite(releaseSeconds) || releaseSeconds < 0 || releaseSeconds > 5) {
+      throw new RangeError('releaseSeconds must be finite and between 0 and 5');
+    }
     this.maxVoices = maxVoices;
     this.releaseSeconds = releaseSeconds;
     this.context = null;
@@ -77,9 +83,15 @@ export class BrowserSampleEngine {
 
   async loadArrayBuffer(arrayBuffer) {
     const context = await this.ensureAudio();
+    if (!(arrayBuffer instanceof ArrayBuffer) || arrayBuffer.byteLength < 12) {
+      throw new TypeError('Expected a non-empty WAV ArrayBuffer.');
+    }
     const decoded = await context.decodeAudioData(arrayBuffer.slice(0));
-    if (!decoded || decoded.length < 1 || decoded.numberOfChannels < 1) {
-      throw new Error('The selected file did not decode to usable audio.');
+    if (!decoded || !Number.isInteger(decoded.length) || decoded.length < 1 ||
+        !Number.isInteger(decoded.numberOfChannels) || decoded.numberOfChannels < 1 || decoded.numberOfChannels > 2 ||
+        !Number.isFinite(decoded.sampleRate) || decoded.sampleRate <= 0 ||
+        !Number.isFinite(decoded.duration) || decoded.duration <= 0) {
+      throw new Error('The selected file did not decode to a valid mono or stereo audio buffer.');
     }
     this.stopAll();
     this.buffer = decoded;
@@ -92,7 +104,9 @@ export class BrowserSampleEngine {
   }
 
   setMasterGain(value) {
-    this.masterGain = Math.max(0, Math.min(1, Number(value)));
+    const numeric = Number(value);
+    if (!Number.isFinite(numeric)) throw new RangeError('Master gain must be finite.');
+    this.masterGain = Math.max(0, Math.min(1, numeric));
     for (const voice of this.voices) {
       if (voice.active) voice.output.gain.setTargetAtTime(this.masterGain * voice.velocity, this.context.currentTime, 0.008);
     }
@@ -103,6 +117,7 @@ export class BrowserSampleEngine {
     if (!Number.isInteger(note) || note < 0 || note > 127) throw new RangeError('Invalid MIDI note.');
     if (!Number.isFinite(velocity) || velocity <= 0 || velocity > 127) return null;
     const context = this.context;
+    if (!context || context.state !== 'running') throw new Error('Enable browser audio before starting a sample voice.');
     const active = this.voices.filter(voice => voice.active);
     if (active.length >= this.maxVoices) {
       const index = chooseVoiceToSteal(this.voices);
