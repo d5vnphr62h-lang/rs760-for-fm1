@@ -26,8 +26,6 @@ export async function loadS760ObjectGraph(url = GRAPH_DATA_URL) {
   } catch (error) {
     throw new Error(`CD-ROM graph gzip/UTF-8/JSON decode failed: ${error.message}`);
   }
-  validateS760ObjectGraph(graph);
-  return graph;
 }
 
 export function validateS760ObjectGraph(graph) {
