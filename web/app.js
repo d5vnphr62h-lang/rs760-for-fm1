@@ -157,7 +157,7 @@ async function importWavFiles(files) {
   const unmatched = [];
   const auditionFiles = [];
   for (const file of list) {
-    if (!/\\.wav$/i.test(file.name) && file.type !== 'audio/wav' && file.type !== 'audio/x-wav') {
+    if (!/\.wav$/i.test(file.name) && file.type !== 'audio/wav' && file.type !== 'audio/x-wav') {
       unmatched.push(file.name);
       continue;
     }
