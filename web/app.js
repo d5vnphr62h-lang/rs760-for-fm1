@@ -58,6 +58,9 @@ function updateGraphDisplay() {
   const partEntry = performance.parts.find(([part]) => part === selectedPart);
   const patch = partEntry ? objectGraph.patches[partEntry[1]] : null;
   $('performanceName').textContent = performance.name.toUpperCase().slice(0, 30);
+  $('partDisplay').textContent = `${String(selectedPart).padStart(2, '0')} / 32`;
+  $('patchPageName').textContent = patch?.name.toUpperCase().slice(0, 30) || 'NO PATCH';
+  $('patchMessage').textContent = patch ? `${patch.key_zones.length} KEY ZONES · MIDI 21–108` : 'NO PATCH ASSIGNED';
   $('patchName').textContent = patch?.name.toUpperCase().slice(0, 18) || 'NO PATCH';
   $('graphStatus').textContent = \`\${volume.name} → \${performance.name} → PART \${selectedPart}\${patch ? \` → \${patch.name}\` : ''}\`;
   $('graphCounts').textContent = \`\${objectGraph.counts.volumes} VOL · \${objectGraph.counts.performances} PERF · \${objectGraph.counts.patches} PATCH · \${objectGraph.counts.partials} PARTIAL · \${objectGraph.counts.samples} SAMPLE\`;
