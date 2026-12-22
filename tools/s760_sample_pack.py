@@ -236,7 +236,7 @@ def build_bank(manifest_path: Path, wav_zip_path: Path, sample_indices: list[int
         "slot_bytes": SLOT_BYTES,
         "slot_payload_limit": SLOT_MAX,
         "slots_used": len(entries),
-        "           source_manifest_sha256": hashlib.sha256(manifest_bytes).hexdigest(),
+        "source_manifest_sha256": hashlib.sha256(manifest_bytes).hexdigest(),
         "samples": entries,
         "warnings": [
             "This is a data-packaging prototype, not a firmware-compatible playback guarantee.",
