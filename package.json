@@ -3,6 +3,6 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test:web": "node --test tests/s760_web_engine.test.mjs tests/s760_web_audio_engine.test.mjs tests/s760_object_graph.test.mjs"
+    "test:web": "node --test tests/s760_web_engine.test.mjs tests/s760_web_audio_engine.test.mjs tests/s760_object_graph.test.mjs tests/s760_fm1_surface.test.mjs"
   }
 }
