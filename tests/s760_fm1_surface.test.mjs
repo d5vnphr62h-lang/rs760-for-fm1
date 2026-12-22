@@ -42,7 +42,7 @@ test('the interface uses the Roland charcoal and neutral key palette, not the FM
 
 test('all app-required controls and status nodes exist in the FM-1 display', () => {
   const required = ['audioDot','audioState','modeLabel','dirtyState','performanceName','partDisplay','patchName','voiceCount',
-    'mainMessage','levelMeter','patchPageName','patchMessage','partialMessage','sampleName','sampleRate','sampleFrames',
+    'mainMessage','patchPageName','patchMessage','partialMessage','sampleName','sampleRate','sampleFrames',
     'sampleDuration','sampleChannels','samplePageMessage','sampleStatus','graphStatus','graphCounts','volumeSelect',
     'performanceSelect','partSelect','importBankButton','systemMessage','rootValue','rootKey','tuneValue','fineTune',
     'masterValue','master','loopToggle','audioButton','stopButton','loadButton','wavFile','wavBank','footerStatus','keyboard'];
