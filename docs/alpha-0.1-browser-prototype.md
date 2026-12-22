@@ -17,7 +17,7 @@ The 27 virtual keys are all musical input (MIDI notes 60–86). They are not rep
 5. Releasing the key applies a short amplitude release; All Notes Off retires all voices.
 6. Optional whole-file looping and master gain are available.
 
-The browser renderer uses Web Audio API and supports mono or stereo WAV decoding. It has a four-voice cap and release-first/oldest-first voice stealing. Playback-rate transposition is calculated from MIDI note and root key.
+The browser renderer uses Web Audio API and accepts decoded mono or stereo WAV buffers. It has a four-voice cap by default and release-first/oldest-first voice stealing. Playback-rate transposition is calculated from MIDI note and root key. The engine validates voice-count and release-time configuration, finite master gain, and decoded PCM dimensions before making the buffer resident.
 
 ## Important fidelity boundary
 
@@ -41,4 +41,4 @@ No build step or external runtime dependency is required.
 - The voice allocator never exceeds four active voices and steals a releasing voice first.
 - No physical MIDI, USB, BLE, firmware, or flash behavior is required or simulated.
 
-Host unit tests cover pure keyboard, pitch and voice-allocation helpers. Manual browser and device tests are still required for actual audio output, touch handling, import behavior and mobile browser compatibility.
+Host unit tests cover keyboard, pitch and voice-allocation helpers plus a mocked Web Audio context for WAV decode, playback-rate, loop, release, voice stealing, master gain and All Notes Off. These mocks do not render audible sound. Manual browser and device tests are still required for actual audio output, touch handling, import behavior and mobile browser compatibility. The explicit desktop Chrome / iOS Safari / Android Chrome test matrix is in [alpha-0.1-manual-browser-smoke-matrix.md](alpha-0.1-manual-browser-smoke-matrix.md); all physical-device rows remain Not run.
