@@ -13,14 +13,15 @@ The 27 virtual keys are all musical input (MIDI notes 60–86). They are not rep
 1. User selects a local WAV file.
 2. The browser decodes it into a resident `AudioBuffer`; file bytes are not uploaded.
 3. The user enables browser audio if required by autoplay policy.
-4. A virtual key starts a sample voice at the selected root key and fine-tune setting.5. Releasing the key applies a short amplitude release; All Notes Off retires all voices.
+4. A virtual key starts a sample voice at the selected root key and fine-tune setting.
+5. Releasing the key applies a short amplitude release; All Notes Off retires all voices.
 6. Optional whole-file looping and master gain are available.
 
 The browser renderer uses Web Audio API and supports mono or stereo WAV decoding. It has a four-voice cap and release-first/oldest-first voice stealing. Playback-rate transposition is calculated from MIDI note and root key.
 
 ## Important fidelity boundary
 
-This browser proof is not yet a faithful S-760 reconstruction. It does not decode the Roland `waves760.sdkd` disk image, reconstruct Volume → Performance → Patch → Partial → Sample objects, implement key/velocity zones, SMT mixing, TVF/TVA/LFO, Roland loop metadata, or parse S7PG. The current sample packer's S7PG page is explicitly a draft and has no corresponding firmware playback parser. No supplied audio sample has yet been independently extracted and auditioned; Alpha 0.1 therefore imports a user-selected WAV for the first audible test.
+This browser proof is not yet a faithful S-760 reconstruction. It does not decode the Roland `waves760.sdk` disk image, reconstruct Volume → Performance → Patch → Partial → Sample objects, implement key/velocity zones, SMT mixing, TVF/TVA/LFO, Roland loop metadata, or parse S7PG. The current sample packer's S7PG page is explicitly a draft and has no corresponding firmware playback parser. No supplied audio sample has yet been independently extracted and auditioned; Alpha 0.1 therefore imports a user-selected WAV for the first audible test.
 
 The browser AudioBuffer renderer is a test harness, not a port of `firmware/common/s760_pcm.c`. A later integration should compare browser output and the portable C engine using identical deterministic PCM fixtures before claiming parity.
 
