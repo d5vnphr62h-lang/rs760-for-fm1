@@ -13,6 +13,7 @@ let selectedVolume = 0;
 let selectedPerformance = 0;
 let selectedPart = 1;
 const sampleBank = new Map();
+const decodedSampleBank = new Map();
 
 function setMessage(message) {
   $('mainMessage').textContent = message;
@@ -75,6 +76,8 @@ async function initializeObjectGraph() {
     $('mainMessage').textContent = 'SELECT A PART AND IMPORT ITS ORIGINAL WAV FILES';
   } catch (error) {
     $('graphStatus').textContent = `GRAPH UNAVAILABLE: ${error.message}`;
+    $('mainMessage').textContent = 'CD-ROM INDEX UNAVAILABLE · CHECK DISK PAGE';
+    $('footerStatus').textContent = 'INDEX ERROR';
   }
 }
 function resolveKeyboardSample(note) {
@@ -107,7 +110,13 @@ function renderKeyboard() {
             setMessage(resolved?.partial ? `NO SAMPLE ASSIGNED · ${resolved.partial.name}` : 'NO PARTIAL ASSIGNED FOR THIS KEY');
             return;
           }
-          const buffer = sampleBank.get(resolved.sampleIndex);
+          let buffer = decodedSampleBank.get(resolved.sampleIndex);
+          const sampleFile = sampleBank.get(resolved.sampleIndex);
+          if (!buffer && sampleFile) {
+            setMessage(`DECODING ${sampleFile.name}`);
+            buffer = await engine.decodeSample(await sampleFile.arrayBuffer());
+            decodedSampleBank.set(resolved.sampleIndex, buffer);
+          }
           if (!buffer) {
             setMessage(`IMPORT ${sampleWavFilename(resolved.sample, resolved.sampleIndex)}`);
             return;
@@ -144,36 +153,58 @@ function showPage(mode) {
 async function importWavFiles(files) {
   if (!files?.length) return;
   const list = [...files];
-  let loaded = 0, unmatched = [];
+  let mapped = 0;
+  const unmatched = [];
+  const auditionFiles = [];
   for (const file of list) {
-    if (!/\.wav$/i.test(file.name) && file.type !== 'audio/wav' && file.type !== 'audio/x-wav') {
-      unmatched.push(file.name); continue;
+    if (!/\\.wav$/i.test(file.name) && file.type !== 'audio/wav' && file.type !== 'audio/x-wav') {
+      unmatched.push(file.name);
+      continue;
     }
+    const sampleIndex = objectGraph?.samples.findIndex((sample, index) =>
+      sampleWavFilename(sample, index).toLowerCase() === file.name.toLowerCase()) ?? -1;
+    if (sampleIndex >= 0) {
+      sampleBank.set(sampleIndex, file);
+      decodedSampleBank.delete(sampleIndex);
+      mapped++;
+    } else {
+      auditionFiles.push(file);
+      unmatched.push(file.name);
+    }
+    $('graphStatus').textContent = `INDEXING FILES · ${mapped} MAPPED · ${unmatched.length} UNMATCHED`;
+  }
+  if (auditionFiles.length === 1 && mapped === 0) {
     try {
+      const file = auditionFiles[0];
       const buffer = await engine.decodeSample(await file.arrayBuffer());
-      const sampleIndex = objectGraph?.samples.findIndex((sample, index) => sampleWavFilename(sample, index) === file.name) ?? -1;
-      if (sampleIndex >= 0) sampleBank.set(sampleIndex, buffer);
-      else {
-        engine.buffer = buffer;
-        sampleInfo = { duration: buffer.duration, sampleRate: buffer.sampleRate, frames: buffer.length, channels: buffer.numberOfChannels, name: file.name };
-      }
-      loaded++;
-    } catch (error) { unmatched.push(`${file.name}: ${error.message}`); }
+      engine.buffer = buffer;
+      sampleInfo = { duration: buffer.duration, sampleRate: buffer.sampleRate, frames: buffer.length, channels: buffer.numberOfChannels, name: file.name };
+      $('sampleName').textContent = file.name.toUpperCase().slice(0, 28);
+      $('sampleChannels').textContent = String(sampleInfo.channels);
+      $('sampleRate').textContent = `${sampleInfo.sampleRate} HZ`;
+      $('sampleFrames').textContent = sampleInfo.frames.toLocaleString();
+      $('sampleDuration').textContent = `${sampleInfo.duration.toFixed(2)} S`;
+      $('sampleStatus').textContent = 'AUDITION WAV READY';
+      $('graphStatus').textContent = `WAV DECODED · ${(file.size / 1048576).toFixed(2)} MB · AUDITION ONLY`;
+      $('mainMessage').textContent = 'SINGLE WAV READY · PRESS A MUSICAL KEY';
+      setAudioState(true);
+      showPage('performance');
+      return;
+    } catch (error) {
+      $('graphStatus').textContent = `WAV DECODE FAILED · ${error.message}`;
+      return;
+    }
   }
-  if (loaded) {
-    $('sampleName').textContent = list[0].name.toUpperCase().slice(0, 28);
-    $('sampleStatus').textContent = `SAMPLE BANK: ${sampleBank.size} / ${objectGraph?.samples.length || 0}`;
-    $('sampleChannels').textContent = sampleInfo ? String(sampleInfo.channels) : 'BANK';
-    $('sampleRate').textContent = sampleInfo ? `${sampleInfo.sampleRate} HZ` : 'MIXED';
-    $('sampleFrames').textContent = sampleInfo ? sampleInfo.frames.toLocaleString() : '—';
-    $('sampleDuration').textContent = sampleInfo ? `${sampleInfo.duration.toFixed(2)} S` : '—';
-    $('graphStatus').textContent = `${loaded} WAV FILE(S) DECODED · ${sampleBank.size} GRAPH SAMPLE(S) MAPPED${unmatched.length ? ` · ${unmatched.length} UNMATCHED` : ''}`;
-    $('mainMessage').textContent = sampleBank.size ? 'ORIGINAL SAMPLE BANK READY FOR GRAPH PLAYBACK' : 'WAV AUDITION BUFFER READY';
-    setAudioState(true);
-    showPage('performance');
-  } else {
-    $('graphStatus').textContent = `NO WAV FILES DECODED · ${unmatched.slice(0, 2).join('; ')}`;
-  }
+  $('sampleStatus').textContent = `SAMPLE BANK · ${sampleBank.size} / ${objectGraph?.samples.length || '?'} FILES MAPPED`;
+  $('sampleName').textContent = sampleBank.size ? 'BANK FILES INDEXED' : 'NO SAMPLE';
+  $('sampleChannels').textContent = 'LAZY';
+  $('sampleRate').textContent = 'ON KEY';
+  $('sampleFrames').textContent = '—';
+  $('sampleDuration').textContent = '—';
+  $('graphStatus').textContent = `${mapped} WAV FILE(S) MAPPED · DECODED ON FIRST KEY PRESS${unmatched.length ? ` · ${unmatched.length} UNMATCHED` : ''}`;
+  $('mainMessage').textContent = sampleBank.size ? 'SAMPLE FILES READY · FIRST NOTE DECODES PCM' : 'NO MATCHING WAV FILES · CHECK FILENAMES';
+  $('footerStatus').textContent = sampleBank.size ? `${sampleBank.size} FILES READY` : 'NO PCM FILES MAPPED';
+  if (sampleBank.size) showPage('performance');
 }
 // Render the musical keys before wiring optional controls. A missing optional
 // control must never prevent the FM-1 keyboard from being constructed.
