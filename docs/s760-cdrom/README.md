@@ -1,12 +1,11 @@
 # S-760 CD-ROM extraction baseline
 
-Status: research artifact / host-side extraction only. This is not a firmware implementation and is not yet a complete S-760 object-graph reconstruction.
+Status: metadata extraction, full object-relationship decoding and browser runtime integration. This is not hardware validation or a complete S-760 synthesis implementation.
 
 ## Source image
 
 - Source: `CDROM2.iso`
 - Media signature: `S770 MR25A`
-- Media code: `0` (SCSI/CD-ROM)
 - System text: `S-760 System Disk Ver. 2.24`
 - Image size: `606,709,760` bytes
 - SHA-256: `1e3e25be27366d9499927417cf9a8194cc66269bca263466ce576e26b8291618`
@@ -21,41 +20,50 @@ Status: research artifact / host-side extraction only. This is not a firmware im
 | Partials | 376 |
 | Samples | 562 |
 
-Volumes identified in the directory: K4 (KAWAI K4), U20 (Roland U-220), HS5 (Yamaha HS5), ABS (Analog Bass), VL (Yamaha PLG-VL), BST (B-Station), CRY (Crystal), NGH (NoteGraphica), SW8 (SuperWave P8), DRC (Drumatic).
+Volumes: K4 (KAWAI K4), U20 (Roland U-220), HS5 (Yamaha HS5), ABS (Analog Bass), VL (Yamaha PLG-VL), BST (B-Station), CRY (Crystal), NGH (NoteGraphica), SW8 (SuperWave P8), DRC (Drumatic).
+
+## Decoded object graph
+
+The full Volume → Performance → Patch → Partial → Sample graph has been decoded from the original ISO parameter records. See [object-graph-reconstruction.md](object-graph-reconstruction.md).
+
+- Volume → Performance: 10 valid references.
+- Performance → Patch: 93 valid Part assignments.
+- Patch key → Partial: 6,790 valid key assignments.
+- Partial → Sample: 614 valid sample-slot references.
+- All 10 Performances, 93 Patches, 376 Partials and 562 Samples are reachable.
+- Invalid references: 0. Orphan objects: 0.
+- All 1,051 parameter-record names match their directory entries.
+- Source ISO SHA-256 recomputed and confirmed.
+
+## Browser integration
+
+The standalone webplayer now loads a compact, metadata-only runtime graph from `web/data/s760-cdrom-graph.json.gz.b64`. It includes the original Volume/Performance/Part/Patch/Partial/Sample references and the original Patch key map (MIDI 21–108). The player preserves its 27 musical keys (MIDI 60–86) and resolves those notes through the selected Performance Part.
+
+The user can select a Volume, Performance and Part/Patch, then import the corresponding extracted WAV files as a local multi-file sample bank. WAV names are matched to the extraction convention (for example `001_K4_K4-BassDrum1.wav`). Audio bytes remain local to the browser and are not uploaded. The repository contains metadata only, not the extracted PCM.
+
+The browser currently auditions the first non-empty sample slot of the resolved Partial. This is a deliberate first playback slice: stereo pair semantics, multi-slot mixing, loop/release metadata, sample-rate correction and original Partial synthesis parameters are not yet implemented. Do not describe this as full S-760 playback fidelity.
 
 ## Sample extraction
 
-- 562 sample objects extracted to WAV.
-- PCM payload: 55,553,192 bytes.
-- PCM representation: 16-bit, little-endian, mono.
-- PCM bytes are copied from the image without normalization, resampling, de-emphasis or editing.
-- Sample rate is derived from the stored rate code using the candidate Roland rate table. Observed WAV rates: 44,100, 24,000, 32,000 and 22,050 Hz. This mapping remains provisional pending independent validation against hardware or a trusted reference image.
-- Original sample names, FAT chains, source offsets, sample parameters, loop/release points and per-sample PCM/WAV hashes are retained in the generated extraction manifest.
+- 562 WAV samples extracted; total PCM payload 55,553,192 bytes.
+- 16-bit little-endian mono PCM, copied without normalization, resampling, de-emphasis or editing.
+- Sample-rate-code mapping remains provisional.
+- Stereo L/R pairing remains provisional.
+- Loop and release fields are retained in the extraction manifest but not yet faithfully rendered.
+- The sample ZIP is not committed pending redistribution-rights review.
 
-## Validation performed
+## Validation
 
-- 562 / 562 sample directory records extracted.
-- FAT-chain errors: 0.
-- 6,100 distinct referenced clusters.
-- 376 Partial parameter records inspected.
-- Sample-reference fields inspected at byte offsets 16, 32, 48 and 64.
-- 614 resolved non-empty Partial-to-Sample references.
-- Unresolved or out-of-range references: 0.
-- The extracted ZIP passed its CRC integrity test and contains 562 WAV files plus manifest and README.
+- Metadata-only Python decoder: `tools/s760_cdrom_graph.py`.
+- Synthetic parser tests: `tests/test_s760_cdrom_graph.py`.
+- Browser object-graph tests: `tests/s760_object_graph.test.mjs`, including validation of the committed compressed runtime graph.
+- Web Audio tests cover per-note buffer selection, voice allocation, release and bounds.
+- No physical S-760 hardware validation is claimed.
 
-## Important limits
+## Next steps
 
-1. The CD-ROM sample parameter records are contiguous 48-byte records. This differs from the floppy sample-table layout. Do not reuse the floppy parser for CD-ROM records.
-2. Partial-to-Sample references are resolved, but complete Volume → Performance → Patch → Partial parameter semantics are not yet decoded.
-3. Stereo L/R pairing is a candidate interpretation based on paired sample names and Partial sample-reference slots; it still needs validation.
-4. Roland emphasis/de-emphasis behavior has not been applied or verified. The extracted WAVs are raw PCM containers, not a confirmed final tonal rendering.
-5. The generated sample ZIP is intentionally not committed to this repository at this stage. The original PCM may have third-party rights; repository redistribution should wait for a licensing/permission review. Metadata and validation notes are committed separately.
-6. No hardware writes, firmware changes, flash operations, merges or deployment actions were performed by this extraction.
-
-## Next engineering steps
-
-1. Decode and document Patch-to-Partial and Performance-to-Patch relationships.
-2. Validate sample-rate codes and de-emphasis against a trusted S-760 reference or hardware capture.
-3. Validate stereo-pair semantics and loop/release behavior.
-4. Add a parser test fixture using a legally distributable synthetic/minimal disk image.
-5. Integrate the resulting object model into the standalone webplayer without claiming full hardware fidelity.
+1. Confirm the runtime graph and sample-bank mapping on iOS Safari and Android Chrome.
+2. Implement all active sample slots with explicit provisional stereo/zone behavior, keeping L/R interpretation separate from proven facts.
+3. Decode sample root key, rate, loop and release fields into a documented sample model.
+4. Add loop/release-aware playback only after the raw fields are validated.
+5. Progress toward TVA, TVF, LFO and modulation using documented parameter decoders.
