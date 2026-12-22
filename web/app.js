@@ -175,8 +175,12 @@ async function importWavFiles(files) {
     $('graphStatus').textContent = `NO WAV FILES DECODED · ${unmatched.slice(0, 2).join('; ')}`;
   }
 }
+// Render the musical keys before wiring optional controls. A missing optional
+// control must never prevent the FM-1 keyboard from being constructed.
+renderKeyboard();
 $('loadButton').addEventListener('click', () => wavFile.click());
-$('importFromDisk').addEventListener('click', () => graphFile.click());
+const legacyImportButton = $('importFromDisk');
+if (legacyImportButton) legacyImportButton.addEventListener('click', () => graphFile.click());
 $('importBankButton').addEventListener('click', () => graphFile.click());
 wavFile.addEventListener('change', event => importWavFiles(event.target.files));
 graphFile.addEventListener('change', event => importWavFiles(event.target.files));
@@ -212,7 +216,6 @@ $('master').addEventListener('input', event => {
 });
 $('loopToggle').addEventListener('change', event => { engine.loopEnabled = event.target.checked; });
 document.querySelectorAll('.mode-button').forEach(button => button.addEventListener('click', () => showPage(button.dataset.mode)));
-renderKeyboard();
 showPage(activePage);
 setAudioState(false);
 setMessage('LOADING ORIGINAL S-760 CD-ROM OBJECT GRAPH');
