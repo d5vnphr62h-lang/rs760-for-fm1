@@ -1,0 +1,69 @@
+{
+  "format": "Roland S-7xx MR25A SCSI/CD-ROM",
+  "source": {
+    "file": "CDROM2.iso",
+    "size_bytes": 606709760,
+    "sha256": "1e3e25be27366d9499927417cf9a8194cc66269bca263466ce576e26b8291618",
+    "system": "S-760 System Disk Ver. 2.24"
+  },
+  "counts": {
+    "volumes": 10,
+    "performances": 10,
+    "patches": 93,
+    "partials": 376,
+    "samples": 562
+  },
+  "volume_names": [
+    "K4 :KAWAI K4",
+    "U20:Roland U220",
+    "HS5:Yamaha HS5",
+    "ABS:Analog Bass",
+    "VL :YAMAHA PLGVL",
+    "BST:B-Station",
+    "CRY:Crystal",
+    "NGH:NoteGraphica",
+    "SW8:SuperWave P8",
+    "DRC:Drumatic"
+  ],
+  "extraction": {
+    "pcm_bytes": 55553192,
+    "format": "16-bit little-endian mono PCM",
+    "sample_rates_hz": [
+      44100,
+      24000,
+      32000,
+      22050
+    ],
+    "rate_code_mapping": "provisional",
+    "fat_chain_errors": 0,
+    "distinct_clusters_referenced": 6100
+  },
+  "partial_sample_links": {
+    "partial_records_parsed": 376,
+    "field_offsets_bytes": [
+      16,
+      32,
+      48,
+      64
+    ],
+    "resolved_references": 614,
+    "unresolved_references": 0,
+    "unique_samples_referenced": 562
+  },
+  "archive": {
+    "filename": "S760CD_562_samples_ratecode.zip",
+    "sha256": "14f03de74af5123afb680d72fa9a688715dc924441f3d90e2be96a4091301029",
+    "wav_count": 562,
+    "zip_integrity_test": "PASS",
+    "committed_to_repo": false,
+    "reason": "PCM redistribution/licensing review pending"
+  },
+  "caveats": [
+    "No de-emphasis applied.",
+    "Sample-rate-code mapping remains provisional.",
+    "Complete Volume/Performance/Patch/Partial graph not decoded.",
+    "Stereo L/R interpretation remains provisional.",
+    "Not hardware-validated."
+  ],
+  "extraction_baseline": "2026-12-22"
+}
