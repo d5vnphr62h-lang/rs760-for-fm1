@@ -270,7 +270,7 @@ class ProtocolTests(unittest.TestCase):
             manifest.write_text(json.dumps({
                 "samples": [{"index": 1, "wav": "one.wav", "frames": 2, "bytes": 4}]
             }), encoding="utf-8")
-            with patch("s760_sample_pack.zipfile.ZipFile") as zip_open:
+            with patch("tools.s760_sample_pack.zipfile.ZipFile") as zip_open:
                 with self.assertRaises(PackError):
                     build_bank(manifest, wav_zip, [1], root / "out.s7bank")
                 zip_open.assert_not_called()
