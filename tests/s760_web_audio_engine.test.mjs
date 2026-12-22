@@ -76,7 +76,7 @@ test('sample voice uses root-key transposition, loop state, gain and a bounded r
   } finally { restore(); }
 });
 
-test('four-voice allocator steals a releasing voice before an active voice', async () => {
+test('voice allocator steals a releasing voice before an active voice', async () => {
   const restore = installAudioContext();
   try {
     const engine = new BrowserSampleEngine({ maxVoices: 2 });
