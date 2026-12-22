@@ -5,6 +5,7 @@ import struct
 import wave
 import tempfile
 import unittest
+from unittest.mock import patch
 import warnings
 import zipfile
 import zlib
@@ -31,7 +32,7 @@ def valid_slot():
     return bytes(image)
 
 from tools.s760_sample_pack import (
-    MAX_MANIFEST_BYTES, MAX_WAV_FILE_BYTES, MAX_ZIP_ENTRIES, PackError, build_bank,
+    MAX_MANIFEST_BYTES, MAX_WAV_FILE_BYTES, MAX_ZIP_ARCHIVE_BYTES, MAX_ZIP_ENTRIES, PackError, build_bank,
     validate_loop_metadata as validate_packer_loop_metadata,
 )
 
@@ -239,6 +240,21 @@ class ProtocolTests(unittest.TestCase):
             self.assertEqual(result["source_manifest_sha256"],
                              hashlib.sha256(manifest.read_bytes()).hexdigest())
             self.assertTrue(output.exists())
+
+    def test_sample_packer_rejects_oversized_zip_before_parsing_directory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            wav_zip = root / "oversized.zip"
+            with wav_zip.open("wb") as archive_file:
+                archive_file.truncate(MAX_ZIP_ARCHIVE_BYTES + 1)
+            manifest = root / "manifest.json"
+            manifest.write_text(json.dumps({
+                "samples": [{"index": 1, "wav": "one.wav", "frames": 2, "bytes": 4}]
+            }), encoding="utf-8")
+            with patch("s760_sample_pack.zipfile.ZipFile") as zip_open:
+                with self.assertRaises(PackError):
+                    build_bank(manifest, wav_zip, [1], root / "out.s7bank")
+                zip_open.assert_not_called()
 
     def test_sample_packer_rejects_excessive_zip_entry_count(self):
         with tempfile.TemporaryDirectory() as tmp:
