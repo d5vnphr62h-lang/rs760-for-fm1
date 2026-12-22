@@ -21,11 +21,18 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - name: Syntax-check browser instrument modules
         run: |
           node --check web/app.js
           node --check web/s760-web-engine.js
-      - name: Run browser-engine and mocked Web Audio tests
+          node --check web/s760-object-graph.js
+      - name: Run browser-engine and object-graph tests
         run: npm run test:web
+      - name: Run MR25A CD-ROM graph decoder tests
+        run: python -m unittest discover -s tests -p 'test_s760_cdrom_graph.py' -v
       - name: Run portable PCM, key-state and sample-packer host tests
         run: sh tests/run_s760_pcm_tests.sh
