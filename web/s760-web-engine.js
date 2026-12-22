@@ -24,7 +24,7 @@ export function keyboardNotes(first = KEYBOARD_FIRST_NOTE, count = KEYBOARD_NOTE
 }
 export function noteName(note) {
   const names = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
-  return \`\${names[note % 12]}\${Math.floor(note / 12) - 1}\`;
+  return `${names[note % 12]}${Math.floor(note / 12) - 1}`;
 }
 export function chooseVoiceToSteal(voices) {
   if (!Array.isArray(voices) || voices.length === 0) return -1;
