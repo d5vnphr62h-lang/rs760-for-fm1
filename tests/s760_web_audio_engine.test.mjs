@@ -123,3 +123,15 @@ test('constructor and decoded sample contracts reject invalid limits and non-ste
     await assert.rejects(engine.loadArrayBuffer(new ArrayBuffer(16)), /mono or stereo/);
   } finally { restore(); }
 });
+
+test('graph playback can select an independent sample buffer and root key per note', async () => {
+  const restore = installAudioContext();
+  try {
+    const engine = new BrowserSampleEngine();
+    await engine.loadArrayBuffer(new ArrayBuffer(16));
+    const graphSample = { duration: 2, sampleRate: 44100, length: 88200, numberOfChannels: 1 };
+    const voice = engine.noteOn(60, 100, graphSample, 72);
+    assert.equal(voice.source.buffer, graphSample);
+    assert.equal(voice.source.playbackRate.value, 0.5);
+  } finally { restore(); }
+});
