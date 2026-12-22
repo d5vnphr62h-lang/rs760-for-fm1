@@ -60,7 +60,7 @@
                 </section>
                 <section class="screen-page" data-page="patch"><div class="screen-heading"><span>PATCH</span><strong id="patchPageName">S-760 KEYMAP</strong></div><p>Patch key zones resolve to Partials and Samples from the original disk metadata.</p><div class="screen-message" id="patchMessage">SELECT A PERFORMANCE PART</div></section>
                 <section class="screen-page" data-page="partial"><div class="screen-heading"><span>PARTIAL</span><strong>PCM PLAYBACK</strong></div><p>Partial sample slots and key-zone assignments.</p><div class="screen-message" id="partialMessage">NO SAMPLE ASSIGNED</div></section>
-                <section class="screen-page" data-page="sample"><div class="screen-heading"><span>SAMPLE BANK</span><strong id="sampleName">NO SAMPLE</strong></div><div class="sample-stats"><span>RATE <b id="sampleRate">—</b></span><span>FRAMES <b id="sampleFrames">—</b></span><span>LENGTH <b id="sampleDuration">—</b></span><span>CHANNELS <b id="sampleChannels">—</b></span></div><div class="screen-message" id="sampleStatus">SAMPLE BANK: EMPTY</div></section>
+                <section class="screen-page" data-page="sample"><div class="screen-heading"><span>SAMPLE BANK</span><strong id="sampleName">NO SAMPLE</strong></div><div class="sample-stats"><span>RATE <b id="sampleRate">—</b></span><span>FRAMES <b id="sampleFrames">—</b></span><span>LENGTH <b id="sampleDuration">—</b></span><span>CHANNELS <b id="sampleChannels">—</b></span></div><div class="screen-message" id="samplePageMessage">SAMPLE BANK: EMPTY</div></section>
                 <section class="screen-page" data-page="disk">
                   <div class="screen-heading"><span>DISK / VOLUME</span><strong>CD-ROM INDEX</strong></div>
                   <div class="graph-selectors">
@@ -74,7 +74,7 @@
                 </section>
                 <section class="screen-page" data-page="system"><div class="screen-heading"><span>SYSTEM</span><strong>BROWSER AUDIO</strong></div><p>Audio is rendered locally with Web Audio. CD-ROM metadata and PCM sample files are separate resources.</p><div class="screen-message" id="systemMessage">AUDIO CONTEXT NOT STARTED</div></section>
               </div>
-              <div class="screen-bottom"><span id="sampleStatusBar">SAMPLE BANK · EMPTY</span><span id="footerStatus">INDEX PENDING</span></div>
+              <div class="screen-bottom"><span id="sampleStatus">SAMPLE BANK · EMPTY</span><span id="footerStatus">INDEX PENDING</span></div>
             </section>
             <div class="screen-actions">
               <button id="audioButton" class="screen-action primary">ENABLE AUDIO</button>
