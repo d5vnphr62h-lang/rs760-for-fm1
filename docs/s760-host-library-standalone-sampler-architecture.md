@@ -205,3 +205,11 @@ This architecture is considered implemented only when all of the following are d
 - The 27 keys remain musical input.
 - The audio callback performs no storage I/O, dynamic allocation or blocking operations.
 - Target RAM, audio timing, cache behavior and storage latency are recorded for the tested firmware/board revision.
+
+
+## Follow-up implementation notes (2026-12-23)
+
+- The committed Base64 runtime graph was inspected directly on the Alpha branch: the stored payload is 13,475 characters (not divisible by four), whereas the recorded generated payload length is 13,476. This is a confirmed truncation/integrity defect; do not treat the runtime graph as fixed until it is regenerated from the pinned source ISO and the gzip/JSON/source-hash tests pass.
+- The webplayer chassis previously used a fixed 1200 × 675 stage without viewport fitting. The app now computes a uniform scale from the usable viewport on startup, resize and orientation change.
+- Decoded sample buffers are now held in an eight-entry LRU cache. Original File objects remain available in the sample bank and can be decoded again on demand. Active voices retain their AudioBuffer references when a cache entry is evicted.
+- The FM-1-inspired chassis and the physical device display are distinct presentation targets: browser layout fitting does not imply a firmware LCD implementation. The 240 × 240 firmware UI requires a separate target-specific screen/menu implementation and hardware validation.
