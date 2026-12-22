@@ -51,6 +51,7 @@ test('committed CD-ROM runtime graph decompresses and validates against source i
   assert.equal(validateS760ObjectGraph(graph), true);
   assert.deepEqual(graph.counts, { volumes: 10, performances: 10, patches: 93, partials: 376, samples: 562 });
   assert.equal(graph.source_sha256, '1e3e25be27366d9499927417cf9a8194cc66269bca263466ce576e26b8291618');
-  assert.ok(graph.patches.every(patch => patch.key_zones.every(([start, end]) => start >= 60 && end <= 86)));
+  assert.ok(graph.patches.some(patch => patch.key_zones.some(([start, end]) => start < 60 || end > 86)));
+  assert.equal(sampleWavFilename(graph.samples[0], 0), '001_K4_K4-BassDrum1.wav');
   assert.equal(resolveSampleForNote(graph, { volumeIndex: 0, performanceIndex: 0, part: 1 }, 60).sample.name, 'K4 :K4-HiBongo');
 });
