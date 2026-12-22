@@ -244,6 +244,10 @@ def exchange(port: MidiTransport, frame: bytes, session: int, seq: int,
             payload_offset = _get7(payload[1:4])
             if command == NAK:
                 if payload[0] in retryable_nak_statuses:
+                    if offset != accepted_offset or payload_offset != accepted_offset:
+                        raise ProtocolError(
+                            "retryable NAK header and payload offsets must both match expected accepted offset"
+                        )
                     last_retryable_nak = payload[0]
                     break
                 raise ProtocolError(f"device NAK status={payload[0]}, offset={offset}")
