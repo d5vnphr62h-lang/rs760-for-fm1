@@ -14,6 +14,30 @@ let selectedPerformance = 0;
 let selectedPart = 1;
 const sampleBank = new Map();
 const decodedSampleBank = new Map();
+const MAX_DECODED_SAMPLES = 8;
+
+function getCachedSample(index) {
+  const buffer = decodedSampleBank.get(index);
+  if (!buffer) return null;
+  decodedSampleBank.delete(index);
+  decodedSampleBank.set(index, buffer);
+  return buffer;
+}
+function cacheDecodedSample(index, buffer) {
+  decodedSampleBank.delete(index);
+  decodedSampleBank.set(index, buffer);
+  while (decodedSampleBank.size > MAX_DECODED_SAMPLES) {
+    const oldest = decodedSampleBank.keys().next().value;
+    decodedSampleBank.delete(oldest);
+  }
+}
+function fitStage() {
+  const viewport = $('viewport');
+  const stage = $('stage');
+  if (!viewport || !stage) return;
+  const scale = Math.min(viewport.clientWidth / 1200, viewport.clientHeight / 675);
+  stage.style.transform = `scale(${Math.max(0.1, scale)})`;
+}
 
 function setMessage(message) {
   $('mainMessage').textContent = message;
@@ -110,12 +134,12 @@ function renderKeyboard() {
             setMessage(resolved?.partial ? `NO SAMPLE ASSIGNED · ${resolved.partial.name}` : 'NO PARTIAL ASSIGNED FOR THIS KEY');
             return;
           }
-          let buffer = decodedSampleBank.get(resolved.sampleIndex);
+          let buffer = getCachedSample(resolved.sampleIndex);
           const sampleFile = sampleBank.get(resolved.sampleIndex);
           if (!buffer && sampleFile) {
             setMessage(`DECODING ${sampleFile.name}`);
             buffer = await engine.decodeSample(await sampleFile.arrayBuffer());
-            decodedSampleBank.set(resolved.sampleIndex, buffer);
+            cacheDecodedSample(resolved.sampleIndex, buffer);
           }
           if (!buffer) {
             setMessage(`IMPORT ${sampleWavFilename(resolved.sample, resolved.sampleIndex)}`);
@@ -206,6 +230,10 @@ async function importWavFiles(files) {
   $('footerStatus').textContent = sampleBank.size ? `${sampleBank.size} FILES READY` : 'NO PCM FILES MAPPED';
   if (sampleBank.size) showPage('performance');
 }
+fitStage();
+window.addEventListener('resize', fitStage, { passive: true });
+window.addEventListener('orientationchange', () => window.requestAnimationFrame(fitStage), { passive: true });
+
 // Render the musical keys before wiring optional controls. A missing optional
 // control must never prevent the FM-1 keyboard from being constructed.
 renderKeyboard();
