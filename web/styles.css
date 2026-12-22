@@ -16,7 +16,7 @@ button{touch-action:manipulation}
  width:1200px;height:675px;padding:22px 30px 16px;border:2px solid #50545a;border-radius:34px;
  background:radial-gradient(120% 90% at 50% 0%,#34383d 0%,#25292e 48%,#171a1e 100%);
  box-shadow:0 24px 60px #000d,inset 0 2px 3px #ffffff20,inset 0 -4px 12px #000b;
- display:grid;grid-template-rows:48px 368px 190px 18px;gap:7px;overflow:hidden;
+ display:grid;grid-template-rows:44px 360px 178px 16px;gap:6px;overflow:hidden;
 }
 .chassis-header{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #53585f;padding:0 4px 8px}
 .brand-lockup{display:flex;align-items:center;gap:12px;letter-spacing:.15em}
@@ -24,8 +24,8 @@ button{touch-action:manipulation}
 .brand-lockup strong,.brand-lockup small{display:block}.brand-lockup strong{font-size:18px}.brand-lockup small{font-size:10px;color:#b3b7bd;letter-spacing:.22em;margin-top:4px}
 .hardware-state{display:flex;align-items:center;gap:10px;color:#c0c4c9;font-size:11px;letter-spacing:.14em}.hardware-state b{height:18px;width:1px;background:#626870}
 .status-dot{width:9px;height:9px;border-radius:50%;background:#777d84}.status-dot.on{background:#e2e5e8;box-shadow:0 0 10px #e2e5e855}
-.top-deck{height:368px;display:grid;grid-template-columns:274px 294px 1fr;column-gap:24px;align-items:start}
-.left-bank,.right-bank{height:368px;display:flex;flex-direction:column;justify-content:space-between;padding:8px 4px}
+.top-deck{height:360px;display:grid;grid-template-columns:274px 294px 1fr;column-gap:24px;align-items:start}
+.left-bank,.right-bank{height:360px;display:flex;flex-direction:column;justify-content:space-between;padding:8px 4px}
 .knob-grid{display:grid;grid-template-columns:1fr 1fr;row-gap:32px;column-gap:18px;justify-items:center}
 .right-knobs{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;justify-items:center;padding-top:8px}
 .knob-unit{display:flex;flex-direction:column;align-items:center;gap:9px;min-width:0}
@@ -72,7 +72,7 @@ button{touch-action:manipulation}
 .screen-actions .screen-action{font-size:7px;padding:3px 2px}
 .function-plate{display:grid;grid-template-columns:repeat(4,1fr);gap:10px 8px;padding:18px 10px;background:linear-gradient(180deg,#20252a,#15191d);border:1px solid #4d555e;border-radius:8px;box-shadow:inset 0 1px #ffffff15}
 .function-plate span{height:38px;display:grid;place-items:center;border:1px solid #5b636d;border-radius:5px;background:linear-gradient(180deg,#363c43,#20252b);box-shadow:0 3px 4px #0009;color:#f0f1f2;font-size:11px;letter-spacing:.1em}
-.keybed-well{height:190px;border:2px solid #555c65;border-radius:12px;background:linear-gradient(180deg,#272c32,#171b20);padding:10px 12px 12px;display:flex;flex-direction:column;gap:8px}
+.keybed-well{height:178px;border:2px solid #555c65;border-radius:12px;background:linear-gradient(180deg,#272c32,#171b20);padding:10px 12px 12px;display:flex;flex-direction:column;gap:8px}
 .keybed-heading{display:flex;justify-content:space-between;color:#e3e6e9;font-size:10px;letter-spacing:.16em}
 .keyboard{height:145px;position:relative;flex:1;background:#080a0c;border:1px solid #747c85;border-radius:5px;overflow:hidden;touch-action:none;user-select:none}
 .key{position:absolute;top:0;display:flex;align-items:flex-end;justify-content:center;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none;font-size:9px;font-weight:650;padding-bottom:7px}
