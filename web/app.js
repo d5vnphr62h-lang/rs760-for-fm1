@@ -22,10 +22,10 @@ function setMessage(message) {
 function setAudioState(active) {
   $('audioDot').classList.toggle('on', active);
   $('audioState').textContent = active ? 'AUDIO READY' : 'AUDIO STANDBY';
-  $('systemMessage').textContent = active ? \`AUDIO CONTEXT: \${engine.context?.sampleRate || 'READY'} HZ\` : 'AUDIO CONTEXT NOT STARTED';
+  $('systemMessage').textContent = active ? `AUDIO CONTEXT: ${engine.context?.sampleRate || 'READY'} HZ` : 'AUDIO CONTEXT NOT STARTED';
 }
 function updateVoiceCount() {
-  $('voiceCount').textContent = \`\${String(engine.voices.filter(voice => voice.active).length).padStart(2, '0')} / 04\`;
+  $('voiceCount').textContent = `${String(engine.voices.filter(voice => voice.active).length).padStart(2, '0')} / 04`;
 }
 function setSelectOptions(select, options, selected) {
   select.replaceChildren();
@@ -47,7 +47,7 @@ function renderGraphSelectors() {
   setSelectOptions($('volumeSelect'), objectGraph.volumes.map((item, index) => ({ value: index, label: item.name })), selectedVolume);
   setSelectOptions($('performanceSelect'), performances.map(index => ({ value: index, label: objectGraph.performances[index].name })), selectedPerformance);
   setSelectOptions($('partSelect'), performance.parts.map(([part, patchIndex]) => ({
-    value: part, label: \`PART \${String(part).padStart(2, '0')} · \${objectGraph.patches[patchIndex].name}\`,
+    value: part, label: `PART ${String(part).padStart(2, '0')} · ${objectGraph.patches[patchIndex].name}`,
   })), selectedPart);
   updateGraphDisplay();
 }
@@ -62,8 +62,8 @@ function updateGraphDisplay() {
   $('patchPageName').textContent = patch?.name.toUpperCase().slice(0, 30) || 'NO PATCH';
   $('patchMessage').textContent = patch ? `${patch.key_zones.length} KEY ZONES · MIDI 21–108` : 'NO PATCH ASSIGNED';
   $('patchName').textContent = patch?.name.toUpperCase().slice(0, 18) || 'NO PATCH';
-  $('graphStatus').textContent = \`\${volume.name} → \${performance.name} → PART \${selectedPart}\${patch ? \` → \${patch.name}\` : ''}\`;
-  $('graphCounts').textContent = \`\${objectGraph.counts.volumes} VOL · \${objectGraph.counts.performances} PERF · \${objectGraph.counts.patches} PATCH · \${objectGraph.counts.partials} PARTIAL · \${objectGraph.counts.samples} SAMPLE\`;
+  $('graphStatus').textContent = `${volume.name} → ${performance.name} → PART ${selectedPart}${patch ? ` → ${patch.name}` : ''}`;
+  $('graphCounts').textContent = `${objectGraph.counts.volumes} VOL · ${objectGraph.counts.performances} PERF · ${objectGraph.counts.patches} PATCH · ${objectGraph.counts.partials} PARTIAL · ${objectGraph.counts.samples} SAMPLE`;
 }
 async function initializeObjectGraph() {
   try {
@@ -74,7 +74,7 @@ async function initializeObjectGraph() {
     $('graphStatus').textContent = 'CD-ROM OBJECT GRAPH VALIDATED · PCM FILES NOT INCLUDED';
     $('mainMessage').textContent = 'SELECT A PART AND IMPORT ITS ORIGINAL WAV FILES';
   } catch (error) {
-    $('graphStatus').textContent = \`GRAPH UNAVAILABLE: \${error.message}\`;
+    $('graphStatus').textContent = `GRAPH UNAVAILABLE: ${error.message}`;
   }
 }
 function resolveKeyboardSample(note) {
@@ -88,12 +88,12 @@ function renderKeyboard() {
   for (const item of keyboardNotes()) {
     const key = document.createElement('button');
     key.type = 'button';
-    key.className = \`key \${item.black ? 'black' : 'white'}\`;
+    key.className = `key ${item.black ? 'black' : 'white'}`;
     key.textContent = item.label;
     key.dataset.note = String(item.note);
     const left = item.black ? item.whiteIndex * 6.25 - 1.7 : item.whiteIndex * 6.25;
-    key.style.left = \`\${left}%\`;
-    key.setAttribute('aria-label', \`\${item.label}, MIDI \${item.note}\`);
+    key.style.left = `${left}%`;
+    key.setAttribute('aria-label', `${item.label}, MIDI ${item.note}`);
     key.addEventListener('pointerdown', async event => {
       event.preventDefault();
       key.setPointerCapture?.(event.pointerId);
@@ -104,16 +104,16 @@ function renderKeyboard() {
         if (objectGraph) {
           const resolved = resolveKeyboardSample(item.note);
           if (!resolved?.sample) {
-            setMessage(resolved?.partial ? \`NO SAMPLE ASSIGNED · \${resolved.partial.name}\` : 'NO PARTIAL ASSIGNED FOR THIS KEY');
+            setMessage(resolved?.partial ? `NO SAMPLE ASSIGNED · ${resolved.partial.name}` : 'NO PARTIAL ASSIGNED FOR THIS KEY');
             return;
           }
           const buffer = sampleBank.get(resolved.sampleIndex);
           if (!buffer) {
-            setMessage(\`IMPORT \${sampleWavFilename(resolved.sample, resolved.sampleIndex)}\`);
+            setMessage(`IMPORT ${sampleWavFilename(resolved.sample, resolved.sampleIndex)}`);
             return;
           }
           engine.noteOn(item.note, 100, buffer, engine.rootKey);
-          $('partialMessage').textContent = \`\${resolved.partial.name} · \${resolved.sample.name}\`;
+          $('partialMessage').textContent = `${resolved.partial.name} · ${resolved.sample.name}`;
         } else if (engine.buffer) {
           engine.noteOn(item.note, 100);
         } else {
@@ -158,21 +158,21 @@ async function importWavFiles(files) {
         sampleInfo = { duration: buffer.duration, sampleRate: buffer.sampleRate, frames: buffer.length, channels: buffer.numberOfChannels, name: file.name };
       }
       loaded++;
-    } catch (error) { unmatched.push(\`\${file.name}: \${error.message}\`); }
+    } catch (error) { unmatched.push(`${file.name}: ${error.message}`); }
   }
   if (loaded) {
     $('sampleName').textContent = list[0].name.toUpperCase().slice(0, 28);
-    $('sampleStatus').textContent = \`SAMPLE BANK: \${sampleBank.size} / \${objectGraph?.samples.length || 0}\`;
+    $('sampleStatus').textContent = `SAMPLE BANK: ${sampleBank.size} / ${objectGraph?.samples.length || 0}`;
     $('sampleChannels').textContent = sampleInfo ? String(sampleInfo.channels) : 'BANK';
-    $('sampleRate').textContent = sampleInfo ? \`\${sampleInfo.sampleRate} HZ\` : 'MIXED';
+    $('sampleRate').textContent = sampleInfo ? `${sampleInfo.sampleRate} HZ` : 'MIXED';
     $('sampleFrames').textContent = sampleInfo ? sampleInfo.frames.toLocaleString() : '—';
-    $('sampleDuration').textContent = sampleInfo ? \`\${sampleInfo.duration.toFixed(2)} S\` : '—';
-    $('graphStatus').textContent = \`\${loaded} WAV FILE(S) DECODED · \${sampleBank.size} GRAPH SAMPLE(S) MAPPED\${unmatched.length ? \` · \${unmatched.length} UNMATCHED\` : ''}\`;
+    $('sampleDuration').textContent = sampleInfo ? `${sampleInfo.duration.toFixed(2)} S` : '—';
+    $('graphStatus').textContent = `${loaded} WAV FILE(S) DECODED · ${sampleBank.size} GRAPH SAMPLE(S) MAPPED${unmatched.length ? ` · ${unmatched.length} UNMATCHED` : ''}`;
     $('mainMessage').textContent = sampleBank.size ? 'ORIGINAL SAMPLE BANK READY FOR GRAPH PLAYBACK' : 'WAV AUDITION BUFFER READY';
     setAudioState(true);
     showPage('performance');
   } else {
-    $('graphStatus').textContent = \`NO WAV FILES DECODED · \${unmatched.slice(0, 2).join('; ')}\`;
+    $('graphStatus').textContent = `NO WAV FILES DECODED · ${unmatched.slice(0, 2).join('; ')}`;
   }
 }
 $('loadButton').addEventListener('click', () => wavFile.click());
@@ -203,12 +203,12 @@ $('rootKey').addEventListener('input', event => {
 });
 $('fineTune').addEventListener('input', event => {
   engine.fineTuneCents = Number(event.target.value);
-  $('tuneValue').textContent = \`\${engine.fineTuneCents > 0 ? '+' : ''}\${engine.fineTuneCents} ct\`;
+  $('tuneValue').textContent = `${engine.fineTuneCents > 0 ? '+' : ''}${engine.fineTuneCents} ct`;
 });
 $('master').addEventListener('input', event => {
   const value = Number(event.target.value);
   engine.setMasterGain(value / 100);
-  $('masterValue').textContent = \`\${value}%\`;
+  $('masterValue').textContent = `${value}%`;
 });
 $('loopToggle').addEventListener('change', event => { engine.loopEnabled = event.target.checked; });
 document.querySelectorAll('.mode-button').forEach(button => button.addEventListener('click', () => showPage(button.dataset.mode)));
