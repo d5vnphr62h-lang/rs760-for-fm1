@@ -10,6 +10,7 @@ on:
       - "firmware/common/s760_pcm.h"
       - "firmware/common/s760_key_state.h"
       - "firmware/fm1/s760_fm1_app.c"
+      - "firmware/fm1/s760_dinghy_entry.c"
       - "tools/s760_sample_pack.py"
       - "tests/**"
       - ".github/workflows/s760-pcm-host-tests.yml"
@@ -29,6 +30,8 @@ jobs:
         uses: actions/checkout@v4
       - name: Compile and run strict C99 tests
         run: sh tests/run_s760_pcm_tests.sh
+      - name: Check Dinghy entry wrapper contract
+        run: python3 tests/test_s760_dinghy_entry.py
       - name: Compile and run deterministic host benchmark
         run: sh tests/run_pcm_benchmark.sh
       - name: Compile and run AddressSanitizer / UndefinedBehaviorSanitizer
