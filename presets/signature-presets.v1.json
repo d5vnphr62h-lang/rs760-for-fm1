@@ -1,0 +1,82 @@
+{
+  "schema_version": 1,
+  "project": "roland-s760-fm1",
+  "status": "design_only",
+  "presets": [
+    {
+      "id": "REVOLUTION_760",
+      "name": "Revolution 760",
+      "status": "design_only_not_playable",
+      "inspiration_scope": {
+        "reference": "Revolution",
+        "permitted_attributes": ["tight electronic groove", "funky rhythmic energy", "prominent evolving filter movement"],
+        "prohibited_material": ["commercial master audio", "recognisable melody or arrangement", "unlicensed samples"]
+      },
+      "performance": { "id": "REV760_PERF", "parts": ["REV760_KIT", "REV760_BASS", "REV760_CHORD"] },
+      "layers": [
+        { "id": "REV760_KIT", "role": "percussive one-shot group", "patch_id": "REV760_KIT_PATCH", "partial_ids": ["REV760_KICK_PARTIAL", "REV760_SNARE_PARTIAL", "REV760_PERC_PARTIAL"], "notes": "Separate original dry transients; no fixed commercial loop." },
+        { "id": "REV760_BASS", "role": "plucked bass", "patch_id": "REV760_BASS_PATCH", "partial_ids": ["REV760_BASS_PARTIAL"], "notes": "Short original waveform or oscillator-rendered source." },
+        { "id": "REV760_CHORD", "role": "short chord stab", "patch_id": "REV760_CHORD_PATCH", "partial_ids": ["REV760_CHORD_PARTIAL"], "notes": "Original oscillator stack; short envelope." }
+      ],
+      "design_targets": [
+        { "target": "bass amplitude envelope", "proposal": "attack 0–5 ms; decay 120–260 ms; sustain 0–25%; release 40–100 ms", "implementation_status": "unmapped_unverified_design_guidance" },
+        { "target": "chord amplitude envelope", "proposal": "attack 2–15 ms; decay 180–450 ms", "implementation_status": "unmapped_unverified_design_guidance" },
+        { "target": "filter", "proposal": "proposed low-pass sweep 700 Hz–4.5 kHz; resonance 20–55%", "implementation_status": "unmapped_unverified_design_guidance" },
+        { "target": "modulation", "proposal": "LFO off by default; optional subtle filter movement", "implementation_status": "unmapped_unverified_design_guidance" }
+      ],
+      "source_material": { "policy": "original_or_rights_cleared_only", "assets": [], "provenance_required": true },
+      "runtime_claims": { "playable": false, "renderer": "not_implemented_or_not_qualified", "firmware_qualified": false },
+      "acceptance": ["All one-shots trigger without stuck notes.", "Bass remains intelligible over the intended key range.", "Filter movement is stable and bounded.", "All source material is original or rights-cleared."]
+    },
+    {
+      "id": "RUN_IN_BLACK",
+      "name": "Run in Black",
+      "status": "design_only_not_playable",
+      "inspiration_scope": {
+        "reference": "Men in Black theme",
+        "permitted_attributes": ["dark hybrid orchestral/electronic impact", "low-frequency foundation", "controlled upper-mid transient"],
+        "prohibited_material": ["film score recording", "recognisable score motif", "unlicensed samples"]
+      },
+      "performance": { "id": "RUNBLACK_PERF", "parts": ["RUNBLACK_LOW", "RUNBLACK_HIT", "RUNBLACK_PULSE"] },
+      "layers": [
+        { "id": "RUNBLACK_LOW", "role": "low impact and bass", "patch_id": "RUNBLACK_LOW_PATCH", "partial_ids": ["RUNBLACK_LOW_PARTIAL"], "notes": "Original sine/triangle-based impact with short pitch drop." },
+        { "id": "RUNBLACK_HIT", "role": "cinematic-style transient and body", "patch_id": "RUNBLACK_HIT_PATCH", "partial_ids": ["RUNBLACK_HIT_TRANSIENT", "RUNBLACK_HIT_BODY"], "notes": "Keep transient and sustained body independently controllable." },
+        { "id": "RUNBLACK_PULSE", "role": "restrained electronic pulse", "patch_id": "RUNBLACK_PULSE_PATCH", "partial_ids": ["RUNBLACK_PULSE_PARTIAL"], "notes": "Tempo sync is conditional on a verified clock implementation." }
+      ],
+      "design_targets": [
+        { "target": "low-layer envelope", "proposal": "attack 0–8 ms; decay 250–700 ms", "implementation_status": "unmapped_unverified_design_guidance" },
+        { "target": "hit envelope", "proposal": "transient attack 0–3 ms; body decay 350–900 ms; release 100–350 ms", "implementation_status": "unmapped_unverified_design_guidance" },
+        { "target": "pulse", "proposal": "1/8 or 1/16 gate only if tempo-clock support exists", "implementation_status": "unmapped_unverified_design_guidance" },
+        { "target": "filter", "proposal": "restrained low-pass or band-pass response; avoid harsh resonance", "implementation_status": "unmapped_unverified_design_guidance" }
+      ],
+      "source_material": { "policy": "original_or_rights_cleared_only", "assets": [], "provenance_required": true },
+      "runtime_claims": { "playable": false, "renderer": "not_implemented_or_not_qualified", "firmware_qualified": false },
+      "acceptance": ["Transient remains distinct from low-frequency body.", "Repeated notes do not accumulate uncontrolled release tails.", "Layered peak level remains bounded.", "No score recording or recognisable motif is used."]
+    },
+    {
+      "id": "WE_RUN_FREE",
+      "name": "We Run Free",
+      "status": "design_only_not_playable",
+      "inspiration_scope": {
+        "reference": "Hans Zimmer, Gladiator",
+        "permitted_attributes": ["spacious sustained texture", "string-like motion", "choir-like vowel colour", "slow emotional lift"],
+        "prohibited_material": ["soundtrack recording", "recognisable melody or arrangement", "unlicensed orchestral or choir samples"]
+      },
+      "performance": { "id": "WERUNFREE_PERF", "parts": ["WERUNFREE_STRINGS", "WERUNFREE_VOICE", "WERUNFREE_AIR"] },
+      "layers": [
+        { "id": "WERUNFREE_STRINGS", "role": "sustained string-like layer", "patch_id": "WERUNFREE_STRINGS_PATCH", "partial_ids": ["WERUNFREE_STRINGS_PARTIAL"], "notes": "Original evolving synthesis or rights-cleared source." },
+        { "id": "WERUNFREE_VOICE", "role": "choir-like vowel texture", "patch_id": "WERUNFREE_VOICE_PATCH", "partial_ids": ["WERUNFREE_VOICE_PARTIAL"], "notes": "Original oscillator/noise/formant design or rights-cleared source." },
+        { "id": "WERUNFREE_AIR", "role": "optional soft air layer", "patch_id": "WERUNFREE_AIR_PATCH", "partial_ids": ["WERUNFREE_AIR_PARTIAL"], "notes": "Omit if measured voice or memory budget is exceeded." }
+      ],
+      "design_targets": [
+        { "target": "amplitude envelope", "proposal": "attack 450–1,800 ms; sustain 70–100%; release 900–3,000 ms", "implementation_status": "unmapped_unverified_design_guidance" },
+        { "target": "filter", "proposal": "proposed cutoff region 1.2–6 kHz, tuned to source brightness", "implementation_status": "unmapped_unverified_design_guidance" },
+        { "target": "slow modulation", "proposal": "LFO 0.08–0.35 Hz at 1–8% depth", "implementation_status": "unmapped_unverified_design_guidance" },
+        { "target": "looping", "proposal": "short seamless sustain loop with separately controlled release", "implementation_status": "unmapped_unverified_design_guidance" }
+      ],
+      "source_material": { "policy": "original_or_rights_cleared_only", "assets": [], "provenance_required": true },
+      "runtime_claims": { "playable": false, "renderer": "not_implemented_or_not_qualified", "firmware_qualified": false },
+      "acceptance": ["Loop transition is inaudible at qualified rates and pitches.", "Note Off releases naturally and voices reach silence.", "Repeated chords remain within measured voice budget.", "No soundtrack recording or recognisable cue is used."]
+    }
+  ]
+}
