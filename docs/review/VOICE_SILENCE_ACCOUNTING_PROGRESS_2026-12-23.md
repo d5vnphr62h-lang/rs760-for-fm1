@@ -31,3 +31,7 @@ The test harness still needs to link the portable PCM implementation into the ap
 ## Test-runner action note — 2026-12-23
 
 Updated `tests/run_s760_pcm_tests.sh` in commit `d78aeb57cfb3cef18d164f7970d9772a2e1aa1ce` so both normal and explicit silent-build app tests link `firmware/common/s760_pcm.c` and `-lm`. This makes the app-level gate tests exercise the real portable PCM implementation rather than a stub.
+
+## CI sanitizer wiring note — 2026-12-23
+
+Updated `.github/workflows/s760-pcm-host-tests.yml` in commit `da9b2e98b3199964ceafad1d722588c42f5517e6`. Both normal and silent app integration tests now link the real PCM implementation and math library in the ASan/UBSan step, matching the strict host test runner. The workflow should now validate the same integration code on the exact branch head.
