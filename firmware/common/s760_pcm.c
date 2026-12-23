@@ -307,15 +307,6 @@ int s760_pcm_all_notes_off_channel(s760_pcm_engine_t *e, uint8_t channel)
     return released;
 }
 
-void s760_pcm_note_off(s760_pcm_engine_t *e, uint8_t note)
-{
-    uint32_t i;
-    if (e == NULL || e->output_rate_hz == 0u) return;
-    for (i = 0u; i < S760_PCM_MAX_VOICES; ++i)
-        if (e->voices[i].active && e->voices[i].note == note)
-            begin_release(e, &e->voices[i]);
-}
-
 void s760_pcm_all_notes_off(s760_pcm_engine_t *e)
 {
     uint32_t i;
