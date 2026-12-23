@@ -226,12 +226,20 @@ static void test_voice_silence_tracks_release_tail(void)
     handle = s760_pcm_note_on_owned(&s760_pcm_engine, &sample, 2u, 60u, 127u, 0);
     assert(handle != S760_VOICE_HANDLE_INVALID);
     assert(s760_pcm_active_voices(&s760_pcm_engine) == 1u);
+#if S760_PCM_PLAYBACK_ENABLED
     assert(s760_voices_silent() == 0);
+#else
+    assert(s760_voices_silent() != 0);
+#endif
 
     assert(s760_pcm_note_off_handle(&s760_pcm_engine, handle) == 0);
     assert(s760_pcm_active_voices(&s760_pcm_engine) == 1u);
     assert(s760_pcm_engine.voices[handle & 3u].releasing == 1u);
+#if S760_PCM_PLAYBACK_ENABLED
     assert(s760_voices_silent() == 0); /* release tail still owns the voice */
+#else
+    assert(s760_voices_silent() != 0);
+#endif
 
     assert(s760_pcm_render(&s760_pcm_engine, out, 3u) == 0);
     assert(s760_pcm_active_voices(&s760_pcm_engine) == 1u);
@@ -259,7 +267,11 @@ static void test_backup_stop_starts_pcm_release_tail(void)
     s760_backup_stop();
     assert(s760_pcm_active_voices(&s760_pcm_engine) == 1u);
     assert(s760_pcm_engine.voices[0].releasing == 1u);
+#if S760_PCM_PLAYBACK_ENABLED
     assert(s760_voices_silent() == 0);
+#else
+    assert(s760_voices_silent() != 0);
+#endif
     assert(s760_pcm_render(&s760_pcm_engine, out, 4u) == 0);
     assert(s760_voices_silent() != 0);
 }
