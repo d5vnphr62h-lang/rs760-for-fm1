@@ -46,7 +46,7 @@ jobs:
             -fsanitize=address,undefined -fno-omit-frame-pointer \
             tests/s760_app_key_test.c -o /tmp/s760_app_key_test_sanitized
           /tmp/s760_app_key_test_sanitized
-          cc -std=c99 -Wall -Wextra -Werror -pedantic -O1 -Wno-unused-function \\
-            -DS760_PCM_PLAYBACK_ENABLED=0 -fsanitize=address,undefined -fno-omit-frame-pointer \\
+          cc -std=c99 -Wall -Wextra -Werror -pedantic -O1 -Wno-unused-function \
+            -DS760_PCM_PLAYBACK_ENABLED=0 -fsanitize=address,undefined -fno-omit-frame-pointer \
             tests/s760_app_key_test.c -o /tmp/s760_app_key_test_silent_sanitized
           /tmp/s760_app_key_test_silent_sanitized
