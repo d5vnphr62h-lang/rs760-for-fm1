@@ -156,9 +156,12 @@ static void test_active_key_quick_tap_retires_old_before_new_pair(void)
 
 static void test_flash_write_gate_fails_closed_with_pcm_enabled(void)
 {
-    /* The test binary is built with S760_PCM_PLAYBACK_ENABLED=1. Until the
-     * real voice/release-tail counter exists, flash writes must stay blocked. */
+    /* Default builds fail closed; an explicitly silent build may opt out. */
+#if S760_PCM_PLAYBACK_ENABLED
     assert(s760_voices_silent() == 0);
+#else
+    assert(s760_voices_silent() != 0);
+#endif
 }
 
 static void test_backup_stop_releases_all_active_notes(void)
