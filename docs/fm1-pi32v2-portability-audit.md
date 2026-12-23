@@ -333,3 +333,18 @@ Branch: `work/s760-audit-remediation-2026-12-23`, based on the audited PR #2 hea
 - HTML audit corrections require locating the exact source artifact before editing it. No speculative claims about V15/V16 behavior or a shared instrument parameter table should be introduced.
 
 No firmware was flashed, no sample payload was committed, no licence was changed, and no PR was merged.
+
+
+### PI32v2 isolated PCM compile/link result — 2026-12-23
+
+The audit-remediation branch adds a pinned PI32v2 LLVM 23.1.7-2 compile/link probe for the production `firmware/common/s760_pcm.c` translation unit. The first run exposed a missing freestanding `string.h`; the PCM core was corrected to use a bounded local `zero_bytes()` helper instead of a libc `memset()` dependency.
+
+Verified:
+- PI32v2 clang 23.1.7, target `pi32v2`, CPU `ac791n`;
+- production PCM C file and probe compile and link successfully with `-ffreestanding -fno-builtin -nostartfiles -nolibc`;
+- final ELF has no undefined `__udivdi3`, `__umoddi3`, `__divdi3` or `__moddi3` references (the workflow fails if any are present);
+- linker map, ELF header, undefined-symbol report and disassembly are uploaded as CI artifact.
+
+Evidence: GitHub Actions run [51306379392](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51306379392), commit `66ab21cf11808786e3bbb26624bffea699612cf2`, PASS. Artifact: `s760-pi32v2-pcm-probe`.
+
+This closes only the isolated PCM translation-unit portability probe. It does **not** close the full Dinghy application build, SDK integration, final firmware image/RAM budget, callback placement/cycle timing, flash variant behavior or hardware audio validation. The minimal linker script is a probe-only layout and is not a flashable firmware layout.
