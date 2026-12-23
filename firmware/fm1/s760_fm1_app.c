@@ -425,6 +425,7 @@ static void s760_adjust(uint32_t knob, int32_t delta)
  * It never draws, calls platform_poll(), or echoes received MIDI. */
 static void s760_midi_drain(void)
 {
+    uint8_t st, d1, d2;
     while (midi_get(&st, &d1, &d2)) {
         if ((st & 0xF0u) == 0x90u && d2) {
             last_rx_note = d1;
