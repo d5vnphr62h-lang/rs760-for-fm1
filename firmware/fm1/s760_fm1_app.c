@@ -131,6 +131,7 @@ static uint8_t last_rx_note = 0;
 static uint8_t last_rx_channel = 0;
 static uint8_t midi_rx_seen = 0;
 static uint8_t screen_dirty = 1;
+static volatile uint8_t s760_lcd_idle_active;
 
 static const char *const mode_name[S760_MODE_COUNT] = {
     "PERFORMANCE", "PATCH", "PARTIAL", "SAMPLE", "DISK", "SYSTEM"
@@ -242,6 +243,10 @@ static void s760_draw(void)
     char line[48];
     s760_part_t *p = &s760.parts[s760.selected_part];
 
+    /* LCD DMA may call the integration wrapper's idle hook while drawing.
+     * Clear dirty before drawing so MIDI received during DMA remains dirty. */
+    screen_dirty = 0u;
+    s760_lcd_idle_active = 1u;
     lcd_fill(0, 0, 240, 240, S760_BG);
     lcd_fill(0, 0, 240, 28, S760_PANEL);
     draw_text_box(6, 3, 170, &FONT_S, mode_name[s760.mode], S760_BRIGHT, 0);
@@ -335,7 +340,12 @@ static void s760_draw(void)
     lcd_fill(0, 204, 240, 36, S760_PANEL);
     s760_draw_line(208, "SEL:NEXT  EDIT:MODE", S760_WHITE);
     s760_draw_line(224, "HOME:PLAY  SAVE:STORE", S760_DIM);
-    screen_dirty = 0;
+    s760_lcd_idle_active = 0u;
+}
+
+static int s760_lcd_idle_allowed(void)
+{
+    return s760_lcd_idle_active != 0u;
 }
 
 /* This first slice intentionally produces no audio. The sampler renderer
@@ -409,6 +419,23 @@ static void s760_adjust(uint32_t knob, int32_t delta)
         *v = (uint8_t)(n < 0 ? 0 : n > 127 ? 127 : n);
     }
     s760_mark_dirty();
+}
+
+/* Shared by the normal main loop and the guarded LCD_IDLE callback.
+ * It never draws, calls platform_poll(), or echoes received MIDI. */
+static void s760_midi_drain(void)
+{
+    while (midi_get(&st, &d1, &d2)) {
+        if ((st & 0xF0u) == 0x90u && d2) {
+            last_rx_note = d1;
+            last_rx_channel = st & 0x0Fu;
+            midi_rx_seen = 1u;
+            screen_dirty = 1u;
+        } else if ((st & 0xF0u) == 0x80u ||
+                   ((st & 0xF0u) == 0x90u && d2 == 0u)) {
+            /* Note-off is consumed; no thru echo, to prevent MIDI loops. */
+        }
+    }
 }
 
 static void app_main(void)
@@ -510,17 +537,7 @@ static void app_main(void)
             if (step) s760_adjust(i, step);
         }
 
-        while (midi_get(&st, &d1, &d2)) {
-            if ((st & 0xF0u) == 0x90u && d2) {
-                last_rx_note = d1;
-                last_rx_channel = st & 0x0Fu;
-                midi_rx_seen = 1;
-                screen_dirty = 1;
-            } else if ((st & 0xF0u) == 0x80u ||
-                       ((st & 0xF0u) == 0x90u && d2 == 0u)) {
-                /* Note-off is consumed; no thru echo, to prevent MIDI loops. */
-            }
-        }
+        s760_midi_drain();
 
         if (s760.save_requested && s760_voices_silent()) {
             saved.magic = S760_SETTINGS_MAGIC;
