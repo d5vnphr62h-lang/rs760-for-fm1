@@ -16,6 +16,7 @@ on:
       - "firmware/fm1/s760_fm1_app.c"
       - "firmware/fm1/s760_dinghy_entry.c"
       - "tools/s760_sample_pack.py"
+      - "tools/generate_revolution760_sources.py"
       - "tests/**"
       - ".github/workflows/s760-pcm-host-tests.yml"
   pull_request:
@@ -37,7 +38,7 @@ jobs:
       - name: Validate signature preset design metadata
         run: |
           python3 tools/validate_signature_presets.py
-          python3 -m unittest tests/test_signature_presets.py
+          python3 -m unittest tests/test_signature_presets.py tests/test_revolution760_sources.py
       - name: Check Dinghy entry wrapper contract
         run: python3 tests/test_s760_dinghy_entry.py
       - name: Compile and run deterministic host benchmark
