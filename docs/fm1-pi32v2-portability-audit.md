@@ -370,3 +370,17 @@ Host integration test simulates MIDI arriving during draw and verifies:
 Evidence: host CI [51307041529](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51307041529), commit `6c3554e5abfc094b682b227327d1acc33cfe1597`, PASS including strict C99, benchmark and ASan/UBSan.
 
 Still open: the final Dinghy single-translation-unit wrapper must define `LCD_IDLE` before including `platform.c` and call these app hooks; no Dinghy source has been imported, and no physical display/MIDI stress test has been run. This host test verifies the app-side contract, not the actual LCD DMA timing or platform callback integration.
+
+
+## 9. Dinghy 0.6.1 single-translation-unit entry wrapper
+
+Added `firmware/fm1/s760_dinghy_entry.c` as a minimal integration entry point for the pinned upstream Dinghy platform. It deliberately does not vendor or copy Dinghy source. The build supplies the platform source path through `S760_DINGHY_PLATFORM_SOURCE`; the selected source must be from `zvenson/dinghy@14cda7a85d867d9fce7fdc1359b811866cad360e`.
+
+The wrapper:
+1. declares the LCD idle hook before including platform source;
+2. defines `LCD_IDLE` before `platform.c`, as required by Dinghy's DMA drawing contract;
+3. includes the S-760 app after platform declarations, providing the one and only `app_audio()` and `app_main()`;
+4. drains the existing MIDI ring only while the app's own `s760_draw()` guard is active;
+5. does not call `platform_poll()`, draw, or echo MIDI from the LCD idle hook.
+
+A static source-contract test checks include order, hook guard and absence of forbidden operations. This is not yet a full PI32v2 Dinghy build: the upstream source is not vendored, and the platform-base/licence decision and SDK build environment remain prerequisites. The wrapper must be integrated into a clean external Dinghy checkout with the demo app body replaced, not compiled alongside it.
