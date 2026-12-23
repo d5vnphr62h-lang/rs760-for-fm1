@@ -62,26 +62,39 @@ def _read_wav(wav_bytes: bytes, sample: dict) -> tuple[bytes, int, int]:
     return pcm, rate, frames
 
 
+def _strict_int(label: str, value, lo: int, hi: int) -> int:
+    """Accept only a real int (not bool/float/str) inside [lo, hi]."""
+    if type(value) is not int:
+        raise PackError(f"{label} must be an integer, got {type(value).__name__}")
+    if not lo <= value <= hi:
+        raise PackError(f"{label} out of range {lo}..{hi}: {value}")
+    return value
+
+
 def build_slot_image(sample_index: int, sample: dict, wav_bytes: bytes,
                      store_magic: int = DEFAULT_STORE_MAGIC) -> tuple[bytes, dict]:
     """Return a complete 16 KiB slot image and a JSON-safe summary."""
-    if not 0 <= sample_index <= 0xFFFF:
-        raise PackError("sample index must fit uint16")
+    sample_index = _strict_int("sample index", sample_index, 0, 0xFFFF)
+    store_magic = _strict_int("store_magic", store_magic, 0, 0xFFFFFFFF)
     pcm, rate, frames = _read_wav(wav_bytes, sample)
-    original_key = int(sample.get("original_key_midi", 60))
-    loop_mode = int(sample.get("loop_mode_raw", 0))
-    if not 0 <= original_key <= 127 or not 0 <= loop_mode <= 255:
-        raise PackError(f"sample {sample_index}: invalid key or loop mode")
+    original_key = _strict_int(f"sample {sample_index}: original_key_midi",
+                               sample.get("original_key_midi", 60), 0, 127)
+    loop_mode = _strict_int(f"sample {sample_index}: loop_mode_raw",
+                            sample.get("loop_mode_raw", 0), 0, 255)
+    pos = {}
+    for k in ("start_point_24_8", "sustain_loop_start_24_8", "sustain_loop_end_24_8",
+              "release_loop_start_24_8", "release_loop_end_24_8"):
+        pos[k] = _strict_int(f"sample {sample_index}: {k}", sample.get(k, 0), 0, 0xFFFFFFFF)
 
     flags = FLAG_RATE_ASSUMED | FLAG_LOOP_FIELDS_RAW
     fields = (
         PAGE_MAGIC, PAGE_VERSION, CODEC_PCM16_LE, sample_index,
         rate, frames, original_key, loop_mode, flags,
-        int(sample.get("start_point_24_8", 0)),
-        int(sample.get("sustain_loop_start_24_8", 0)),
-        int(sample.get("sustain_loop_end_24_8", 0)),
-        int(sample.get("release_loop_start_24_8", 0)),
-        int(sample.get("release_loop_end_24_8", 0)),
+        pos["start_point_24_8"],
+        pos["sustain_loop_start_24_8"],
+        pos["sustain_loop_end_24_8"],
+        pos["release_loop_start_24_8"],
+        pos["release_loop_end_24_8"],
         len(pcm),
     )
     page_header = PAGE_HEADER.pack(*fields)
@@ -92,7 +105,7 @@ def build_slot_image(sample_index: int, sample: dict, wav_bytes: bytes,
             "Choose a shorter sample or implement paging/compression."
         )
 
-    outer_magic = SLOT_MAGIC ^ (store_magic & 0xFFFFFFFF)
+    outer_magic = SLOT_MAGIC ^ store_magic
     crc = zlib.crc32(payload) & 0xFFFFFFFF
     record_header = struct.pack("<III", outer_magic, len(payload), crc)
     image = record_header + payload + (b"\xFF" * (SLOT_BYTES - len(record_header) - len(payload)))
