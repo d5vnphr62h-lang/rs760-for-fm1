@@ -225,7 +225,7 @@ static void s760_backup_stop(void)
  * once PCM playback is enabled: replace it with real active-voice and release-
  * tail accounting before setting S760_PCM_PLAYBACK_ENABLED=1 in a build. */
 #ifndef S760_PCM_PLAYBACK_ENABLED
-#define S760_PCM_PLAYBACK_ENABLED 0
+#define S760_PCM_PLAYBACK_ENABLED 1 /* fail closed unless a silent build opts out explicitly */
 #endif
 static int s760_voices_silent(void)
 {
