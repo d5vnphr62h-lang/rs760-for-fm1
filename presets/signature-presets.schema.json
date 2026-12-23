@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/rs760-for-fm1/signature-presets.schema.json",
+  "title": "S-760 FM-1 signature preset design metadata",
+  "description": "Design-only metadata. This schema deliberately does not define executable DSP or firmware parameters.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "project", "status", "presets"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "project": { "const": "roland-s760-fm1" },
+    "status": { "const": "design_only" },
+    "presets": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": { "$ref": "#/$defs/preset" }
+    }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{2,47}$" },
+    "layer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "role", "patch_id", "partial_ids", "notes"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "role": { "type": "string", "minLength": 2 },
+        "patch_id": { "$ref": "#/$defs/id" },
+        "partial_ids": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/id" }, "uniqueItems": true },
+        "notes": { "type": "string", "minLength": 1 }
+      }
+    },
+    "preset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "status", "inspiration_scope", "performance", "layers", "design_targets", "source_material", "runtime_claims", "acceptance"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string", "minLength": 1 },
+        "status": { "const": "design_only_not_playable" },
+        "inspiration_scope": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["reference", "permitted_attributes", "prohibited_material"],
+          "properties": {
+            "reference": { "type": "string" },
+            "permitted_attributes": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+            "prohibited_material": { "type": "array", "minItems": 1, "items": { "type": "string" } }
+          }
+        },
+        "performance": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["id", "parts"],
+          "properties": {
+            "id": { "$ref": "#/$defs/id" },
+            "parts": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/id" }, "uniqueItems": true }
+          }
+        },
+        "layers": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/layer" } },
+        "design_targets": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["target", "proposal", "implementation_status"],
+            "properties": {
+              "target": { "type": "string" },
+              "proposal": { "type": "string" },
+              "implementation_status": { "const": "unmapped_unverified_design_guidance" }
+            }
+          }
+        },
+        "source_material": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["policy", "assets", "provenance_required"],
+          "properties": {
+            "policy": { "const": "original_or_rights_cleared_only" },
+            "assets": { "type": "array", "items": { "type": "string" } },
+            "provenance_required": { "const": true }
+          }
+        },
+        "runtime_claims": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["playable", "renderer", "firmware_qualified"],
+          "properties": {
+            "playable": { "const": false },
+            "renderer": { "const": "not_implemented_or_not_qualified" },
+            "firmware_qualified": { "const": false }
+          }
+        },
+        "acceptance": { "type": "array", "minItems": 1, "items": { "type": "string" } }
+      }
+    }
+  }
+}
