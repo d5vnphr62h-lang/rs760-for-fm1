@@ -98,7 +98,7 @@ static void test_release_and_all_notes_off(void)
     uint32_t i;
     s760_pcm_init(&e, 1000u, 4u);
     assert(s760_pcm_note_on(&e, &sample, 60u, 127u, 0) == 0);
-    s760_pcm_note_off(&e, 60u);
+    assert(s760_pcm_note_off_channel(&e, 0u, 60u) == 0);
     for (i = 0u; i < 8u; ++i) assert(s760_pcm_render(&e, out, 1u) == 0);
     assert(s760_pcm_active_voices(&e) == 0u);
     assert(out[0] == 0 && out[1] == 0);
@@ -118,7 +118,7 @@ static void test_voice_steal_and_invalid_start(void)
         assert(s760_pcm_note_on(&e, &sample, (uint8_t)(60u + i), 100u, 0) >= 0);
     assert(s760_pcm_active_voices(&e) == S760_PCM_MAX_VOICES);
     assert(e.voice_steals == 0u);
-    s760_pcm_note_off(&e, 60u);
+    assert(s760_pcm_note_off_channel(&e, 0u, 60u) == 0);
     assert(s760_pcm_note_on(&e, &sample, 80u, 100u, 0) >= 0);
     assert(s760_pcm_active_voices(&e) == S760_PCM_MAX_VOICES);
     assert(e.voice_steals == 1u);
@@ -136,8 +136,8 @@ static void test_voice_age_counter_wrap(void)
     assert(s760_pcm_note_on(&e, &sample, 61u, 100u, 0) == 1); /* age 0 after wrap */
     assert(s760_pcm_note_on(&e, &sample, 62u, 100u, 0) == 2); /* age 1 */
     assert(s760_pcm_note_on(&e, &sample, 63u, 100u, 0) == 3); /* fill pool */
-    s760_pcm_note_off(&e, 60u);
-    s760_pcm_note_off(&e, 61u);
+    assert(s760_pcm_note_off_channel(&e, 0u, 60u) == 0);
+    assert(s760_pcm_note_off_channel(&e, 0u, 61u) == 0);
     oldest_slot = s760_pcm_note_on(&e, &sample, 80u, 100u, 0);
     assert(oldest_slot == 0);
     assert(e.voices[0].note == 80u);
