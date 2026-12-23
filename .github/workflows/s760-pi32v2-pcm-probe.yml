@@ -1,0 +1,55 @@
+name: S-760 PI32v2 PCM portability probe
+
+on:
+  push:
+    branches:
+      - work/s760-audit-remediation-2026-12-23
+    paths:
+      - "firmware/common/s760_pcm.c"
+      - "firmware/common/s760_pcm.h"
+      - "tests/pi32v2_pcm_probe.c"
+      - "tests/pi32v2_pcm_probe.ld"
+      - ".github/workflows/s760-pi32v2-pcm-probe.yml"
+  pull_request:
+    branches:
+      - work/s760-fm1-platform-p0-p1-patch
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pi32v2-pcm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install pinned open PI32v2 toolchain
+        uses: jvitkauskas/pi32v2-isa/.github/actions/setup-pi32v2@058b89bb835d12b194a9f13f51ec153c1d6cc24b
+        with:
+          version: pi32v2-23.1.7-2
+      - name: Compile and link the production PCM translation unit
+        run: |
+          set -eu
+          clang --target=pi32v2 -mcpu=ac791n -Os -ffreestanding -fno-builtin \
+            -nostartfiles -nolibc -Wl,-T,tests/pi32v2_pcm_probe.ld \
+            -Wl,-Map=pi32v2-pcm.map \
+            firmware/common/s760_pcm.c tests/pi32v2_pcm_probe.c \
+            -o pi32v2-pcm-probe.elf
+          llvm-nm -u pi32v2-pcm-probe.elf > pi32v2-undefined.txt
+          if grep -E '__([u]?div|[u]?mod)di3' pi32v2-undefined.txt; then
+            echo "unexpected 64-bit divide/modulo helper reference" >&2
+            exit 1
+          fi
+          llvm-objdump -d pi32v2-pcm-probe.elf > pi32v2-pcm.dis
+          llvm-readelf -h pi32v2-pcm-probe.elf > pi32v2-pcm-elf-header.txt
+          llvm-size pi32v2-pcm-probe.elf
+      - name: Upload map, disassembly and symbol evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: s760-pi32v2-pcm-probe
+          path: |
+            pi32v2-pcm.map
+            pi32v2-pcm.dis
+            pi32v2-undefined.txt
+            pi32v2-pcm-elf-header.txt
+          if-no-files-found: error
