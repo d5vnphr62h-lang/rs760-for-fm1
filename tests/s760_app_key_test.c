@@ -75,6 +75,8 @@ static void reset_fixture(void)
 {
     memset(&fm1_in, 0, sizeof fm1_in);
     memset(&key_state, 0, sizeof key_state);
+    memset(&s760_pcm_engine, 0, sizeof s760_pcm_engine);
+    s760_pcm_engine_ready = 0u;
     memset(key_note, 0, sizeof key_note);
     memset(key_channel, 0, sizeof key_channel);
     next_note_edges = 0u;
@@ -200,6 +202,67 @@ static void test_flash_write_gate_fails_closed_with_pcm_enabled(void)
 #endif
 }
 
+static void test_voice_silence_tracks_release_tail(void)
+{
+    static const int16_t pcm[16] = {
+        1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000,
+        9000, 10000, 11000, 12000, 13000, 14000, 15000, 16000
+    };
+    const s760_pcm_sample_t sample = {
+        pcm, 16u, 1000u, 0u, 0u, 60u, 0, 0u
+    };
+    int32_t out[8];
+    s760_voice_handle_t handle;
+
+    reset_fixture();
+#if S760_PCM_PLAYBACK_ENABLED
+    assert(s760_voices_silent() == 0); /* unbound engine is fail-closed */
+#endif
+    s760_pcm_init(&s760_pcm_engine, 1000u, 4u);
+    s760_pcm_engine_ready = 1u;
+    assert(s760_voices_silent() != 0); /* ready and empty */
+
+    handle = s760_pcm_note_on_owned(&s760_pcm_engine, &sample, 2u, 60u, 127u, 0);
+    assert(handle != S760_VOICE_HANDLE_INVALID);
+    assert(s760_pcm_active_voices(&s760_pcm_engine) == 1u);
+    assert(s760_voices_silent() == 0);
+
+    assert(s760_pcm_note_off_handle(&s760_pcm_engine, handle) == 0);
+    assert(s760_pcm_active_voices(&s760_pcm_engine) == 1u);
+    assert(s760_pcm_engine.voices[handle & 3u].releasing == 1u);
+    assert(s760_voices_silent() == 0); /* release tail still owns the voice */
+
+    assert(s760_pcm_render(&s760_pcm_engine, out, 3u) == 0);
+    assert(s760_pcm_active_voices(&s760_pcm_engine) == 1u);
+    assert(s760_voices_silent() == 0);
+    assert(s760_pcm_render(&s760_pcm_engine, out, 1u) == 0);
+    assert(s760_pcm_active_voices(&s760_pcm_engine) == 0u);
+    assert(s760_voices_silent() != 0);
+}
+
+static void test_backup_stop_starts_pcm_release_tail(void)
+{
+    static const int16_t pcm[16] = {
+        1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000,
+        9000, 10000, 11000, 12000, 13000, 14000, 15000, 16000
+    };
+    const s760_pcm_sample_t sample = {
+        pcm, 16u, 1000u, 0u, 0u, 60u, 0, 0u
+    };
+    int32_t out[8];
+
+    reset_fixture();
+    s760_pcm_init(&s760_pcm_engine, 1000u, 4u);
+    s760_pcm_engine_ready = 1u;
+    assert(s760_pcm_note_on(&s760_pcm_engine, &sample, 60u, 127u, 0) == 0);
+    s760_backup_stop();
+    assert(s760_pcm_active_voices(&s760_pcm_engine) == 1u);
+    assert(s760_pcm_engine.voices[0].releasing == 1u);
+    assert(s760_voices_silent() == 0);
+    assert(s760_pcm_render(&s760_pcm_engine, out, 4u) == 0);
+    assert(s760_voices_silent() != 0);
+}
+
 static void test_backup_stop_releases_all_active_notes(void)
 {
     reset_fixture();
@@ -226,6 +289,8 @@ int main(void)
     test_repress_releases_old_activation_first();
     test_active_key_quick_tap_retires_old_before_new_pair();
     test_backup_stop_releases_all_active_notes();
+    test_voice_silence_tracks_release_tail();
+    test_backup_stop_starts_pcm_release_tail();
     test_flash_write_gate_fails_closed_with_pcm_enabled();
     puts("S-760 app key integration tests: PASS");
     return 0;
