@@ -45,3 +45,16 @@ Commit adds `_strict_int()` to `tools/s760_sample_pack.py` (exact int type, rang
 4. Owner sign-off on P0 items p0-1..p0-8.
 
 No merge, flash, licence change or `main` change was made.
+
+## Update 2026-12-23 (late): S7 uploader and parity (UP-01..03, PAR-01..05)
+Work and evidence are on branch `work/s7-parity-verification-2026-12-23` (commit `a50f99a`, based on PR #7 head `579a0ca`), file `docs/review/S7_UP_PAR_VERIFICATION_2026-12-23.md`. Host only; no target or hardware evidence.
+
+| ID | Status |
+|---|---|
+| UP-01 | FIXED at 579a0ca (strict ACK slot check, incl. HELLO 0x7F) |
+| UP-02 | REPRODUCED, low: fatal NAK offsets are not checked; upload still aborts |
+| UP-03 | REPRODUCED, design limit: ACK has no command echo; ABORT reuses the failed sequence; lost final COMMIT ACK makes the uploader report failure although the device committed |
+| PAR-01..05 | No divergence in 6,502 mutated slot images (C `record_valid()` vs Python `validate_slot()`); 1,208 accepted |
+| SP-01..04 | Still open on the PR #4-#7 chain packer; fixed only here (c1f6de6). Reconcile the two `tools/s760_sample_pack.py` versions before merging |
+
+Next in the handoff order: step 3 (voice counter with release tails), then the non-flashing Dinghy build trial.

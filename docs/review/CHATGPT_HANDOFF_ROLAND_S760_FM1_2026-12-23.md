@@ -37,8 +37,8 @@ Not proven: everything in section 3 marked NOT done; S7 uploader (UP-01..03) and
 Stock V16 facts (FX CC70-93, CC7 master, 8 parts, 20 voices, 64 steps) come from M-VAVE release notes as cited in the moog55 docs. Nobody has read the notes directly in this project, and the 20 voices do not apply to our engine. Encoder, button and preset MIDI of stock V16 has not been captured.
 
 ## 5. Suggested tasks, in order
-1. Fetch PR #4-#7 heads. Reproduce or refute UP-01..03; add wire-level fixtures (lost ACK, retry correlation, NAK offsets, ABORT, COMMIT).
-2. Add Python-to-C round-trip tests for PAR-01..05.
+1. DONE by Claude (late 2026-12-23): UP-01..03 and PAR-01..05 checked on branch `work/s7-parity-verification-2026-12-23` (commit `a50f99a`); see `docs/review/S7_UP_PAR_VERIFICATION_2026-12-23.md` there. Open follow-ups: offset check on fatal NAK, ABORT sequence / command echo, committed-state query, reconcile the two packer versions.
+2. DONE: Python-to-C round trip (fuzz of 6,502 images, no divergence) is in the same branch.
 3. Make `s760_voices_silent()` use a counter that includes release tails; test Note On/Off, sustain, release, channel ownership. Keep fail-closed until proven.
 4. Non-flashing Dinghy build trial pinned to `zvenson/dinghy@14cda7a85d867d9fce7fdc1359b811866cad360e`; keep ELF, map, symbols.
 5. Prepare owner decision requests for P0 items p0-1..p0-8 and the licence question; do not decide them.
