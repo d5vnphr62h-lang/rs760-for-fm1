@@ -53,3 +53,23 @@ Commit `95f966b00b36725c321236ee3f9b5412df14047d` makes the gate assertions cond
 Host CI run `51448793273` (tested commit `95f966b00b36725c321236ee3f9b5412df14047d`) found one remaining unconditional busy-gate assertion after three release frames in the explicit silent-build test. The engine's active-voice assertion passed; only the compile-mode-specific predicate expectation was wrong.
 
 Commit `99513fe93a2e84bf21e0d4879ec5a7eba848d8f8` makes that final predicate assertion conditional on `S760_PCM_PLAYBACK_ENABLED`, consistent with the earlier test corrections. Re-run CI on this corrected head.
+
+## Validation result — 2026-12-23
+
+Corrected voice-accounting code/test head `99513fe93a2e84bf21e0d4879ec5a7eba848d8f8` passed GitHub Actions run [51448864436](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51448864436).
+
+All workflow steps passed:
+- strict C99 host test runner;
+- Dinghy entry wrapper static contract;
+- deterministic host benchmark;
+- AddressSanitizer / UndefinedBehaviorSanitizer, including both normal and explicit silent-build app tests.
+
+The later branch head contains documentation-only follow-up notes; the validated code/test files are unchanged after the tested SHA.
+
+## Final status and remaining boundary
+
+**Host-level predicate contract: PASS.** The app gate blocks when the engine is not ready, blocks while a voice is active or in release, and allows only after the release completes. Backup stop initiates local PCM release. The portable engine counter already counts release-tail voices because they remain active until render retires them.
+
+**Actual FM-1 audio integration: NOT DONE.** `app_audio()` remains silent and does not initialize, render, or mark the engine ready. Production playback-enabled builds therefore remain fail-closed. No target build, full image, RAM/timing proof or hardware evidence is claimed.
+
+No merge, PR-state change, flash, deployment, sample payload commit, licence change or `main` modification occurred.
