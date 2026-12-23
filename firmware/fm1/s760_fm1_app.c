@@ -19,6 +19,7 @@
 #include <string.h>
 #include <stddef.h>
 #include "../common/s760_key_state.h"
+#include "../common/s760_pcm.h"
 
 #ifndef S760_BACKUP_POLL
 #define S760_BACKUP_POLL() 0
@@ -124,6 +125,11 @@ typedef struct {
 #define S760_SETTINGS_VERSION 1u
 
 static s760_state_t s760;
+
+/* The app remains fail-closed until the real audio renderer initializes this
+ * engine and marks it ready. app_audio() is still a silent bring-up stub. */
+static s760_pcm_engine_t s760_pcm_engine;
+static uint8_t s760_pcm_engine_ready;
 static uint8_t key_note[S760_KEYS];
 static uint8_t key_channel[S760_KEYS];
 static s760_key_state_t key_state;
@@ -214,23 +220,32 @@ static void s760_release_held_keys(void)
     }
 }
 
-/* Wired to Dinghy's BACKUP_STOP() by the integration wrapper. The current
- * app_audio() is deliberately silent; stop/mute the real voice engine here
- * before PCM playback is enabled. */
+/* Wired to Dinghy's BACKUP_STOP() by the integration wrapper. Release
+ * external MIDI notes and ask an initialized local PCM engine to release all
+ * voices. Flash remains blocked until its release tails have rendered out. */
 static void s760_backup_stop(void)
 {
     s760_release_held_keys();
+    if (s760_pcm_engine_ready)
+        s760_pcm_all_notes_off(&s760_pcm_engine);
 }
 
-/* Flash erase blocks interrupts. This predicate is intentionally fail-closed
- * once PCM playback is enabled: replace it with real active-voice and release-
- * tail accounting before setting S760_PCM_PLAYBACK_ENABLED=1 in a build. */
+/* Flash erase blocks interrupts. Playback-enabled builds fail closed until
+ * the actual renderer has initialized this engine and set ready. Once bound,
+ * active_voices includes both held voices and voices in their release tails:
+ * the PCM renderer clears active only when a release completes or a sample
+ * naturally ends. The current app_audio() stub never marks the engine ready. */
 #ifndef S760_PCM_PLAYBACK_ENABLED
 #define S760_PCM_PLAYBACK_ENABLED 1 /* fail closed unless a silent build opts out explicitly */
 #endif
 static int s760_voices_silent(void)
 {
-    return S760_PCM_PLAYBACK_ENABLED == 0;
+#if S760_PCM_PLAYBACK_ENABLED
+    if (!s760_pcm_engine_ready) return 0;
+    return s760_pcm_active_voices(&s760_pcm_engine) == 0u;
+#else
+    return 1;
+#endif
 }
 
 static void s760_draw_line(uint32_t y, const char *text, uint16_t color)
