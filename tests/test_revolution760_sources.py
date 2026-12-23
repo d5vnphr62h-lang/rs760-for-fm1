@@ -10,6 +10,7 @@ from pathlib import Path
 from tools.generate_revolution760_sources import (
     MAX_PCM_BYTES_PER_SLOT, SAMPLE_RATE, generate,
 )
+from tools.s760_sample_pack import SLOT_BYTES, build_slot_image
 
 
 class Revolution760SourceTests(unittest.TestCase):
@@ -79,6 +80,29 @@ class Revolution760SourceTests(unittest.TestCase):
                 slots = [slot["slot"] for slot in partial["smt_slots"]]
                 self.assertEqual(len(slots), len(set(slots)))
                 self.assertTrue(all(0 <= slot < 4 for slot in slots))
+
+    def test_generated_sources_fit_the_existing_draft_s7pg_packer(self):
+        # This is a host packaging-contract test only. S7PG still has no
+        # matching firmware parser, so the resulting images are not playable.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = generate(root)
+            for index, asset in enumerate(manifest["assets"]):
+                sample = {
+                    "index": index,
+                    "frames": asset["frames"],
+                    "bytes": asset["pcm_bytes"],
+                    "original_key_midi": 60,
+                    "loop_mode_raw": 0,
+                }
+                image, summary = build_slot_image(
+                    index, sample, (root / asset["file"]).read_bytes()
+                )
+                self.assertEqual(len(image), SLOT_BYTES)
+                self.assertEqual(summary["codec"], "pcm16_le")
+                self.assertEqual(summary["page_header_bytes"], 44)
+                self.assertEqual(summary["pcm_bytes"], asset["pcm_bytes"])
+                self.assertEqual(summary["payload_bytes"], 44 + asset["pcm_bytes"])
 
 
 if __name__ == "__main__":
