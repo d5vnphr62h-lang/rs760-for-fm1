@@ -384,3 +384,18 @@ The wrapper:
 5. does not call `platform_poll()`, draw, or echo MIDI from the LCD idle hook.
 
 A static source-contract test checks include order, hook guard and absence of forbidden operations. This is not yet a full PI32v2 Dinghy build: the upstream source is not vendored, and the platform-base/licence decision and SDK build environment remain prerequisites. The wrapper must be integrated into a clean external Dinghy checkout with the demo app body replaced, not compiled alongside it.
+
+
+## 10. Bounded PCM16 sample-page validation contract
+
+Added `firmware/common/s760_sample_page.[ch]` and host tests. This is a deliberately narrow first layer of the sample-page work:
+
+- fixed maximum page payload: 512 mono PCM16 frames (1,024 bytes);
+- overflow-checked sample metadata and loop-bound validation;
+- deterministic page count, first-frame, byte-offset and final-short-page calculation;
+- exact page identity, frame count, byte length, reserved-field and payload-length validation;
+- IEEE CRC-32 verification per page.
+
+Host CI run [51307793600](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51307793600), commit `f4a28e02869da4b4774571d9042f6ad8764fb175`: PASS, including page boundary, malformed metadata, CRC known-vector and payload corruption tests. The Dinghy entry wrapper contract also passed in the same run.
+
+**Explicitly not implemented:** an on-flash/on-card binary manifest format, directory parser, backend I/O, cache eviction, active-voice page pinning, producer/consumer synchronization, ISR-safe publication, prefetch scheduling, or underrun behavior. Those require a pinned storage backend and a target-specific critical-section/atomicity contract. The 512-frame page size is a bounded engineering starting point, not yet a measured optimal value.
