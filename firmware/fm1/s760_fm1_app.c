@@ -221,11 +221,15 @@ static void s760_backup_stop(void)
     s760_release_held_keys();
 }
 
-/* Valid only while app_audio() is silent. Replace with voice + release-tail
- * accounting before PCM playback is enabled. Dinghy flash erase blocks IRQs. */
+/* Flash erase blocks interrupts. This predicate is intentionally fail-closed
+ * once PCM playback is enabled: replace it with real active-voice and release-
+ * tail accounting before setting S760_PCM_PLAYBACK_ENABLED=1 in a build. */
+#ifndef S760_PCM_PLAYBACK_ENABLED
+#define S760_PCM_PLAYBACK_ENABLED 0
+#endif
 static int s760_voices_silent(void)
 {
-    return 1;
+    return S760_PCM_PLAYBACK_ENABLED == 0;
 }
 
 static void s760_draw_line(uint32_t y, const char *text, uint16_t color)
