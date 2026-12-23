@@ -12,8 +12,8 @@ $CC $CFLAGS tests/s760_pcm_test.c firmware/common/s760_pcm.c -o "$OUT" -lm
 "$OUT"
 $CC $CFLAGS tests/s760_key_state_test.c -o "$KEY_OUT"
 "$KEY_OUT"
-$CC $CFLAGS -Wno-unused-function tests/s760_app_key_test.c -o "$APP_OUT"
-$CC $CFLAGS -Wno-unused-function -DS760_PCM_PLAYBACK_ENABLED=0 tests/s760_app_key_test.c -o "$APP_SILENT_OUT"
+$CC $CFLAGS -Wno-unused-function tests/s760_app_key_test.c firmware/common/s760_pcm.c -o "$APP_OUT" -lm
+$CC $CFLAGS -Wno-unused-function -DS760_PCM_PLAYBACK_ENABLED=0 tests/s760_app_key_test.c firmware/common/s760_pcm.c -o "$APP_SILENT_OUT" -lm
 $CC $CFLAGS tests/s760_sample_page_test.c firmware/common/s760_sample_page.c -o "$PAGE_OUT"
 "$PAGE_OUT"
 python3 tests/test_s760_sample_pack.py
