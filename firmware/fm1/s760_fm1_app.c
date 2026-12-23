@@ -443,7 +443,6 @@ static void app_main(void)
 {
     s760_settings_t saved;
     uint32_t released = 0, buttons, i;
-    uint8_t st, d1, d2;
     int32_t step;
 
     s760_defaults();
