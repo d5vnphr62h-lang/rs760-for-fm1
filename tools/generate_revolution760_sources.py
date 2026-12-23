@@ -22,8 +22,88 @@ SLOT_HEADER_BYTES = 12
 S7PG_HEADER_BYTES = 44
 MAX_PCM_BYTES_PER_SLOT = SLOT_BYTES - SLOT_HEADER_BYTES - S7PG_HEADER_BYTES
 
+# Explicit design-time object graph. These IDs describe intended S-760
+# ownership only; they are not yet a firmware-loadable preset representation.
+PARTS = (
+    {
+        "part_id": "REV760_KIT",
+        "patch_id": "REV760_KIT_PATCH",
+        "partial_ids": ("REV760_KICK_PARTIAL", "REV760_SNARE_PARTIAL", "REV760_PERC_PARTIAL"),
+    },
+    {
+        "part_id": "REV760_BASS",
+        "patch_id": "REV760_BASS_PATCH",
+        "partial_ids": ("REV760_BASS_PARTIAL",),
+    },
+    {
+        "part_id": "REV760_CHORD",
+        "patch_id": "REV760_CHORD_PATCH",
+        "partial_ids": ("REV760_CHORD_PARTIAL",),
+    },
+)
 
-def _write_wav(path: Path, samples: list[float]) -> dict:
+ASSET_SPECS = (
+    {
+        "file": "rev760_kick.wav",
+        "sample_id": "REV760_KICK_SAMPLE",
+        "part_id": "REV760_KIT",
+        "patch_id": "REV760_KIT_PATCH",
+        "partial_id": "REV760_KICK_PARTIAL",
+        "smt_slot": 0,
+        "role": "kick one-shot",
+        "pitch_model": "unpitched_one_shot",
+        "generator": lambda: _kick(),
+    },
+    {
+        "file": "rev760_snare.wav",
+        "sample_id": "REV760_SNARE_SAMPLE",
+        "part_id": "REV760_KIT",
+        "patch_id": "REV760_KIT_PATCH",
+        "partial_id": "REV760_SNARE_PARTIAL",
+        "smt_slot": 0,
+        "role": "snare one-shot",
+        "pitch_model": "unpitched_one_shot",
+        "generator": lambda: _snare(),
+    },
+    {
+        "file": "rev760_closed_hat.wav",
+        "sample_id": "REV760_CLOSED_HAT_SAMPLE",
+        "part_id": "REV760_KIT",
+        "patch_id": "REV760_KIT_PATCH",
+        "partial_id": "REV760_PERC_PARTIAL",
+        "smt_slot": 0,
+        "role": "closed-hat one-shot",
+        "pitch_model": "unpitched_one_shot",
+        "generator": lambda: _hat(),
+    },
+    {
+        "file": "rev760_bass_pluck.wav",
+        "sample_id": "REV760_BASS_SAMPLE",
+        "part_id": "REV760_BASS",
+        "patch_id": "REV760_BASS_PATCH",
+        "partial_id": "REV760_BASS_PARTIAL",
+        "smt_slot": 0,
+        "role": "bass pluck",
+        "pitch_model": "pitched_source",
+        "root_frequency_hz": 55.0,
+        "generator": lambda: _bass(),
+    },
+    {
+        "file": "rev760_chord_stab.wav",
+        "sample_id": "REV760_CHORD_SAMPLE",
+        "part_id": "REV760_CHORD",
+        "patch_id": "REV760_CHORD_PATCH",
+        "partial_id": "REV760_CHORD_PARTIAL",
+        "smt_slot": 0,
+        "role": "chord stab",
+        "pitch_model": "pitched_source",
+        "root_frequency_hz": 220.0,
+        "generator": lambda: _chord(),
+    },
+)
+
+
+def _write_wav(path: Path, samples: list[float], spec: dict) -> dict:
     peak = max((abs(x) for x in samples), default=0.0)
     scale = min(1.0, PEAK / peak) if peak else 1.0
     pcm = bytearray()
@@ -36,8 +116,15 @@ def _write_wav(path: Path, samples: list[float]) -> dict:
         out.setsampwidth(2)
         out.setframerate(SAMPLE_RATE)
         out.writeframes(pcm)
-    return {
+    record = {
         "file": path.name,
+        "sample_id": spec["sample_id"],
+        "part_id": spec["part_id"],
+        "patch_id": spec["patch_id"],
+        "partial_id": spec["partial_id"],
+        "smt_slot": spec["smt_slot"],
+        "role": spec["role"],
+        "pitch_model": spec["pitch_model"],
         "sample_rate_hz": SAMPLE_RATE,
         "channels": 1,
         "bit_depth": 16,
@@ -49,6 +136,9 @@ def _write_wav(path: Path, samples: list[float]) -> dict:
         "source": "generated_by_project_script",
         "licence": "project-original; generated locally; no third-party audio",
     }
+    if "root_frequency_hz" in spec:
+        record["root_frequency_hz"] = spec["root_frequency_hz"]
+    return record
 
 
 def _kick() -> list[float]:
@@ -121,33 +211,58 @@ def _chord() -> list[float]:
     return out
 
 
-GENERATORS = {
-    "rev760_kick.wav": _kick,
-    "rev760_snare.wav": _snare,
-    "rev760_closed_hat.wav": _hat,
-    "rev760_bass_pluck.wav": _bass,
-    "rev760_chord_stab.wav": _chord,
-}
+def _object_graph() -> dict:
+    assets_by_partial = {spec["partial_id"]: spec for spec in ASSET_SPECS}
+    partials = []
+    for part in PARTS:
+        for partial_id in part["partial_ids"]:
+            spec = assets_by_partial[partial_id]
+            partials.append({
+                "partial_id": partial_id,
+                "patch_id": part["patch_id"],
+                "smt_slots": [{
+                    "slot": spec["smt_slot"],
+                    "sample_id": spec["sample_id"],
+                    "channel_layout": "mono",
+                }],
+            })
+    return {
+        "volume_id": "REV760_VOLUME",
+        "performance_id": "REV760_PERF",
+        "parts": [
+            {
+                "part_id": part["part_id"],
+                "patch_id": part["patch_id"],
+                "partial_ids": list(part["partial_ids"]),
+            }
+            for part in PARTS
+        ],
+        "partials": partials,
+        "sample_ids": [spec["sample_id"] for spec in ASSET_SPECS],
+    }
 
 
 def generate(output_dir: Path) -> dict:
     output_dir.mkdir(parents=True, exist_ok=True)
     records = []
-    for filename, generator in GENERATORS.items():
-        records.append(_write_wav(output_dir / filename, generator()))
+    for spec in ASSET_SPECS:
+        records.append(_write_wav(output_dir / spec["file"], spec["generator"](), spec))
     manifest = {
         "format": "REVOLUTION-760-ORIGINAL-AUDITION-ASSETS",
         "format_version": 1,
+        "preset_id": "REVOLUTION_760",
         "status": "host_audition_source_only",
         "generator": "tools/generate_revolution760_sources.py",
         "sample_rate_hz": SAMPLE_RATE,
         "encoding": "mono PCM16 little-endian WAV",
+        "object_graph": _object_graph(),
         "assets": records,
         "warnings": [
             "Original procedural source material; not derived from commercial recordings.",
             "Not a playable preset or evidence of an implemented S-760 renderer.",
             "Each file is an independent short source; no sequenced loop is embedded.",
-            "S7PG v1 remains a draft pending a matching firmware parser."
+            "S7PG v1 remains a draft pending a matching firmware parser.",
+            "Object IDs describe intended design ownership; they are not firmware-loadable records."
         ]
     }
     (output_dir / "manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
