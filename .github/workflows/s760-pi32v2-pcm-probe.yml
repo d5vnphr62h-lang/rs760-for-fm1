@@ -7,6 +7,8 @@ on:
     paths:
       - "firmware/common/s760_pcm.c"
       - "firmware/common/s760_pcm.h"
+      - "firmware/common/s760_sample_page.c"
+      - "firmware/common/s760_sample_page.h"
       - "tests/pi32v2_pcm_probe.c"
       - "tests/pi32v2_pcm_probe.ld"
       - ".github/workflows/s760-pi32v2-pcm-probe.yml"
