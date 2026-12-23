@@ -243,7 +243,11 @@ static void test_voice_silence_tracks_release_tail(void)
 
     assert(s760_pcm_render(&s760_pcm_engine, out, 3u) == 0);
     assert(s760_pcm_active_voices(&s760_pcm_engine) == 1u);
+#if S760_PCM_PLAYBACK_ENABLED
     assert(s760_voices_silent() == 0);
+#else
+    assert(s760_voices_silent() != 0);
+#endif
     assert(s760_pcm_render(&s760_pcm_engine, out, 1u) == 0);
     assert(s760_pcm_active_voices(&s760_pcm_engine) == 0u);
     assert(s760_voices_silent() != 0);
