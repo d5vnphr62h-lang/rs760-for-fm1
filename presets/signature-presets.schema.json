@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://example.invalid/rs760-for-fm1/signature-presets.schema.json",
+  "$id": "https://github.com/d5vnphr62h-lang/rs760-for-fm1/blob/work/s760-original-signature-presets-2026-12-23/presets/signature-presets.schema.json",
   "title": "S-760 FM-1 signature preset design metadata",
   "description": "Design-only metadata. This schema deliberately does not define executable DSP or firmware parameters.",
   "type": "object",
