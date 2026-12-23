@@ -399,3 +399,17 @@ Added `firmware/common/s760_sample_page.[ch]` and host tests. This is a delibera
 Host CI run [51307793600](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51307793600), commit `f4a28e02869da4b4774571d9042f6ad8764fb175`: PASS, including page boundary, malformed metadata, CRC known-vector and payload corruption tests. The Dinghy entry wrapper contract also passed in the same run.
 
 **Explicitly not implemented:** an on-flash/on-card binary manifest format, directory parser, backend I/O, cache eviction, active-voice page pinning, producer/consumer synchronization, ISR-safe publication, prefetch scheduling, or underrun behavior. Those require a pinned storage backend and a target-specific critical-section/atomicity contract. The 512-frame page size is a bounded engineering starting point, not yet a measured optimal value.
+
+
+### Follow-up validation and build invocation
+
+The first sanitizer attempt for the new page tests exposed a malformed shell continuation in the workflow (the compiler received a literal backslash argument). The workflow was corrected; the rerun passed.
+
+- Host run [51307991101](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51307991101), commit `15b7dacc13cc08341cbea5ebb7d94c29d2185833`: PASS, including strict C99, Dinghy entry static contract, benchmark, and ASan/UBSan for PCM, page metadata/CRC, key-state and app integration.
+- PI32v2 run [51307903953](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51307903953): PASS with both production `s760_pcm.c` and `s760_sample_page.c` linked into the isolated probe; no forbidden 64-bit divide/modulo helper references.
+
+To use the entry wrapper in a clean external Dinghy 0.6.1 checkout, compile the wrapper translation unit instead of upstream `dinghy.c`, with the Dinghy `firmware/src` directory on the include path and this repository's `firmware/fm1` directory available. Example preprocessor selection:
+
+`-DS760_DINGHY_PLATFORM_SOURCE='"platform.c"'`
+
+This build invocation has not yet been executed against the complete Dinghy SDK/platform tree; the wrapper's static contract is the only integration validation so far.
