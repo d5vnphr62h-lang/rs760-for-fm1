@@ -73,3 +73,7 @@ The later branch head contains documentation-only follow-up notes; the validated
 **Actual FM-1 audio integration: NOT DONE.** `app_audio()` remains silent and does not initialize, render, or mark the engine ready. Production playback-enabled builds therefore remain fail-closed. No target build, full image, RAM/timing proof or hardware evidence is claimed.
 
 No merge, PR-state change, flash, deployment, sample payload commit, licence change or `main` modification occurred.
+
+## Handoff synchronization note — 2026-12-23
+
+Updated `docs/review/CHATGPT_HANDOFF_ROLAND_S760_FM1_2026-12-23.md` in commit `b592d21066603ccb53421925173deb2e8d0b60c8` with the validated voice-silence host work, exact CI run, evidence boundary, and revised next-step order. It explicitly distinguishes the host predicate test from a live FM-1 renderer integration.
