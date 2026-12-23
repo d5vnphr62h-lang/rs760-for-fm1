@@ -15,3 +15,15 @@ The PCM engine's `active` flag remains set during release and is cleared by rend
 
 ## Next
 Add app-level tests proving: unready engine blocks save; ready/empty engine allows save; active voice blocks save; Note Off leaves the release tail counted; completed release allows save; backup stop initiates release. Run strict C99 and sanitizers on the exact new head. No merge, flash, deployment, or licence change.
+
+## Test action note — 2026-12-23
+
+Added app-level regression tests in commit `1befa1c5acd9d01985818a029379cae02e226b52`:
+- unbound engine is fail-closed in playback-enabled builds;
+- initialized/ready empty engine reports silent;
+- Note On makes the gate busy;
+- Note Off keeps the gate busy throughout the release tail;
+- rendering the final release frame retires the voice and allows silence;
+- backup stop initiates local PCM release and does not report silence early.
+
+The test harness still needs to link the portable PCM implementation into the app integration test; CI has not yet validated this change.
