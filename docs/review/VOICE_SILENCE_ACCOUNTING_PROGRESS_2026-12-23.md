@@ -35,3 +35,9 @@ Updated `tests/run_s760_pcm_tests.sh` in commit `d78aeb57cfb3cef18d164f7970d9772
 ## CI sanitizer wiring note — 2026-12-23
 
 Updated `.github/workflows/s760-pcm-host-tests.yml` in commit `da9b2e98b3199964ceafad1d722588c42f5517e6`. Both normal and silent app integration tests now link the real PCM implementation and math library in the ASan/UBSan step, matching the strict host test runner. The workflow should now validate the same integration code on the exact branch head.
+
+## First CI finding and correction — 2026-12-23
+
+Host CI run `51448646795` (tested commit `da9b2e98b3199964ceafad1d722588c42f5517e6`) reached the strict C99 step and failed in the pre-existing fail-closed assertion because the preceding new tests had left the static engine readiness flag set. This was test-fixture state leakage, not a production-code assertion failure.
+
+Commit `075508316b24f42793d84f7a0ba64885ffd365d4` resets the app fixture at the start of the fail-closed test. Re-run host CI on this corrected head before accepting the change.
