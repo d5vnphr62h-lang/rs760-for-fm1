@@ -194,6 +194,7 @@ static void test_active_key_quick_tap_retires_old_before_new_pair(void)
 
 static void test_flash_write_gate_fails_closed_with_pcm_enabled(void)
 {
+    reset_fixture();
     /* Default builds fail closed; an explicitly silent build may opt out. */
 #if S760_PCM_PLAYBACK_ENABLED
     assert(s760_voices_silent() == 0);
