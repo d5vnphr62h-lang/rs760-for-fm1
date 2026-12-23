@@ -1,0 +1,20 @@
+#!/usr/bin/env python3
+"""Static contract test for the external Dinghy single-TU entry wrapper."""
+from pathlib import Path
+
+root = Path(__file__).resolve().parents[1]
+entry = (root / "firmware/fm1/s760_dinghy_entry.c").read_text()
+app = (root / "firmware/fm1/s760_fm1_app.c").read_text()
+workflow = (root / ".github/workflows/s760-pcm-host-tests.yml").read_text()
+
+assert entry.index("#define LCD_IDLE s760_lcd_idle_hook") < entry.index("#include S760_DINGHY_PLATFORM_SOURCE")
+assert entry.index("#include S760_DINGHY_PLATFORM_SOURCE") < entry.index('#include "s760_fm1_app.c"')
+assert "if (s760_lcd_idle_allowed())" in entry
+assert "s760_midi_drain();" in entry
+assert "platform_poll" not in entry
+assert "midi_send" not in entry
+assert "static void s760_lcd_idle_hook(void);" in entry
+assert "static int s760_lcd_idle_allowed(void)" in app
+assert "static void s760_midi_drain(void)" in app
+assert "LCD_IDLE" in workflow or "s760_dinghy_entry.c" in workflow
+print("S-760 Dinghy entry wrapper contract: PASS")
