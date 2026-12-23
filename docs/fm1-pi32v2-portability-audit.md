@@ -311,3 +311,25 @@ CI run `50882931263` passed the updated app-level restore-stop test along with a
 The existing Library file `Roland_S760_FM1_Companion_Player_v1.html` is a standalone Web Audio sample player/library inspector. Its connection panel explicitly says it does not receive real FM-1 MIDI controls and does not write samples to the controller. It requests WebMIDI with `sysex:false`, and notes that iOS Chrome generally lacks WebMIDI support. It is not a host-side implementation of the Dinghy backup protocol.
 
 A future sample-bank uploader must request SysEx access and be validated on the actual iPhone/iOS/browser path. If WebMIDI SysEx is unavailable, the host transfer needs a native CoreMIDI companion app or a separately tested Android/desktop host. Do not claim iPhone sample transfer from the current player.
+
+
+## Audit remediation checkpoint — 2026-12-23
+
+Branch: `work/s760-audit-remediation-2026-12-23`, based on the audited PR #2 head.
+
+### Closed in source / host-test scope
+- Removed the unscoped `s760_pcm_note_off(note)` API and implementation. Callers must use channel-scoped Note Off or generation-checked voice handles. The former tests were migrated to channel 0 explicitly; the existing cross-channel isolation and handle-staleness tests remain.
+- Added a fail-closed storage-write predicate: when `S760_PCM_PLAYBACK_ENABLED=1`, `s760_voices_silent()` returns false until real active-voice and release-tail accounting is implemented. The app integration test compiles with this flag enabled and asserts that flash-save eligibility remains blocked.
+
+### Still open — must not be reported as implemented
+- PI32v2 target compile/link, map, disassembly and worst-case callback timing. The current execution has no pinned target compiler/SDK installed; host CI cannot close this.
+- Dinghy 0.6.1 integration wrapper, LCD_IDLE callback, MIDI drain sharing and display/MIDI stress testing.
+- Full stereo SMT, multi-partial Patch/Performance routing, per-part outputs and real PCM voice integration.
+- Sample page parser/cache, page-boundary and loop semantics, CRC-safe publication, eviction under active voices, transport loss/reorder/CRC tests and actual target read/ADPCM measurements.
+- Offline SysEx restore integration remains blocked on explicit platform-base/licence approval. No GPL-3.0-only helper was copied and no flash address was added.
+- Live sample streaming remains a separate protocol and is not supplied by the offline restore option.
+- iPhone WebMIDI/SysEx and native CoreMIDI fallback remain untested. The existing companion player is not an uploader.
+- Stock V16 encoder/button/MASTER/preset MIDI capture remains unmeasured; only BLE note on/off is evidenced.
+- HTML audit corrections require locating the exact source artifact before editing it. No speculative claims about V15/V16 behavior or a shared instrument parameter table should be introduced.
+
+No firmware was flashed, no sample payload was committed, no licence was changed, and no PR was merged.
