@@ -47,3 +47,9 @@ Commit `075508316b24f42793d84f7a0ba64885ffd365d4` resets the app fixture at the 
 Host CI run `51448718463` (tested commit `075508316b24f42793d84f7a0ba64885ffd365d4`) passed the normal app gate assertions but failed the explicit silent-build variant. That build intentionally compiles with `S760_PCM_PLAYBACK_ENABLED=0`, where the documented predicate always permits the silent-build path; the new tests had incorrectly expected playback-enabled semantics in that variant.
 
 Commit `95f966b00b36725c321236ee3f9b5412df14047d` makes the gate assertions conditional on the compile-time playback mode while retaining direct active-voice assertions in both variants. Re-run CI on this corrected test head.
+
+## Third CI finding and correction — 2026-12-23
+
+Host CI run `51448793273` (tested commit `95f966b00b36725c321236ee3f9b5412df14047d`) found one remaining unconditional busy-gate assertion after three release frames in the explicit silent-build test. The engine's active-voice assertion passed; only the compile-mode-specific predicate expectation was wrong.
+
+Commit `99513fe93a2e84bf21e0d4879ec5a7eba848d8f8` makes that final predicate assertion conditional on `S760_PCM_PLAYBACK_ENABLED`, consistent with the earlier test corrections. Re-run CI on this corrected head.
