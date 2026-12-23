@@ -27,3 +27,7 @@ Added app-level regression tests in commit `1befa1c5acd9d01985818a029379cae02e22
 - backup stop initiates local PCM release and does not report silence early.
 
 The test harness still needs to link the portable PCM implementation into the app integration test; CI has not yet validated this change.
+
+## Test-runner action note — 2026-12-23
+
+Updated `tests/run_s760_pcm_tests.sh` in commit `d78aeb57cfb3cef18d164f7970d9772a2e1aa1ce` so both normal and explicit silent-build app tests link `firmware/common/s760_pcm.c` and `-lm`. This makes the app-level gate tests exercise the real portable PCM implementation rather than a stub.
