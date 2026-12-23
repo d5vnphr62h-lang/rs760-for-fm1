@@ -353,3 +353,20 @@ This closes only the isolated PCM translation-unit portability probe. It does **
 ### Storage-write gate hardening — default is fail-closed
 
 The `S760_PCM_PLAYBACK_ENABLED` compile-time default is now `1`. A build must explicitly opt into `0` only while its audio callback is deliberately silent. This prevents a future PCM-enabled integration from silently inheriting the old unconditional `s760_voices_silent() == 1` behavior. Host app tests exercise both configurations (default fail-closed and explicit silent bring-up); the real active-voice/release-tail counter remains a prerequisite for enabling PCM playback and flash writes together.
+
+
+### LCD DMA / MIDI servicing — host-side callback contract prepared
+
+The S-760 app now has one shared `s760_midi_drain()` routine for the normal main loop and a guarded LCD idle callback. During `s760_draw()`, the app marks the S-760-owned draw window active; outside that window (including platform update/recovery screens) the guard is false. The drain routine never draws, calls `platform_poll()`, or echoes MIDI.
+
+A subtle redraw race was corrected: `screen_dirty` is cleared at the start of the draw, not at the end. If MIDI arrives while LCD DMA is in progress, the callback sets `screen_dirty` again and the next main-loop pass redraws the updated state.
+
+Host integration test simulates MIDI arriving during draw and verifies:
+- the idle callback is permitted only during the S-760 draw window;
+- the queued Note On is consumed and reflected in the received-note state;
+- the dirty flag remains set after the current draw;
+- the callback guard is cleared when drawing completes.
+
+Evidence: host CI [51307041529](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51307041529), commit `6c3554e5abfc094b682b227327d1acc33cfe1597`, PASS including strict C99, benchmark and ASan/UBSan.
+
+Still open: the final Dinghy single-translation-unit wrapper must define `LCD_IDLE` before including `platform.c` and call these app hooks; no Dinghy source has been imported, and no physical display/MIDI stress test has been run. This host test verifies the app-side contract, not the actual LCD DMA timing or platform callback integration.
