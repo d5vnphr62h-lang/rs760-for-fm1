@@ -46,3 +46,34 @@ For each finding report: path, line, head SHA, reproduced yes/no, regression tes
 
 ## 6. Do not
 Describe Gemini's audit as source-verified, call the project ready for merge or flash, or present host benchmarks as FM-1 performance.
+
+
+## 7. Update after voice-silence work (2026-12-23 late)
+
+The live PR #10 branch was re-fetched before work. The previous handoff SHA references were treated as stale and the current head was used.
+
+### Voice-silence host implementation
+
+- App commit `b48e37e924793b85748175872db6e146788e4da7`: added the portable PCM engine reference and explicit readiness gate. Playback-enabled builds remain fail-closed until the actual renderer initializes and marks the engine ready. `s760_voices_silent()` then checks `s760_pcm_active_voices()`. Backup stop requests release of all local PCM voices when ready.
+- Test commit `1befa1c5acd9d01985818a029379cae02e226b52`: added app-level active-voice and release-tail tests.
+- Test-runner commit `d78aeb57cfb3cef18d164f7970d9772a2e1aa1ce`: linked the real PCM implementation into both app integration test builds.
+- Workflow commit `da9b2e98b3199964ceafad1d722588c42f5517e6`: linked the PCM implementation into the normal and silent app ASan/UBSan builds.
+- Follow-up test commits: `075508316b24f42793d84f7a0ba64885ffd365d4`, `95f966b00b36725c321236ee3f9b5412df14047d`, `99513fe93a2e84bf21e0d4879ec5a7eba848d8f8`.
+- Validation: GitHub Actions [51448864436](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51448864436) — PASS on exact tested code/test SHA `99513fe93a2e84bf21e0d4879ec5a7eba848d8f8`. Strict C99 tests, Dinghy entry static contract, benchmark and ASan/UBSan all passed.
+- Progress record: `docs/review/VOICE_SILENCE_ACCOUNTING_PROGRESS_2026-12-23.md`.
+
+### Correct interpretation
+
+The portable PCM engine's `active` bit remains set during release and is cleared by render when the release reaches zero (or the sample naturally ends). Thus `s760_pcm_active_voices()` counts release tails on the live engine.
+
+**This is not yet a live firmware audio integration.** `app_audio()` remains a silent stub and does not initialize, render or mark the engine ready. Playback-enabled production builds therefore remain fail-closed. The tests explicitly initialize the engine to verify the predicate contract; they do not prove that the real FM-1 app feeds notes into this engine.
+
+### Remaining next steps
+
+1. Keep the S7 uploader and C/Python parity evidence on its separate PR #7-derived branch; do not merge packer changes yet. UP-02/UP-03 and the packer reconciliation remain open.
+2. Non-flashing full Dinghy 0.6.1 SDK build trial on the pinned source, preserving ELF/map/symbol evidence.
+3. Only after SDK/app integration and an explicit ownership/concurrency design, wire the real audio renderer and note routing to the PCM engine; then validate live voice/release accounting and flash quiescence. No flash until the gate is based on the actual running renderer.
+4. Continue target linker/RAM/stack and worst-case callback timing proof.
+5. Keep hardware runtime and all stock V16 panel mapping claims unverified until real captures/tests exist.
+
+No merge, PR-state change, firmware flash, deployment, licence change or `main` modification was made.
