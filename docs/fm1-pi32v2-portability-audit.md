@@ -348,3 +348,8 @@ Verified:
 Evidence: GitHub Actions run [51306379392](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51306379392), commit `66ab21cf11808786e3bbb26624bffea699612cf2`, PASS. Artifact: `s760-pi32v2-pcm-probe`.
 
 This closes only the isolated PCM translation-unit portability probe. It does **not** close the full Dinghy application build, SDK integration, final firmware image/RAM budget, callback placement/cycle timing, flash variant behavior or hardware audio validation. The minimal linker script is a probe-only layout and is not a flashable firmware layout.
+
+
+### Storage-write gate hardening — default is fail-closed
+
+The `S760_PCM_PLAYBACK_ENABLED` compile-time default is now `1`. A build must explicitly opt into `0` only while its audio callback is deliberately silent. This prevents a future PCM-enabled integration from silently inheriting the old unconditional `s760_voices_silent() == 1` behavior. Host app tests exercise both configurations (default fail-closed and explicit silent bring-up); the real active-voice/release-tail counter remains a prerequisite for enabling PCM playback and flash writes together.
