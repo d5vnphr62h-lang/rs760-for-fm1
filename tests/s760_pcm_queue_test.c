@@ -34,7 +34,7 @@ static void test_wraparound(void)
     s760_pcm_engine_t e;
     uint32_t i;
     s760_pcm_queue_init(&q);
-    s760_pcm_init(&e, 48000u, 4u);
+    s760_pcm_init(&e, 1000u, 4u);
     for (i = 0u; i < 40u; ++i) {
         assert(s760_pcm_queue_all_notes_off(&q));
         assert(s760_pcm_queue_drain(&q, &e, 1u) == 1u);
