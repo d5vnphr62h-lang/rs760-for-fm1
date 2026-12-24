@@ -251,3 +251,14 @@ Target artifact `s760-dinghy-pi32v2-build-probe` (artifact ID 17803660791; SHA-2
 PR #10 head advanced to `f297bed936311496d1415cc1b5fb75c70e6d4a1e`; its PR-triggered checks all passed: PI32v2 portability run [51672196750](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51672196750), host run [51672196856](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51672196856), and Dinghy target build [51672196791](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51672196791). PR #10 remains open, Draft, unmerged.
 
 No physical flash read/write, firmware flash, runtime playback test, UI remapping, or licence change was performed. These results do not validate sample-bank loading on hardware or actual audio callback timing.
+
+
+### Loader reachability / UI gate audit — 2026-12-24
+
+Inspected the target-linked app source after the successful target link. `s760_dinghy_slot_loader.inc` defines a main-loop-only static helper `s760_load_sample_slot(slot_index)`, but `s760_fm1_app.c` currently has no call site for it. The DISK screen still explicitly says the sample storage backend is not implemented. Therefore the successful link proves the integration source compiles in the target application translation unit; it does not prove a user-accessible sample load operation or that the helper is retained/reachable in the final link.
+
+This is intentional: the loader include documents that no key/button is assigned until an explicit control contract is approved. No existing FM-1 button, encoder, or mode mapping was changed. Do not infer sample selection, automatic boot loading, or operational slot loading from the presence of the helper.
+
+Next implementation boundary is a separately reviewed sample-load interaction contract: how the user selects one of the eight Dinghy slots, how loading is initiated/cancelled, what UI state/errors are shown, and how the main loop prevents new note producers while the loader's queue-empty/silent barrier is checked. This must preserve the existing 27-key musical keyboard and all current controls. Until that contract is approved, keep the loader uncalled and sample playback unavailable from production UI.
+
+No firmware flash, physical flash read/write, or control mapping change was performed.
