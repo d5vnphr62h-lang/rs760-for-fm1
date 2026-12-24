@@ -1,0 +1,98 @@
+name: S-760 Dinghy 0.6.1 target build probe
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - work/s760-audit-remediation-2026-12-23
+    paths:
+      - "firmware/fm1/s760_dinghy_entry.c"
+      - "firmware/fm1/s760_fm1_app.c"
+      - "firmware/common/**"
+      - ".github/workflows/s760-dinghy-target-build.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  target-build:
+    name: Non-flashing PI32v2 application build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout S-760 repository
+        uses: actions/checkout@v4
+
+      - name: Checkout pinned Dinghy platform
+        uses: actions/checkout@v4
+        with:
+          repository: zvenson/dinghy
+          ref: 14cda7a85d867d9fce7fdc1359b811866cad360e
+          path: .build-deps/dinghy
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git curl xz-utils python3 python3-pil
+
+      - name: Install JieLi PI32v2 toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/jieli"
+          curl -fL --retry 3 https://pkgman.jieliapp.com/s/linux-toolchain | tar -xJ -C "$RUNNER_TEMP/jieli"
+          tc_dir="$(find "$RUNNER_TEMP/jieli" -maxdepth 1 -type d -name 'jieli-linux-toolchains-*' -print -quit)"
+          test -n "$tc_dir"
+          echo "JIELI_TOOLCHAIN=$tc_dir" >> "$GITHUB_ENV"
+          test -x "$tc_dir/pi32v2/bin/clang"
+          "$tc_dir/pi32v2/bin/clang" --version
+
+      - name: Checkout pinned AC79 SDK
+        run: |
+          git clone --filter=blob:none --no-checkout https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git "$RUNNER_TEMP/fw-AC79_AIoT_SDK"
+          git -C "$RUNNER_TEMP/fw-AC79_AIoT_SDK" fetch --depth 1 origin refs/tags/AC79NN_SDK_V1.2.1_2023-12-13
+          git -C "$RUNNER_TEMP/fw-AC79_AIoT_SDK" checkout --detach FETCH_HEAD
+          test -f "$RUNNER_TEMP/fw-AC79_AIoT_SDK/cpu/wl82/tools/uboot.boot"
+          echo "AC79_SDK=$RUNNER_TEMP/fw-AC79_AIoT_SDK" >> "$GITHUB_ENV"
+
+      - name: Prepare Dinghy-generated headers
+        working-directory: .build-deps/dinghy
+        run: |
+          set -euo pipefail
+          python3 tools/gen.py --sdk "$AC79_SDK"
+
+      - name: Compile and link S-760 entry against Dinghy platform
+        working-directory: .build-deps/dinghy
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/s760-probe
+          out="$PWD/build/s760-probe"
+          repo="$GITHUB_WORKSPACE"
+          clang="$JIELI_TOOLCHAIN/pi32v2/bin/clang"
+          flags=(-target pi32v2 -mcpu=ac791n -Os -ffunction-sections -fno-builtin -Wall -Wno-unused-function
+            -Ifirmware/hal -Ifirmware/src -Ifirmware/gen
+            -I"$repo/firmware/fm1"
+            -DFELUCCA_ID='"FM-1_990"' -DAPP_VER='"0.0-probe"'
+            -DS760_DINGHY_PLATFORM_SOURCE='"platform.c"')
+          "$clang" "${flags[@]}" -c firmware/crt0.S -o "$out/crt0.o"
+          "$clang" "${flags[@]}" -c firmware/hal/fm1_vec.S -o "$out/fm1_vec.o"
+          "$clang" "${flags[@]}" -c firmware/hal/fm1_isr.S -o "$out/fm1_isr.o"
+          (cd firmware/src && "$clang" "${flags[@]}" -c "$repo/firmware/fm1/s760_dinghy_entry.c" -o "$out/s760_entry.o")
+          "$JIELI_TOOLCHAIN/pi32v2/bin/ld" --gc-sections -e _start -T firmware/app.ld \
+            "$out/crt0.o" "$out/fm1_vec.o" "$out/fm1_isr.o" "$out/s760_entry.o" -o "$out/s760-dinghy.elf"
+          "$JIELI_TOOLCHAIN/common/bin/objdump" -h "$out/s760-dinghy.elf" > "$out/sections.txt"
+          "$JIELI_TOOLCHAIN/common/bin/objdump" -t "$out/s760-dinghy.elf" > "$out/symbols.txt"
+          "$JIELI_TOOLCHAIN/common/bin/objdump" -d "$out/s760-dinghy.elf" > "$out/disassembly.txt"
+          "$JIELI_TOOLCHAIN/common/bin/objdump" -h -t -d "$out/s760-dinghy.elf" > "$out/link-evidence.txt"
+          "$JIELI_TOOLCHAIN/common/bin/size" "$out/s760-dinghy.elf" | tee "$out/size.txt"
+          "$JIELI_TOOLCHAIN/common/bin/objcopy" -O binary -j .text "$out/s760-dinghy.elf" "$out/text.bin"
+
+      - name: Upload non-flashing build evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: s760-dinghy-pi32v2-build-probe
+          path: .build-deps/dinghy/build/s760-probe/
+          if-no-files-found: warn
+          retention-days: 30
