@@ -22,11 +22,13 @@ Open PRs were read from GitHub on 24 December 2026:
 
 | PR | Scope | State |
 |---|---|---|
+| #12 | Project status / handover documentation | Draft, open |
 | #10 | Audit remediation: ownership and storage safety gates | Draft, open |
 | #9 | FM-1 MIDI auto-discovery and CC learning | Draft, open; GitHub reports not mergeable |
 | #8 | Standalone S-760 virtual instrument Alpha 0.1 | Draft, open |
-| #7–#4 | S7 protocol, abort/recovery and validation follow-ups | Draft, open |
-| #3–#2 | PCM lifecycle, null-render and host benchmark work | Draft, open |
+| #2 | PCM lifecycle, null-render and host benchmark work | Draft, open |
+
+Only PRs #12, #10, #9, #8 and #2 were confirmed open in the current repository listing. Earlier PR numbers are not included here as open work.
 
 PR #10 head: `cb0f27fe9497e9246f39cf7c4cbc69c5ea264789`.  
 PR #8 head: `a7d45269f72fc1059a71a71848ce2eaf7c60d8a2`.  
