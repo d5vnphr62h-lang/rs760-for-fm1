@@ -22,6 +22,24 @@ static uint32_t mock_payload_length = sizeof mock_payload;
 static int mock_header_read_fails;
 static int mock_slot_load_fails;
 static int mock_voices_are_silent = 1;
+static uint32_t mock_irq_depth;
+static uint32_t mock_irq_save_count;
+static uint32_t mock_irq_restore_count;
+
+static uint32_t irq_save(void)
+{
+    uint32_t previous = mock_irq_depth;
+    ++mock_irq_depth;
+    ++mock_irq_save_count;
+    return previous;
+}
+
+static void irq_restore(uint32_t state)
+{
+    assert(mock_irq_depth == state + 1u);
+    mock_irq_depth = state;
+    ++mock_irq_restore_count;
+}
 
 static void put16(uint8_t *p, uint16_t v)
 {
@@ -85,6 +103,7 @@ static int slot_load(uint32_t slot, void *dst, uint32_t length)
 
 static int s760_voices_silent(void)
 {
+    assert(mock_irq_depth == 1u); /* final voice snapshot must be IRQ-masked */
     return mock_voices_are_silent;
 }
 
@@ -96,6 +115,9 @@ static void reset_mocks(void)
     mock_header_read_fails = 0;
     mock_slot_load_fails = 0;
     mock_voices_are_silent = 1;
+    mock_irq_depth = 0u;
+    mock_irq_save_count = 0u;
+    mock_irq_restore_count = 0u;
     mock_payload_length = sizeof mock_payload;
     make_valid_payload(mock_payload);
     make_outer_header(SLOT_MAGIC ^ STORE_MAGIC, mock_payload_length);
@@ -143,6 +165,8 @@ int main(void)
     assert(s760_sample_bank_active_sample(&s760_sample_banks) != before);
     assert(s760_sample_bank_active_sample(&s760_sample_banks)->pcm[0] ==
            (int16_t)0x1234);
+    assert(mock_irq_depth == 0u);
+    assert(mock_irq_save_count == 1u && mock_irq_restore_count == 1u);
 
     /* Reinstall a known active bank, then prove every failure leaves it intact. */
     before = s760_sample_bank_active_sample(&s760_sample_banks);
@@ -192,6 +216,8 @@ int main(void)
     assert(s760_load_sample_slot(0u) == 0);
     assert_active_unchanged(before, pcm_before);
 
+    assert(mock_irq_depth == 0u);
+    assert(mock_irq_save_count == mock_irq_restore_count);
     puts("S-760 mocked Dinghy slot-loader end-to-end tests: PASS");
     return 0;
 }
