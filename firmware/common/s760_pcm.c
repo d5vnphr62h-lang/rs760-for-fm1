@@ -392,3 +392,8 @@ uint32_t s760_pcm_active_voices(const s760_pcm_engine_t *e)
         if (e->voices[i].active) ++count;
     return count;
 }
+
+int s760_pcm_is_silent(const s760_pcm_engine_t *e)
+{
+    return s760_pcm_active_voices(e) == 0u;
+}
