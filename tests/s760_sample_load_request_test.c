@@ -4,7 +4,7 @@
 
 int main(void)
 {
-    s760_sample_load_request_t r;
+    s760_load_request_t r;
     uint8_t slot = 0xffu;
     uint32_t id = 0u;
 
