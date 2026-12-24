@@ -29,44 +29,40 @@ export async function loadS760ObjectGraph(url = GRAPH_DATA_URL) {
 }
 
 export function validateS760ObjectGraph(graph) {
-  if (!graph || graph.schema_version !== 1 || !Array.isArray(graph.volumes) ||
-      !Array.isArray(graph.performances) || !Array.isArray(graph.patches) ||
-      !Array.isArray(graph.partials) || !Array.isArray(graph.samples)) {
-    throw new TypeError('Unsupported or incomplete S-760 object graph.');
+  const kinds = ['volumes', 'performances', 'patches', 'partials', 'samples'];
+  if (!graph || graph.schema_version !== 1) throw new TypeError('Unsupported or incomplete S-760 object graph.');
+  for (const kind of kinds) if (!Array.isArray(graph[kind])) throw new TypeError(`S-760 graph ${kind} must be an array.`);
+  if (!graph.counts || typeof graph.counts !== 'object') throw new TypeError('S-760 graph counts are missing.');
+  for (const kind of kinds) if (graph.counts[kind] !== graph[kind].length) throw new Error(`S-760 graph count mismatch: ${kind}`);
+
+  for (const [i, volume] of graph.volumes.entries()) {
+    if (!volume || !Array.isArray(volume.performances)) throw new TypeError(`Volume ${i} has no Performance reference array.`);
+    for (const index of volume.performances) if (!Number.isInteger(index) || index < 0 || index >= graph.performances.length) throw new RangeError(`Volume ${i} references missing Performance ${index}`);
   }
-  const counts = graph.counts || {};
-  for (const kind of ['volumes', 'performances', 'patches', 'partials', 'samples']) {
-    if (counts[kind] !== graph[kind].length) throw new Error(`S-760 graph count mismatch: ${kind}`);
-  }
-  for (const [volumeIndex, volume] of graph.volumes.entries()) {
-    for (const index of volume.performances || []) {
-      if (!Number.isInteger(index) || !graph.performances[index]) {
-        throw new RangeError(`Volume ${volumeIndex} references missing Performance ${index}`);
-      }
+  for (const [i, performance] of graph.performances.entries()) {
+    if (!performance || !Array.isArray(performance.parts)) throw new TypeError(`Performance ${i} has no Part array.`);
+    for (const entry of performance.parts) {
+      if (!Array.isArray(entry) || entry.length !== 2) throw new TypeError(`Performance ${i} has a malformed Part/Patch entry.`);
+      const [part, patchIndex] = entry;
+      if (!Number.isInteger(part) || part < 1 || part > 32 || !Number.isInteger(patchIndex) || patchIndex < 0 || patchIndex >= graph.patches.length) throw new RangeError(`Performance ${i} has an invalid Part/Patch reference`);
     }
   }
-  for (const [performanceIndex, performance] of graph.performances.entries()) {
-    for (const [part, patchIndex] of performance.parts || []) {
-      if (!Number.isInteger(part) || part < 1 || part > 32 || !graph.patches[patchIndex]) {
-        throw new RangeError(`Performance ${performanceIndex} has an invalid Part/Patch reference`);
-      }
+  for (const [i, patch] of graph.patches.entries()) {
+    if (!patch || !Array.isArray(patch.key_zones)) throw new TypeError(`Patch ${i} has no key-zone array.`);
+    for (const zone of patch.key_zones) {
+      if (!Array.isArray(zone) || zone.length !== 3) throw new TypeError(`Patch ${i} has a malformed key-zone entry.`);
+      const [start, end, partialIndex] = zone;
+      if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end > 127 || start > end || !Number.isInteger(partialIndex) || partialIndex < 0 || partialIndex >= graph.partials.length) throw new RangeError(`Patch ${i} has an invalid key-zone reference.`);
     }
   }
-  for (const [patchIndex, patch] of graph.patches.entries()) {
-    for (const [start, end, partialIndex] of patch.key_zones || []) {
-      if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end > 127 ||
-          start > end || !graph.partials[partialIndex]) {
-        throw new RangeError(`Patch ${patchIndex} has an invalid key-zone reference`);
-      }
+  for (const [i, partial] of graph.partials.entries()) {
+    if (!partial || !Array.isArray(partial.sample_slots) || partial.sample_slots.length !== 4) throw new TypeError(`Partial ${i} must contain exactly four SMT sample slots.`);
+    for (const [slot, sampleIndex] of partial.sample_slots.entries()) {
+      // null is the explicit, valid representation of an unused SMT slot.
+      if (sampleIndex !== null && (!Number.isInteger(sampleIndex) || sampleIndex < 0 || sampleIndex >= graph.samples.length)) throw new RangeError(`Partial ${i} slot ${slot} references missing Sample ${sampleIndex}`);
     }
   }
-  for (const [partialIndex, partial] of graph.partials.entries()) {
-    for (const sampleIndex of partial.sample_slots || []) {
-      if (sampleIndex !== null && !graph.samples[sampleIndex]) {
-        throw new RangeError(`Partial ${partialIndex} references missing Sample ${sampleIndex}`);
-      }
-    }
-  }
+  for (const [i, sample] of graph.samples.entries()) if (!sample || typeof sample.name !== 'string' || !sample.name.length) throw new TypeError(`Sample ${i} has no valid name.`);
   return true;
 }
 
