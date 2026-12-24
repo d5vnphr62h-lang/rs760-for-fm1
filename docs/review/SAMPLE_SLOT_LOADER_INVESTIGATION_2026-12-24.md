@@ -198,3 +198,18 @@ Wired the test into `tests/run_s760_pcm_tests.sh`, the ASan/UBSan host workflow,
 CI run `51606110527` completed **SUCCESS** on commit `0962b809e311acc5e6c62ebf131a10291b94735b`: strict C99 suite (including the mocked loader), wrapper contract, deterministic benchmark and ASan/UBSan all passed. https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51606110527
 
 The subsequent contract-only commit `8d53f58d81946652af6c1acbb8343b7b0a729b52` adds assertions that the mock test and runner are present; its CI run is pending. No firmware flash, physical flash read/write, UI remapping, or production sample playback was performed.
+
+
+### Storage identity pinning correction — 2026-12-24
+
+A source-level cross-check of the pinned Dinghy platform.c against the S-760 packer found an integration mismatch: Dinghy store.h defaults STORE_MAGIC to 0x59474E44 (DNGY), while tools/s760_sample_pack.py defaults to 0x30363753 (S760). The loader derives the expected slot outer magic from SLOT_MAGIC ^ STORE_MAGIC; without an explicit override, valid S-760 packed slots would therefore be rejected by the platform header check.
+
+Pinned STORE_MAGIC to 0x30363753u in s760_dinghy_entry.c, before including the external platform source, and added a preprocessor error if a build supplies a conflicting value. Added a static entry-contract assertion for both ordering and value. The packer and target entry now share the same explicit storage identity.
+
+Source evidence: upstream Dinghy commit 14cda7a85d867d9fce7fdc1359b811866cad360e, firmware/src/store.h and firmware/src/platform.c; repository packer tools/s760_sample_pack.py. This was a real compatibility defect in the previous target build configuration: successful compilation did not detect the wrong storage identity.
+
+Commits:
+- a912d98a98ea3c1590862a88867330a6bc20df65 — pin S-760 storage magic before the platform include.
+- f3d24da04f2fe1958cfce420c531f958eb18a952 — assert the storage identity in the wrapper contract test.
+
+Fresh host and non-flashing target CI are required on the updated head. No flash has been read or written on hardware, and no firmware has been flashed.
