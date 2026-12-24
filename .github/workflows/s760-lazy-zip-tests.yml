@@ -29,3 +29,12 @@ jobs:
           node --check tests/validate_real_s760_zip.mjs
       - name: Run browser host tests
         run: npm run test:web
+      - name: Build offline reviewer source ZIP
+        run: git archive --format=zip --output=rs760-for-fm1-offline-review.zip HEAD
+      - name: Upload offline reviewer source ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: rs760-for-fm1-offline-review-${{ github.sha }}
+          path: rs760-for-fm1-offline-review.zip
+          if-no-files-found: error
+          retention-days: 14
