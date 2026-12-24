@@ -95,3 +95,10 @@ This is a source-level compatibility change only. Host tests and the Dinghy targ
 ## Formatter host-test correction — 2026-12-24
 
 The first host CI run after the formatter change (run `51476494934`, tested source commit `13c21a7725cff6cda9e8ce09dbf6bd47ae81225f`) caught an over-escaped C null character literal in the new bounded text builder (`'\\\\0'` rather than `'\\0'`). Corrected both terminators in commit `30fd0a9b990b9991ea2f5cb478860c0db5fe803d`. The host workflow must be rerun on this correction; the first run is recorded as FAIL, not waived.
+
+
+## Dinghy target probe finding and workflow correction — 2026-12-24
+
+Inspected target probe run #5 (`51476552492`), tested at `30fd0a9b990b9991ea2f5cb478860c0db5fe803d`. The pinned JieLi PI32v2 compiler completed the assembly and S-760 entry compilation, and the linker completed successfully and created `s760-dinghy.elf`. The job then failed during evidence collection because the workflow invoked a nonexistent `$JIELI_TOOLCHAIN/common/bin/size` executable. This is a workflow tooling-path failure after link, not a C compile or linker failure.
+
+Corrected `.github/workflows/s760-dinghy-target-build.yml` in commit `3596fc6d5a8e28998fbb3256faa5d48114fa6381` by removing the unsupported `size` invocation. The existing `objdump -h` section report remains the source for section layout evidence. Re-run the target probe on this correction before claiming a completed target probe. This remains a non-flashing application link probe, not a full Dinghy firmware package or hardware validation.
