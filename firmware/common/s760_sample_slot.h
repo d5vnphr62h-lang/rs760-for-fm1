@@ -16,6 +16,7 @@ extern "C" {
 #define S760_SAMPLE_SLOT_FLAG_RATE_ASSUMED 0x0001u
 #define S760_SAMPLE_SLOT_FLAG_LOOP_FIELDS_RAW 0x0002u
 #define S760_SAMPLE_SLOT_FLAGS_SUPPORTED 0x0003u
+#define S760_SAMPLE_SLOT_OUTER_HEADER_BYTES 12u
 
 typedef enum {
     S760_SAMPLE_SLOT_OK = 0,
@@ -44,6 +45,12 @@ typedef struct {
     uint32_t raw_release_end_24_8;
     s760_pcm_sample_t pcm_sample;
 } s760_sample_slot_view_t;
+
+/* Validate the Dinghy 12-byte outer slot header and return its exact payload
+ * length. expected_magic is SLOT_MAGIC XOR STORE_MAGIC. */
+int s760_sample_slot_outer_length(const void *header, size_t header_length,
+                                  uint32_t expected_magic, uint32_t capacity,
+                                  uint32_t *payload_length);
 
 /* Parse the inner S7PG v1 payload. The caller must first verify the outer
  * Dinghy slot_load() record CRC. No allocation, copying, storage access or
