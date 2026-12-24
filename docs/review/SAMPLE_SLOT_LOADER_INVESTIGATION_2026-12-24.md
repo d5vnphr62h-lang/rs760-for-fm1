@@ -262,3 +262,15 @@ This is intentional: the loader include documents that no key/button is assigned
 Next implementation boundary is a separately reviewed sample-load interaction contract: how the user selects one of the eight Dinghy slots, how loading is initiated/cancelled, what UI state/errors are shown, and how the main loop prevents new note producers while the loader's queue-empty/silent barrier is checked. This must preserve the existing 27-key musical keyboard and all current controls. Until that contract is approved, keep the loader uncalled and sample playback unavailable from production UI.
 
 No firmware flash, physical flash read/write, or control mapping change was performed.
+
+
+### Main-loop / audio-ISR quiescence audit — 2026-12-24
+
+A follow-up concurrency review examined the loader's final publication barrier against the actual queue and PCM engine definitions.
+
+- The queue is explicitly SPSC: the main loop is the only producer and the audio ISR is the only consumer. Its head, tail and resync flag are volatile byte fields; command entries are published before advancing head through a compiler memory barrier.
+- While the synchronous loader helper runs on the main loop, that producer cannot enqueue a new Note On. If the queue is observed empty, the ISR can only finish draining already-published commands; it cannot originate a new command. This supports the intended no-new-voice condition at the application-architecture level.
+- However, s760_pcm_active_voices() reads engine->voices[i].active while the audio ISR may concurrently modify those fields in s760_pcm_render(). The voice fields are ordinary non-volatile C objects, and the loader does not mask the audio interrupt around the final queue/voice check and bank publication. A compiler barrier in the queue does not synchronize the PCM engine state. Therefore the current queue-empty + voices-silent check is not a formally synchronized snapshot of ISR-owned engine state.
+- The current mocked loader test checks a pre-set silent/non-silent result; it does not model an interrupt interleaving between the voice scan and bank commit. It must not be cited as proof that this race is closed.
+
+**Disposition: HOLD the loader commit barrier as not yet concurrency-proven.** Do not wire the helper to the UI or enable production sample playback. Next code change should use a verified Dinghy interrupt critical-section primitive to take the final quiescence snapshot and publish the bank without an audio-ISR interleave, or introduce an explicit ISR/main-loop handshake with equivalent ownership guarantees. First verify the exact primitive and restore semantics in the pinned platform source; do not guess an IRQ API or disable interrupts across the flash read. Add a deterministic host seam for the final critical section and retain the existing queue-empty / all-voices-silent requirements. No UI mapping, flash operation or firmware flash was performed by this audit.
