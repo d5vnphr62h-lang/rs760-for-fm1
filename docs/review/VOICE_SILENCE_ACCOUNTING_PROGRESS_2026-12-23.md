@@ -143,3 +143,8 @@ Contract:
 Added `tests/s760_pcm_queue_test.c` for FIFO ordering, bounded drain, index wraparound, invalid commands, overflow resynchronization and recovery. Extended the app integration test to assert that key events do not mutate voices until the audio callback consumes the queue. Updated the strict host runner to link and test the queue and updated the Dinghy target workflow to compile/link the queue object.
 
 Validation is pending on the exact resulting branch head. The existing PASS runs predate this queue change and do not validate it. No sample bank binding, physical timing measurement, hardware test, flash, merge, or deployment is claimed.
+
+
+### Queue test correction — 24 December 2026
+
+The first host run for the queue change exposed a fixture mismatch in the overflow test: its engine output rate was still 48 kHz while the sample fixture and four-frame release expectation were 1 kHz. The production queue's resync path correctly initiated release; the test's four rendered frames were simply too short for the configured 48 kHz release. Corrected the test engine rate to 1 kHz so the asserted four-frame release duration matches the fixture. The failed run is retained as a real test failure; the corrected head must pass fresh host and target CI.
