@@ -127,3 +127,12 @@ This resolves the variable-length discovery question at source level. It does no
 Added `s760_sample_slot_outer_length()` to the portable sample-slot module. It accepts exactly a 12-byte header, validates the caller-supplied expected outer magic, rejects zero or over-capacity payload lengths, and only writes the returned length after validation succeeds. It does not perform I/O or trust the outer CRC; `slot_load()` must still repeat the record checks and verify CRC before the inner S7PG parser is called.
 
 Added host tests for valid length extraction, wrong magic, zero length, capacity overflow, wrong header size and null input. This is a tested-unit candidate pending CI on the current head `d1e1a47c924e3619d01e31238585c408678d1d29`. Host run `51598063593` and full non-flashing target run `51598063658` are queued/in progress. The app does not yet invoke the helper or `slot_load()`; no physical flash read/write has occurred.
+
+
+### Follow-up: parser overflow boundary and target dependency failure — 2026-12-24
+
+Added an explicit host regression case with an S7PG frame count of 0x80000000. This exercises the frames-to-PCM-byte-count overflow boundary and expects the parser to reject the record before it can be accepted as a valid PCM view. The test is committed as 782bd78af70173471f6aa7efbae38b846a823bc1; host CI for this new commit is pending.
+
+The full non-flashing target workflow 51598063658 did not reach compilation. It successfully installed the pinned PI32v2 toolchain, then failed while cloning the pinned AC79 SDK from Gitee with `Recv failure: Connection reset by peer`. This is an external dependency-fetch failure, not a compiler or source-code diagnostic. No target-build result is claimed for the outer-header validator commit. Retry the target workflow after the SDK source is reachable; do not infer target success from host CI.
+
+The sample-slot loader remains unintegrated in app_main. No button is repurposed for loading: existing controls retain their current meanings until a deliberate UI mapping is approved. No flash read/write or firmware flash has occurred.
