@@ -273,13 +273,16 @@ static void test_backup_stop_starts_pcm_release_tail(void)
     assert(s760_pcm_note_on(&s760_pcm_engine, &sample, 60u, 127u, 0) == 0);
     s760_backup_stop();
     assert(s760_pcm_active_voices(&s760_pcm_engine) == 1u);
+    assert(s760_pcm_engine.voices[0].releasing == 0u); /* producer never mutates engine */
+    app_audio(out, 1u); /* ISR consumes All Notes Off */
     assert(s760_pcm_engine.voices[0].releasing == 1u);
 #if S760_PCM_PLAYBACK_ENABLED
     assert(s760_voices_silent() == 0);
 #else
     assert(s760_voices_silent() != 0);
 #endif
-    assert(s760_pcm_render(&s760_pcm_engine, out, 4u) == 0);
+    app_audio(out, 3u);
+    assert(s760_pcm_active_voices(&s760_pcm_engine) == 0u);
     assert(s760_voices_silent() != 0);
 }
 
