@@ -14,6 +14,7 @@ static int s760_load_sample_slot(uint32_t slot_index)
     uint32_t payload_length = 0u;
     uint32_t capacity = 0u;
     uint32_t slot_offset;
+    uint32_t irq_state;
 
     /* All platform storage reads are main-loop operations and fail closed. */
     if (!flash_ok || slot_index >= NSLOT)
@@ -47,16 +48,23 @@ static int s760_load_sample_slot(uint32_t slot_index)
         return 0;
     }
 
-    /* No UI/producer work can enqueue a new command while this main-loop
-     * function runs. The ISR may drain, but cannot create new commands. */
+    /* The main loop is the sole queue producer, but the audio ISR owns the
+     * PCM engine. Mask IRQs only for this short final snapshot + publication;
+     * never hold the critical section across flash I/O or parsing. The pinned
+     * Dinghy irq_save/restore pair is valid here because this helper is called
+     * only from the normal main loop with interrupts enabled. */
+    irq_state = irq_save();
     if (!s760_pcm_queue_is_empty(&s760_pcm_queue) || !s760_voices_silent()) {
+        irq_restore(irq_state);
         s760_sample_bank_cancel_load(&s760_sample_banks, bank_index, generation);
         return 0;
     }
     if (!s760_sample_bank_commit(&s760_sample_banks, bank_index, generation,
                                  1, 1)) {
+        irq_restore(irq_state);
         s760_sample_bank_cancel_load(&s760_sample_banks, bank_index, generation);
         return 0;
     }
+    irq_restore(irq_state);
     return 1;
 }
