@@ -63,7 +63,35 @@
     "Sample-rate-code mapping remains provisional.",
     "Complete Volume/Performance/Patch/Partial graph not decoded.",
     "Stereo L/R interpretation remains provisional.",
-    "Not hardware-validated."
+    "Not hardware-validated.",
+    "The runtime graph is a validated metadata projection; null in a Partial SMT sample slot means that slot is unused, not that the Sample reference is missing."
   ],
-  "extraction_baseline": "2026-12-22"
+  "extraction_baseline": "2026-12-22",
+  "object_graph": {
+    "schema_version": 1,
+    "compact_json_bytes": 71387,
+    "compact_json_sha256": "3157cbc6f4894192cfbd69190d11b5bffb3df9e5fee66e763c15f430d382ee5f",
+    "deterministic_gzip_bytes": 10107,
+    "deterministic_gzip_sha256": "3017b9e904c1a10ef02a68d779ad0de1d2e29d1eb7e0574801cc5116bb6d25db",
+    "base64_characters": 13476,
+    "volumes": 10,
+    "performances": 10,
+    "patches": 93,
+    "partials": 376,
+    "samples": 562,
+    "volume_performance_edges": 10,
+    "performance_patch_assignments": 93,
+    "patch_key_partial_assignments": 6790,
+    "partial_sample_references": 614,
+    "unused_smt_slots": 890,
+    "invalid_references": 0,
+    "orphan_counts": {
+      "performances": 0,
+      "patches": 0,
+      "partials": 0,
+      "samples": 0
+    },
+    "source_sha256": "1e3e25be27366d9499927417cf9a8194cc66269bca263466ce576e26b8291618",
+    "hardware_validated": false
+  }
 }
