@@ -33,6 +33,12 @@ jobs:
           ref: 14cda7a85d867d9fce7fdc1359b811866cad360e
           path: .build-deps/dinghy
 
+      - name: Validate the pinned Dinghy CRC32 implementation
+        run: |
+          set -euo pipefail
+          test "$(git -C .build-deps/dinghy rev-parse HEAD)" = "14cda7a85d867d9fce7fdc1359b811866cad360e"
+          python3 tests/test_dinghy_crc_source.py .build-deps/dinghy
+
       - name: Install build dependencies
         run: |
           sudo apt-get update
