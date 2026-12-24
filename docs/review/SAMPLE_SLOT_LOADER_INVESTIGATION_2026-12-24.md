@@ -70,3 +70,12 @@ Added firmware/common/s760_sample_slot.h and .c plus tests/s760_sample_slot_test
 - The non-flashing PI32v2 build that includes the parser is run 51542673545: https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51542673545. At the time of this note it had passed checkout/dependency setup and was still installing the JieLi toolchain; compile/link was not yet confirmed.
 
 The parser is a validated standalone component, not a sample-slot loader. No app binding, bank ownership manager, flash write, firmware flash or hardware test is claimed.
+
+
+## Dual-bank ownership foundation — 2026-12-24
+
+Added `s760_sample_bank.h/.c` as a bounded two-bank staging/publication primitive. Each bank owns its 16,372-byte S7PG payload and parsed descriptor view. The loader receives a writable pointer only for the inactive bank, then calls finish-load; the parser validates the exact S7PG record before the bank becomes READY. Failed parse marks only the staging bank EMPTY and leaves the active bank and its PCM bytes untouched. Generation tokens reject stale finish/cancel/commit calls.
+
+Publication is deliberately quiescent, not live: commit requires both an empty PCM command queue (including no pending resync) and a silent PCM engine (no active or releasing voices). Only then is the old active bank retired and the new bank published. This is the first safe ownership slice; it does not yet call `slot_load`, bind the bank into the app, or implement concurrent live voice refcounts. The two fixed payload arrays consume 32,744 bytes plus descriptors and must be checked in the complete target link/map before app integration.
+
+Added `s760_pcm_is_silent()` and `s760_pcm_queue_is_empty()` as explicit barrier predicates, and host tests cover initial publication, rejection when either barrier is false, failed reload preserving active sample data, and stale generation rejection. The target workflow now compiles and links the bank manager. No flash read/write or firmware flash has been performed.
