@@ -35,6 +35,8 @@ All 10 Performances, 93 Patches, 376 Partials and 562 Samples are referenced. Or
 
 The 6,790 Patch → Partial count represents key assignments, not 6,790 distinct Partials. The distinct Partial count is 376. Adjacent keys mapped to the same Partial are run-length encoded by the parser.
 
+Each Partial has exactly four SMT sample slots. Of the 1,504 total slot positions, 614 contain valid Sample references and 890 are explicit `null` values. Those nulls are intentional unused slots, not missing graph data; every one of the 376 Partials has at least one active Sample reference.
+
 ## Runtime graph
 
 The browser asset `web/data/s760-cdrom-graph.json.gz.b64` is a compact gzip-compressed JSON projection of this decoded graph. It retains all 10 Volumes, 10 Performances, 93 Patches, 376 Partials and 562 Samples, including the complete 88-key Patch keymaps and all four Partial sample slots. It contains no PCM.
