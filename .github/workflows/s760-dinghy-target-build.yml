@@ -80,7 +80,6 @@ jobs:
           "$JIELI_TOOLCHAIN/common/bin/objdump" -t "$out/s760-dinghy.elf" > "$out/symbols.txt"
           "$JIELI_TOOLCHAIN/common/bin/objdump" -d "$out/s760-dinghy.elf" > "$out/disassembly.txt"
           "$JIELI_TOOLCHAIN/common/bin/objdump" -h -t -d "$out/s760-dinghy.elf" > "$out/link-evidence.txt"
-          "$JIELI_TOOLCHAIN/common/bin/size" "$out/s760-dinghy.elf" | tee "$out/size.txt"
           "$JIELI_TOOLCHAIN/common/bin/objcopy" -O binary -j .text "$out/s760-dinghy.elf" "$out/text.bin"
 
       - name: Upload non-flashing build evidence
