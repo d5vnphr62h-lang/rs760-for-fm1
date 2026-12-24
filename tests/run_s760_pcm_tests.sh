@@ -9,7 +9,10 @@ APP_SILENT_OUT=${TMPDIR:-/tmp}/s760_app_key_test_silent
 PAGE_OUT=${TMPDIR:-/tmp}/s760_sample_page_test
 SLOT_OUT=${TMPDIR:-/tmp}/s760_sample_slot_test
 QUEUE_OUT=${TMPDIR:-/tmp}/s760_pcm_queue_test
+BANK_OUT=${TMPDIR:-/tmp}/s760_sample_bank_test
 trap 'rm -f "$OUT" "$KEY_OUT" "$APP_OUT" "$APP_SILENT_OUT" "$PAGE_OUT" "$SLOT_OUT" "$QUEUE_OUT"' EXIT HUP INT TERM
+$CC $CFLAGS tests/s760_sample_bank_test.c firmware/common/s760_sample_bank.c firmware/common/s760_sample_slot.c -o "$BANK_OUT"
+"$BANK_OUT"
 $CC $CFLAGS tests/s760_pcm_test.c firmware/common/s760_pcm.c -o "$OUT" -lm
 $CC $CFLAGS tests/s760_pcm_queue_test.c firmware/common/s760_pcm_queue.c firmware/common/s760_pcm.c -o "$QUEUE_OUT" -lm
 "$QUEUE_OUT"
