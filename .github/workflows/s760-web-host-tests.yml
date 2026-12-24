@@ -30,6 +30,8 @@ jobs:
           node --check web/app.js
           node --check web/s760-web-engine.js
           node --check web/s760-object-graph.js
+      - name: Verify committed runtime graph integrity
+        run: node tests/diagnose_s760_runtime_graph.mjs
       - name: Run browser-engine and object-graph tests
         run: npm run test:web
       - name: Run MR25A CD-ROM graph decoder tests
