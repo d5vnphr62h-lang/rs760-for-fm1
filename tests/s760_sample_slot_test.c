@@ -90,6 +90,16 @@ static void test_rejects_bad_headers_and_metadata(void)
     assert(s760_sample_slot_parse(a.bytes, 52u, &v) == S760_SAMPLE_SLOT_ERR_METADATA);
 }
 
+static void test_rejects_frame_byte_count_overflow(void)
+{
+    aligned_payload_t a;
+    s760_sample_slot_view_t v;
+    make_valid(&a);
+    put_u32(a.bytes + 12u, 0x80000000u);
+    put_u32(a.bytes + 40u, 0u);
+    assert(s760_sample_slot_parse(a.bytes, 52u, &v) == S760_SAMPLE_SLOT_ERR_LENGTH);
+}
+
 static void test_rejects_length_and_alignment(void)
 {
     aligned_payload_t a;
@@ -145,6 +155,7 @@ int main(void)
     test_valid_parse_and_raw_loop_preservation();
     test_rejects_bad_headers_and_metadata();
     test_rejects_length_and_alignment();
+    test_rejects_frame_byte_count_overflow();
     test_failure_does_not_publish_partial_view();
     puts("S-760 sample slot parser tests: PASS");
     return 0;
