@@ -240,3 +240,14 @@ Commits:
 - 9f0f65ebe48b059a7511b7d57d9f41ef0496463e — host runner integration.
 
 Fresh host CI is required to establish PASS on this test. No firmware flash, physical flash read/write, PR merge, or UI mapping change was performed.
+
+
+### Fresh parity and full target build results — 2026-12-24
+
+The Python packer -> production C S7PG parser parity regression passed in host run [51672190122](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51672190122). The same commit's non-flashing PI32v2 Dinghy application build passed in [51672190120](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51672190120), including pinned Dinghy checkout, exact CRC32 source validation, PI32v2 toolchain setup, pinned AC79 SDK checkout and final compile/link.
+
+Target artifact `s760-dinghy-pi32v2-build-probe` (artifact ID 17803660791; SHA-256 `27952203c6906644a281d8c8099a99e342a98051cf75aabf13eb20ce245925cb`) was downloaded and inspected. It contains the final `s760-dinghy.elf`, section table, symbol table, disassembly, link evidence and .text binary. Section sizes: .text 0x8254 (33,364 bytes), .ram_text 0x0b6c (2,924 bytes), .data 0x806c (32,876 bytes), .bss 0x4398 (17,304 bytes), .pool 0x7800 (30,720 bytes), .noinit 0x4c (76 bytes). Static symbols show `s760_sample_banks` at .data address 0x1c08000, size 0x8064 (32,868 bytes), `s760_pcm_queue` at .bss address 0x1c13d80, size 200 bytes, and `s760_pcm_engine` at .bss address 0x1c13e48, size 208 bytes. This is link-time placement and size evidence only, not a runtime alignment, memory-pressure, timing, or hardware test.
+
+PR #10 head advanced to `f297bed936311496d1415cc1b5fb75c70e6d4a1e`; its PR-triggered checks all passed: PI32v2 portability run [51672196750](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51672196750), host run [51672196856](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51672196856), and Dinghy target build [51672196791](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51672196791). PR #10 remains open, Draft, unmerged.
+
+No physical flash read/write, firmware flash, runtime playback test, UI remapping, or licence change was performed. These results do not validate sample-bank loading on hardware or actual audio callback timing.
