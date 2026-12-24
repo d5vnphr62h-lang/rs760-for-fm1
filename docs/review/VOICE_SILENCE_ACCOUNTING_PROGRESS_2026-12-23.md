@@ -151,3 +151,8 @@ The first host run for the queue change exposed a fixture mismatch in the overfl
 
 
 The first correction only changed the wraparound test's 48 kHz initialization; the overflow test still had its separate 48 kHz initialization. The next host run therefore reproduced the same assertion failure. Corrected the remaining overflow fixture as well. This second failure is retained in CI history; the new commit must pass the full host suite before acceptance.
+
+
+### Silent-build link correction — 24 December 2026
+
+The corrected strict host run passed the standalone queue suite and normal PCM tests, then exposed a missing queue translation unit in the explicit silent-build app test link command. Added `firmware/common/s760_pcm_queue.c` to that second app-test link line as well. This was a test-runner linkage omission; the production queue implementation and normal app-test link were already present. The new head must rerun the complete strict, benchmark and sanitizer steps.
