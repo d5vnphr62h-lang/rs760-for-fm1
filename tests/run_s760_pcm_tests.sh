@@ -29,5 +29,6 @@ $CC $CFLAGS tests/s760_sample_page_test.c firmware/common/s760_sample_page.c -o 
 $CC $CFLAGS tests/s760_sample_slot_test.c firmware/common/s760_sample_slot.c -o "$SLOT_OUT"
 "$SLOT_OUT"
 python3 tests/test_s760_sample_pack.py
+python3 tests/test_s760_pack_parser_parity.py
 "$APP_OUT"
 "$APP_SILENT_OUT"
