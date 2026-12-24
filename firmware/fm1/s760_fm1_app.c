@@ -18,6 +18,7 @@
 #include <stddef.h>
 #include "../common/s760_key_state.h"
 #include "../common/s760_pcm.h"
+#include "../common/s760_pcm_queue.h"
 
 #ifndef S760_BACKUP_POLL
 #define S760_BACKUP_POLL() 0
@@ -124,9 +125,11 @@ typedef struct {
 
 static s760_state_t s760;
 
-/* The app remains fail-closed until the real audio renderer initializes this
- * engine and marks it ready. app_audio() is still a silent bring-up stub. */
+/* Static storage is zero-initialized before the first audio IRQ. The main
+ * loop is the sole queue producer; app_audio() is the sole engine mutator. */
 static s760_pcm_engine_t s760_pcm_engine;
+static s760_pcm_queue_t s760_pcm_queue;
+static const s760_pcm_sample_t *s760_active_pcm_sample;
 static volatile uint8_t s760_pcm_engine_ready;
 static uint8_t key_note[S760_KEYS];
 static uint8_t key_channel[S760_KEYS];
@@ -271,15 +274,11 @@ static void s760_release_held_keys(void)
 static void s760_backup_stop(void)
 {
     s760_release_held_keys();
-    if (s760_pcm_engine_ready)
-        s760_pcm_all_notes_off(&s760_pcm_engine);
+    (void)s760_pcm_queue_all_notes_off(&s760_pcm_queue);
 }
 
 /* Flash erase blocks interrupts. Playback-enabled builds fail closed until
- * the actual renderer has initialized this engine and set ready. Once bound,
- * active_voices includes both held voices and voices in their release tails:
- * the PCM renderer clears active only when a release completes or a sample
- * naturally ends. The current app_audio() stub never marks the engine ready. */
+ * the audio ISR initializes the engine. active_voices includes release tails. */
 #ifndef S760_PCM_PLAYBACK_ENABLED
 #define S760_PCM_PLAYBACK_ENABLED 1 /* fail closed unless a silent build opts out explicitly */
 #endif
@@ -430,16 +429,16 @@ static int s760_lcd_idle_allowed(void)
 }
 
 /* Dinghy calls this from the ALNK0 audio interrupt in 256-frame blocks.
- * Initialize the fixed-size PCM workspace on the first callback: app_main()
- * starts only after platform IRQs are enabled. Until sample selection and the
- * ISR-safe note-event handoff are wired, the engine intentionally has no voices.
- * No allocation, flash, UI, MIDI, or waiting is permitted in this callback. */
+ * Initialize lazily because IRQs are enabled before app_main(). The ISR alone
+ * mutates engine voices; queue draining is capped at 16 commands per block. */
 static void app_audio(int32_t *out, uint32_t frames)
 {
     if (!s760_pcm_engine_ready) {
         s760_pcm_init(&s760_pcm_engine, FS, S760_PCM_DEFAULT_RELEASE_MS);
         s760_pcm_engine_ready = 1u;
     }
+    (void)s760_pcm_queue_drain(&s760_pcm_queue, &s760_pcm_engine,
+                               S760_PCM_QUEUE_MAX_DRAIN);
     (void)s760_pcm_render(&s760_pcm_engine, out, frames);
 }
 
@@ -452,8 +451,13 @@ static void s760_send_key(uint32_t key, uint8_t on)
         key_note[key] = (uint8_t)n;
         key_channel[key] = s760.parts[s760.selected_part].midi_channel;
         midi_send((uint8_t)(0x90u | key_channel[key]), (uint8_t)n, 100u);
+        if (s760_active_pcm_sample != NULL)
+            (void)s760_pcm_queue_note_on(&s760_pcm_queue, s760_active_pcm_sample,
+                                         key_channel[key], key_note[key], 100u,
+                                         s760.parts[s760.selected_part].pan);
     } else {
         midi_send((uint8_t)(0x80u | key_channel[key]), key_note[key], 0u);
+        (void)s760_pcm_queue_note_off(&s760_pcm_queue, key_channel[key], key_note[key]);
     }
 }
 
