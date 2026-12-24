@@ -13,6 +13,8 @@ on:
       - "firmware/common/s760_sample_page.c"
       - "firmware/common/s760_sample_page.h"
       - "firmware/common/s760_sample_page_test.c"
+      - "firmware/common/s760_sample_slot.c"
+      - "firmware/common/s760_sample_slot.h"
       - "firmware/common/s760_key_state.h"
       - "firmware/fm1/s760_fm1_app.c"
       - "firmware/fm1/s760_dinghy_entry.c"
@@ -57,6 +59,11 @@ jobs:
             tests/s760_sample_page_test.c firmware/common/s760_sample_page.c \
             -o /tmp/s760_sample_page_test_sanitized
           /tmp/s760_sample_page_test_sanitized
+          cc -std=c99 -Wall -Wextra -Werror -pedantic -O1 \
+            -fsanitize=address,undefined -fno-omit-frame-pointer \
+            tests/s760_sample_slot_test.c firmware/common/s760_sample_slot.c \
+            -o /tmp/s760_sample_slot_test_sanitized
+          /tmp/s760_sample_slot_test_sanitized
           cc -std=c99 -Wall -Wextra -Werror -pedantic -O1 \
             -fsanitize=address,undefined -fno-omit-frame-pointer \
             tests/s760_key_state_test.c -o /tmp/s760_key_state_test_sanitized
