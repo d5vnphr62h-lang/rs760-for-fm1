@@ -119,8 +119,29 @@ static void test_failure_does_not_publish_partial_view(void)
     }
 }
 
+static void test_outer_header_length(void)
+{
+    aligned_payload_t a;
+    uint32_t length = 0u;
+    memset(a.bytes, 0, sizeof a.bytes);
+    put_u32(a.bytes, 0x12345678u);
+    put_u32(a.bytes + 4u, 2048u);
+    put_u32(a.bytes + 8u, 0xAABBCCDDu);
+    assert(s760_sample_slot_outer_length(a.bytes, 12u, 0x12345678u, 16372u, &length));
+    assert(length == 2048u);
+    assert(!s760_sample_slot_outer_length(a.bytes, 12u, 0x87654321u, 16372u, &length));
+    put_u32(a.bytes + 4u, 0u);
+    assert(!s760_sample_slot_outer_length(a.bytes, 12u, 0x12345678u, 16372u, &length));
+    put_u32(a.bytes + 4u, 16373u);
+    assert(!s760_sample_slot_outer_length(a.bytes, 12u, 0x12345678u, 16372u, &length));
+    put_u32(a.bytes + 4u, 16372u);
+    assert(!s760_sample_slot_outer_length(a.bytes, 11u, 0x12345678u, 16372u, &length));
+    assert(!s760_sample_slot_outer_length(NULL, 12u, 0x12345678u, 16372u, &length));
+}
+
 int main(void)
 {
+    test_outer_header_length();
     test_valid_parse_and_raw_loop_preservation();
     test_rejects_bad_headers_and_metadata();
     test_rejects_length_and_alignment();
