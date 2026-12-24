@@ -213,3 +213,10 @@ Commits:
 - f3d24da04f2fe1958cfce420c531f958eb18a952 — assert the storage identity in the wrapper contract test.
 
 Fresh host and non-flashing target CI are required on the updated head. No flash has been read or written on hardware, and no firmware has been flashed.
+
+
+### Pinned Dinghy CRC32 source validation — 2026-12-24
+
+Added tests/test_dinghy_crc_source.py. It extracts the exact crc32() function from the pinned upstream firmware/src/platform.c at commit 14cda7a85d867d9fce7fdc1359b811866cad360e, compiles that source verbatim with the host C compiler, and checks the empty-input, standard CRC-32 check string, and a binary fixture. It also checks that the pinned area_load() compares the computed CRC against the stored header and that slot_load() routes through area_load() with SLOT_MAGIC XOR STORE_MAGIC. This does not reimplement Dinghy CRC32.
+
+The non-flashing target workflow now verifies the Dinghy checkout SHA and runs this test before installing the target toolchain or compiling the app. Workflow run 51661279871 and the PR-triggered run 51661287933 both reported the CRC validation step as SUCCESS; their full target builds were still running when this note was prepared. Host run 51661287928 and PI32v2 portability run 51661288103 were also pending/in progress. No firmware flash or physical storage operation was performed.
