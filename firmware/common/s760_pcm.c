@@ -81,19 +81,6 @@ static uint64_t div_u64_u32(uint64_t numerator,
     return quotient;
 }
 
-/* Signed division with C99 truncation toward zero, without a 64-bit divide. */
-static int64_t div_i64_u32(int64_t numerator, uint32_t denominator)
-{
-    uint64_t magnitude, quotient;
-    int negative = numerator < 0;
-    if (denominator == 0u) return 0;
-    magnitude = negative
-        ? (uint64_t)(-(numerator + 1)) + UINT64_C(1)
-        : (uint64_t)numerator;
-    quotient = div_u64_u32(magnitude, denominator, NULL);
-    return negative ? -(int64_t)quotient : (int64_t)quotient;
-}
-
 /* Checked 64 x 32 -> 64 multiplication without division or compiler
  * overflow builtins (the PI32v2 target is C99). */
 static int mul_u64_u32_checked(uint64_t value, uint32_t factor, uint64_t *out)
