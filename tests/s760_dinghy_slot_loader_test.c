@@ -172,6 +172,8 @@ int main(void)
     assert(s760_load_request_acknowledge(&s760_load_request));
     before = s760_sample_bank_active_sample(&s760_sample_banks);
     pcm_before = before->pcm;
+    mock_irq_save_count = 0u;
+    mock_irq_restore_count = 0u;
     assert(s760_load_sample_slot(0u) == 1);
     assert(s760_sample_bank_active_sample(&s760_sample_banks) != before);
     assert(s760_sample_bank_active_sample(&s760_sample_banks)->pcm[0] ==
