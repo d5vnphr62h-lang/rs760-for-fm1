@@ -81,6 +81,19 @@ static uint64_t div_u64_u32(uint64_t numerator,
     return quotient;
 }
 
+/* Signed division with C99 truncation toward zero, without a 64-bit divide. */
+static int64_t div_i64_u32(int64_t numerator, uint32_t denominator)
+{
+    uint64_t magnitude, quotient;
+    int negative = numerator < 0;
+    if (denominator == 0u) return 0;
+    magnitude = negative
+        ? (uint64_t)(-(numerator + 1)) + UINT64_C(1)
+        : (uint64_t)numerator;
+    quotient = div_u64_u32(magnitude, denominator, NULL);
+    return negative ? -(int64_t)quotient : (int64_t)quotient;
+}
+
 /* Checked 64 x 32 -> 64 multiplication without division or compiler
  * overflow builtins (the PI32v2 target is C99). */
 static int mul_u64_u32_checked(uint64_t value, uint32_t factor, uint64_t *out)
@@ -355,13 +368,15 @@ int s760_pcm_render(s760_pcm_engine_t *e, int32_t *out, uint32_t frames)
             frac = (uint32_t)v->phase_q32;
             a = s->pcm[index];
             b = s->pcm[next];
-            interpolated = a + (int32_t)(((int64_t)(b - a) * frac) / INT64_C(4294967296));
+            /* Q32 fractional interpolation: arithmetic shift is the exact floor
+             * operation and avoids the target's unavailable __divdi3 helper. */
+            interpolated = a + (int32_t)(((int64_t)(b - a) * frac) >> 32);
             scaled = (int64_t)interpolated * v->velocity;
-            scaled = (scaled * v->envelope_q16) / (127 * (int64_t)Q16_MAX);
+            scaled = div_i64_u32(scaled * v->envelope_q16, 127u * Q16_MAX);
             left_gain = PAN_FULL - (v->pan > 0 ? v->pan : 0);
             right_gain = PAN_FULL + (v->pan < 0 ? v->pan : 0);
-            left += (scaled * left_gain) / PAN_FULL;
-            right += (scaled * right_gain) / PAN_FULL;
+            left += div_i64_u32(scaled * left_gain, PAN_FULL);
+            right += div_i64_u32(scaled * right_gain, PAN_FULL);
 
             if (v->releasing) {
                 if (v->envelope_q16 <= v->envelope_step_q16) {
