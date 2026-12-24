@@ -19,6 +19,7 @@
 #include "../common/s760_key_state.h"
 #include "../common/s760_pcm.h"
 #include "../common/s760_pcm_queue.h"
+#include "../common/s760_sample_bank.h"
 
 #ifndef S760_BACKUP_POLL
 #define S760_BACKUP_POLL() 0
@@ -129,7 +130,9 @@ static s760_state_t s760;
  * loop is the sole queue producer; app_audio() is the sole engine mutator. */
 static s760_pcm_engine_t s760_pcm_engine;
 static s760_pcm_queue_t s760_pcm_queue;
-static const s760_pcm_sample_t *s760_active_pcm_sample;
+static s760_sample_bank_manager_t s760_sample_banks = {
+    .active_index = S760_SAMPLE_BANK_INVALID
+};
 static volatile uint8_t s760_pcm_engine_ready;
 static uint8_t key_note[S760_KEYS];
 static uint8_t key_channel[S760_KEYS];
@@ -451,8 +454,9 @@ static void s760_send_key(uint32_t key, uint8_t on)
         key_note[key] = (uint8_t)n;
         key_channel[key] = s760.parts[s760.selected_part].midi_channel;
         midi_send((uint8_t)(0x90u | key_channel[key]), (uint8_t)n, 100u);
-        if (s760_active_pcm_sample != NULL)
-            (void)s760_pcm_queue_note_on(&s760_pcm_queue, s760_active_pcm_sample,
+        if (s760_sample_bank_active_sample(&s760_sample_banks) != NULL)
+            (void)s760_pcm_queue_note_on(&s760_pcm_queue,
+                                         s760_sample_bank_active_sample(&s760_sample_banks),
                                          key_channel[key], key_note[key], 100u,
                                          s760.parts[s760.selected_part].pan);
     } else {
