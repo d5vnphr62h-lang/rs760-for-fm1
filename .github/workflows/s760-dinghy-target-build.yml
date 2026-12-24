@@ -5,6 +5,9 @@ on:
   push:
     branches:
       - work/s760-audit-remediation-2026-12-23
+  pull_request:
+    branches:
+      - work/s760-fm1-platform-p0-p1-patch
     paths:
       - "firmware/fm1/s760_dinghy_entry.c"
       - "firmware/fm1/s760_fm1_app.c"
