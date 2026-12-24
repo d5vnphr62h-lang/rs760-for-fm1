@@ -295,7 +295,9 @@ static int s760_voices_silent(void)
 #endif
 }
 
+#if defined(S760_DINGHY_PLATFORM_SOURCE)
 #include "s760_dinghy_slot_loader.inc"
+#endif
 
 static void s760_draw_line(uint32_t y, const char *text, uint16_t color)
 {
