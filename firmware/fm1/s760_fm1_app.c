@@ -295,6 +295,8 @@ static int s760_voices_silent(void)
 #endif
 }
 
+#include "s760_dinghy_slot_loader.inc"
+
 static void s760_draw_line(uint32_t y, const char *text, uint16_t color)
 {
     draw_text_box(6, (int32_t)y, 228, &FONT_S, text, color, 0);
