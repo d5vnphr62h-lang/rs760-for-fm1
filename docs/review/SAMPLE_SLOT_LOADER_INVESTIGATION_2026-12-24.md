@@ -225,3 +225,18 @@ The non-flashing target workflow now verifies the Dinghy checkout SHA and runs t
 ### Target workflow network resilience — 2026-12-24
 
 The target run 51661279871 passed the pinned CRC32 source validation and PI32v2 toolchain installation, but failed before compilation because the Gitee connection reset during the AC79 SDK clone. This is an external checkout/network failure, not a source compile failure. Updated the target workflow to retry the pinned SDK clone/fetch/checkout up to five times, with increasing delays and clean retry directories. The SDK tag and required file check remain unchanged. Commit f6ce14de57a63965fe3c02c12abbf983731b764d. The PR-triggered target run 51661287933 was still running at the time of this note.
+
+
+### Python packer to C parser parity regression — 2026-12-24
+
+Added a cross-language regression fixture using a generated four-frame mono PCM16 WAV. The test invokes the existing Python packer, validates the Dinghy outer magic, bounded payload length and CRC32, then passes the exact emitted S7PG payload to the production C parser. The C bridge checks sample index, sample rate, frame count, root key, supported flags, disabled loop playback and all four PCM values. A mutated payload is also checked to ensure the stored outer CRC no longer matches.
+
+The bridge and test are `tests/s760_sample_pack_parser_bridge.c` and `tests/test_s760_pack_parser_parity.py`. The test is wired into `tests/run_s760_pcm_tests.sh`, so the existing host CI runs it. This is host-side packer/parser compatibility evidence only; it does not validate flash transport, actual Dinghy slot writes, hardware playback, or loop semantics. No sample audio is committed; the fixture is generated at test time.
+
+Commits:
+- ad8ea9811dd15dfc08e38822005550318b3715b5 — C parser bridge.
+- da47cfb08291edff9ffee10f05092c1fffe40eea — parity test.
+- d7cbf08672841894a789803ec8b83b54c660bccb — fix packer import path.
+- 9f0f65ebe48b059a7511b7d57d9f41ef0496463e — host runner integration.
+
+Fresh host CI is required to establish PASS on this test. No firmware flash, physical flash read/write, PR merge, or UI mapping change was performed.
