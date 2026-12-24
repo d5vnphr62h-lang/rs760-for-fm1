@@ -15,6 +15,24 @@ static uint32_t read_u32_le(const uint8_t *p)
            ((uint32_t)p[3] << 24);
 }
 
+int s760_sample_slot_outer_length(const void *header, size_t header_length,
+                                  uint32_t expected_magic, uint32_t capacity,
+                                  uint32_t *payload_length)
+{
+    const uint8_t *p = (const uint8_t *)header;
+    uint32_t length;
+    if (header == NULL || payload_length == NULL ||
+        header_length != S760_SAMPLE_SLOT_OUTER_HEADER_BYTES)
+        return 0;
+    if (read_u32_le(p) != expected_magic)
+        return 0;
+    length = read_u32_le(p + 4u);
+    if (length == 0u || length > capacity)
+        return 0;
+    *payload_length = length;
+    return 1;
+}
+
 s760_sample_slot_result_t s760_sample_slot_parse(
     const void *payload,
     size_t payload_length,
