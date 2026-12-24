@@ -4,9 +4,11 @@ on:
   push:
     branches:
       - work/s760-virtual-instrument-alpha-0.1
+      - work/s760-midi-autolearn-alpha-0.1
   pull_request:
     branches:
       - work/s7-pr6-followup-2026-12-22
+      - work/s760-virtual-instrument-alpha-0.1
 
 permissions:
   contents: read
@@ -30,6 +32,11 @@ jobs:
           node --check web/app.js
           node --check web/s760-web-engine.js
           node --check web/s760-object-graph.js
+          node --check web/s760-midi.js
+          node --check web/s760-midi-ui.js
+          node --check web/s760-zip-bank.js
+      - name: Run isolated MIDI contract tests
+        run: node tests/s760_midi.test.mjs
       - name: Verify committed runtime graph integrity
         run: node tests/diagnose_s760_runtime_graph.mjs
       - name: Run browser-engine and object-graph tests

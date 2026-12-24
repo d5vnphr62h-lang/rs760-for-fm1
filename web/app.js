@@ -1,5 +1,6 @@
 import { BrowserSampleEngine, keyboardNotes, noteName } from './s760-web-engine.js';
 import { loadS760ObjectGraph, resolveSampleForNote, sampleWavFilename } from './s760-object-graph.js';
+import { expandS760SampleZip } from './s760-zip-bank.js';
 
 const $ = id => document.getElementById(id);
 const engine = new BrowserSampleEngine();
@@ -96,11 +97,11 @@ async function initializeObjectGraph() {
     selectedPerformance = objectGraph.volumes[selectedVolume]?.performances[0] ?? 0;
     selectedPart = objectGraph.performances[selectedPerformance]?.parts[0]?.[0] ?? 1;
     renderGraphSelectors();
-    $('graphStatus').textContent = 'CD-ROM OBJECT GRAPH VALIDATED · PCM FILES NOT INCLUDED';
+    $('graphStatus').textContent = 'SOUND BANK INDEX VALIDATED · PCM ARCHIVE READY TO IMPORT';
     $('mainMessage').textContent = 'SELECT A PART AND IMPORT ITS ORIGINAL WAV FILES';
   } catch (error) {
-    $('graphStatus').textContent = `GRAPH UNAVAILABLE: ${error.message}`;
-    $('mainMessage').textContent = 'CD-ROM INDEX UNAVAILABLE · CHECK DISK PAGE';
+    $('graphStatus').textContent = `SOUND BANK INDEX UNAVAILABLE: ${error.message}`;
+    $('mainMessage').textContent = 'SOUND BANK INDEX UNAVAILABLE · RETRY FROM DISK PAGE';
     $('footerStatus').textContent = 'INDEX ERROR';
   }
 }
@@ -150,7 +151,7 @@ function renderKeyboard() {
         } else if (engine.buffer) {
           engine.noteOn(item.note, 100);
         } else {
-          setMessage('LOAD A WAV SAMPLE OR WAIT FOR THE CD-ROM GRAPH');
+          setMessage('IMPORT SOUND BANK ZIP OR WAV FILES');
           return;
         }
         updateVoiceCount();
@@ -168,6 +169,40 @@ function renderKeyboard() {
     keyboard.append(key);
   }
 }
+// External MIDI notes enter the same musical note path; they never trigger UI controls.
+const midiActiveNotes = new Set();
+window.addEventListener('s760-midi-note', async event => {
+  const message = event.detail;
+  if (!message || !['noteon', 'noteoff'].includes(message.type)) return;
+  if (message.type === 'noteoff') {
+    if (midiActiveNotes.delete(message.note)) engine.noteOff(message.note);
+    updateVoiceCount();
+    return;
+  }
+  if (midiActiveNotes.has(message.note)) return;
+  try {
+    await engine.ensureAudio();
+    let buffer = engine.buffer;
+    if (objectGraph) {
+      const resolved = resolveKeyboardSample(message.note);
+      if (!resolved?.sample) return;
+      buffer = decodedSampleBank.get(resolved.sampleIndex) || null;
+      const file = sampleBank.get(resolved.sampleIndex);
+      if (!buffer && file) {
+        buffer = await engine.decodeSample(await file.arrayBuffer());
+        decodedSampleBank.set(resolved.sampleIndex, buffer);
+      }
+    }
+    if (!buffer) return;
+    midiActiveNotes.add(message.note);
+    engine.noteOn(message.note, message.velocity, buffer, engine.rootKey);
+    setAudioState(true);
+    updateVoiceCount();
+  } catch (error) {
+    setMessage(`MIDI NOTE ERROR · ${error.message}`);
+  }
+});
+
 function showPage(mode) {
   activePage = mode;
   document.querySelectorAll('.screen-page').forEach(page => page.classList.toggle('active', page.dataset.page === mode));
@@ -176,7 +211,20 @@ function showPage(mode) {
 }
 async function importWavFiles(files) {
   if (!files?.length) return;
-  const list = [...files];
+  let list = [...files];
+  try {
+    const archives = list.filter(file => file.name.toLowerCase().endsWith('.zip') || file.type === 'application/zip');
+    if (archives.length) {
+      $('graphStatus').textContent = 'READING SOUND BANK ARCHIVE…';
+      const expanded = [];
+      for (const archive of archives) expanded.push(...await expandS760SampleZip(archive));
+      list = [...list.filter(file => !archives.includes(file)), ...expanded];
+    }
+  } catch (error) {
+    $('graphStatus').textContent = 'SOUND BANK IMPORT FAILED · ' + error.message;
+    $('mainMessage').textContent = 'SOUND BANK ARCHIVE COULD NOT BE READ';
+    return;
+  }
   let mapped = 0;
   const unmatched = [];
   const auditionFiles = [];
@@ -186,7 +234,7 @@ async function importWavFiles(files) {
       continue;
     }
     const sampleIndex = objectGraph?.samples.findIndex((sample, index) =>
-      sampleWavFilename(sample, index).toLowerCase() === file.name.toLowerCase()) ?? -1;
+      sampleWavFilename(sample, index).toLowerCase() === file.name.split('/').pop().toLowerCase()) ?? -1;
     if (sampleIndex >= 0) {
       sampleBank.set(sampleIndex, file);
       decodedSampleBank.delete(sampleIndex);
@@ -195,7 +243,7 @@ async function importWavFiles(files) {
       auditionFiles.push(file);
       unmatched.push(file.name);
     }
-    $('graphStatus').textContent = `INDEXING FILES · ${mapped} MAPPED · ${unmatched.length} UNMATCHED`;
+    $('graphStatus').textContent = `INDEXING SOUND BANK · ${mapped} MAPPED · ${unmatched.length} UNMATCHED`;
   }
   if (auditionFiles.length === 1 && mapped === 0) {
     try {
@@ -219,13 +267,13 @@ async function importWavFiles(files) {
       return;
     }
   }
-  $('sampleStatus').textContent = `SAMPLE BANK · ${sampleBank.size} / ${objectGraph?.samples.length || '?'} FILES MAPPED`;
+  $('sampleStatus').textContent = `SOUND BANK · ${sampleBank.size} / ${objectGraph?.samples.length || '?'} FILES MAPPED`;
   $('sampleName').textContent = sampleBank.size ? 'BANK FILES INDEXED' : 'NO SAMPLE';
   $('sampleChannels').textContent = 'LAZY';
   $('sampleRate').textContent = 'ON KEY';
   $('sampleFrames').textContent = '—';
   $('sampleDuration').textContent = '—';
-  $('graphStatus').textContent = `${mapped} WAV FILE(S) MAPPED · DECODED ON FIRST KEY PRESS${unmatched.length ? ` · ${unmatched.length} UNMATCHED` : ''}`;
+  $('graphStatus').textContent = mapped + ' SOUND BANK SAMPLE(S) MAPPED · DECODED ON FIRST KEY PRESS' + (unmatched.length ? ' · ' + unmatched.length + ' UNMATCHED' : '');
   $('mainMessage').textContent = sampleBank.size ? 'SAMPLE FILES READY · FIRST NOTE DECODES PCM' : 'NO MATCHING WAV FILES · CHECK FILENAMES';
   $('footerStatus').textContent = sampleBank.size ? `${sampleBank.size} FILES READY` : 'NO PCM FILES MAPPED';
   if (sampleBank.size) showPage('performance');
@@ -241,6 +289,10 @@ $('loadButton').addEventListener('click', () => wavFile.click());
 const legacyImportButton = $('importFromDisk');
 if (legacyImportButton) legacyImportButton.addEventListener('click', () => graphFile.click());
 $('importBankButton').addEventListener('click', () => graphFile.click());
+$('retryGraphButton')?.addEventListener('click', async () => {
+  $('graphStatus').textContent = 'RETRYING SOUND BANK INDEX…';
+  await initializeObjectGraph();
+});
 wavFile.addEventListener('change', event => importWavFiles(event.target.files));
 graphFile.addEventListener('change', event => importWavFiles(event.target.files));
 $('volumeSelect').addEventListener('change', event => {

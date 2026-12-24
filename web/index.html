@@ -62,15 +62,16 @@
                 <section class="screen-page" data-page="partial"><div class="screen-heading"><span>PARTIAL</span><strong>PCM PLAYBACK</strong></div><p>Partial sample slots and key-zone assignments.</p><div class="screen-message" id="partialMessage">NO SAMPLE ASSIGNED</div></section>
                 <section class="screen-page" data-page="sample"><div class="screen-heading"><span>SAMPLE BANK</span><strong id="sampleName">NO SAMPLE</strong></div><div class="sample-stats"><span>RATE <b id="sampleRate">—</b></span><span>FRAMES <b id="sampleFrames">—</b></span><span>LENGTH <b id="sampleDuration">—</b></span><span>CHANNELS <b id="sampleChannels">—</b></span></div><div class="screen-message" id="samplePageMessage">SAMPLE BANK: EMPTY</div></section>
                 <section class="screen-page" data-page="disk">
-                  <div class="screen-heading"><span>DISK / VOLUME</span><strong>CD-ROM INDEX</strong></div>
+                  <div class="screen-heading"><span>DISK / VOLUME</span><strong>SOUND BANK</strong></div>
                   <div class="graph-selectors">
                     <label>VOLUME<select id="volumeSelect"></select></label>
                     <label>PERFORMANCE<select id="performanceSelect"></select></label>
                     <label>PART / PATCH<select id="partSelect"></select></label>
                   </div>
-                  <div class="screen-message" id="graphStatus">READING OBJECT INDEX…</div>
+                  <div class="screen-message" id="graphStatus">LOADING SOUND BANK INDEX…</div>
+                  <button class="screen-action" id="retryGraphButton" type="button">RETRY SOUND BANK INDEX</button>
                   <div class="screen-message graph-counts" id="graphCounts">10 VOL · 10 PERF · 93 PATCH · 376 PARTIAL · 562 SAMPLE</div>
-                  <button class="screen-action" id="importBankButton">IMPORT WAV BANK</button>
+                  <button class="screen-action" id="importBankButton">LOAD SOUND BANK ZIP / WAV</button>
                 </section>
                 <section class="screen-page" data-page="system"><div class="screen-heading"><span>SYSTEM</span><strong>BROWSER AUDIO</strong></div><p>Audio is rendered locally with Web Audio. CD-ROM metadata and PCM sample files are separate resources.</p><div class="screen-message" id="systemMessage">AUDIO CONTEXT NOT STARTED</div></section>
               </div>
@@ -105,10 +106,11 @@
         </section>
         <footer class="chassis-footer"><span>ROLAND S-760 SAMPLE ENGINE</span><span>27 KEYS · MUSICAL INPUT ONLY</span><span>LOCAL BROWSER AUDIO</span></footer>
         <input id="wavFile" type="file" accept="audio/wav,.wav" hidden>
-        <input id="wavBank" type="file" accept="audio/wav,.wav" multiple hidden>
+        <input id="wavBank" type="file" accept="audio/wav,.wav,.zip,application/zip" multiple hidden>
       </main>
     </div>
   </div>
+  <script type="module" src="./s760-midi-ui.js"></script>
   <script type="module" src="./app.js"></script>
 </body>
 </html>
