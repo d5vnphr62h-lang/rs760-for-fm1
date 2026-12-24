@@ -78,8 +78,10 @@ jobs:
           "$clang" "${flags[@]}" -c firmware/hal/fm1_isr.S -o "$out/fm1_isr.o"
           (cd firmware/src && "$clang" "${flags[@]}" -c "$repo/firmware/fm1/s760_dinghy_entry.c" -o "$out/s760_entry.o")
           "$clang" "${flags[@]}" -c "$repo/firmware/common/s760_pcm.c" -o "$out/s760_pcm.o"
-          "$JIELI_TOOLCHAIN/pi32v2/bin/ld" --gc-sections -e _start -T firmware/app.ld \
-            "$out/crt0.o" "$out/fm1_vec.o" "$out/fm1_isr.o" "$out/s760_entry.o" "$out/s760_pcm.o" -o "$out/s760-dinghy.elf"
+          "$clang" "${flags[@]}" -c "$repo/firmware/common/s760_pcm_queue.c" -o "$out/s760_pcm_queue.o"
+          "$JIELI_TOOLCHAIN/pi32v2/bin/ld" --gc-sections -e _start -T firmware/app.ld \\
+            "$out/crt0.o" "$out/fm1_vec.o" "$out/fm1_isr.o" "$out/s760_entry.o" \\
+            "$out/s760_pcm.o" "$out/s760_pcm_queue.o" -o "$out/s760-dinghy.elf"
           "$JIELI_TOOLCHAIN/common/bin/objdump" -h "$out/s760-dinghy.elf" > "$out/sections.txt"
           "$JIELI_TOOLCHAIN/common/bin/objdump" -t "$out/s760-dinghy.elf" > "$out/symbols.txt"
           "$JIELI_TOOLCHAIN/common/bin/objdump" -d "$out/s760-dinghy.elf" > "$out/disassembly.txt"
