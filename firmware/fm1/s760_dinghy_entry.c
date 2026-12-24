@@ -13,6 +13,18 @@
 #error "Define S760_DINGHY_PLATFORM_SOURCE to the selected Dinghy platform.c"
 #endif
 
+/*
+ * Pin the fork-specific storage identity before platform.c includes store.h.
+ * The packer uses the same value; a mismatch would make every S-760 slot
+ * appear to have the wrong outer magic even though its CRC and payload were
+ * otherwise valid. Reject an externally supplied conflicting value.
+ */
+#ifndef STORE_MAGIC
+#define STORE_MAGIC 0x30363753u /* "S760" */
+#elif STORE_MAGIC != 0x30363753u
+#error "S-760 STORE_MAGIC must match tools/s760_sample_pack.py (0x30363753)"
+#endif
+
 static void s760_lcd_idle_hook(void);
 #define LCD_IDLE s760_lcd_idle_hook
 
@@ -21,7 +33,7 @@ static void s760_lcd_idle_hook(void);
 #include S760_DINGHY_PLATFORM_SOURCE
 
 /* This is the only application body: do not also compile Dinghy's demo
- * app_audio/app_main or include its kit demo application. */
+ * app_audio/app_main or include the kit demo application. */
 #include "s760_fm1_app.c"
 
 /* Dinghy calls LCD_IDLE while its display DMA is active. The app-side guard
