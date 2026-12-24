@@ -156,3 +156,8 @@ The first correction only changed the wraparound test's 48 kHz initialization; t
 ### Silent-build link correction — 24 December 2026
 
 The corrected strict host run passed the standalone queue suite and normal PCM tests, then exposed a missing queue translation unit in the explicit silent-build app test link command. Added `firmware/common/s760_pcm_queue.c` to that second app-test link line as well. This was a test-runner linkage omission; the production queue implementation and normal app-test link were already present. The new head must rerun the complete strict, benchmark and sanitizer steps.
+
+
+### Backup Stop ownership test update — 24 December 2026
+
+The next strict host run passed the queue unit tests, PCM tests and sample-page tests, then caught an app integration test that still expected `s760_backup_stop()` to mutate the engine synchronously. That expectation is no longer valid under the new ISR-ownership contract. Updated the test to assert the voice remains unchanged after the producer queues All Notes Off, then becomes releasing only after `app_audio()` consumes the command, and retires after the expected release frames. Production behavior is unchanged by this test-only correction.
