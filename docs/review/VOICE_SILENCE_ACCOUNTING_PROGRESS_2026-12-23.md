@@ -124,3 +124,22 @@ Evidence boundary: run #6 proves the pre-integration S-760 app wrapper compiles 
 
 - Follow-up realtime review: the first no-`__divdi3` correction used a restoring divide inside the per-sample render loop. That was rejected as unsuitable for a bounded low-latency ISR. The final render path instead uses Q32 interpolation by shift and compile-time constant divisions for envelope/pan scaling; the variable restoring divider remains confined to non-render pitch-step/release setup.
 - The isolated PI32v2 probe and host CI passed on the preceding correction commit. The final render-path constant-time revision is being revalidated by fresh host and target workflows; it is not yet a timing benchmark on physical FM-1 hardware.
+
+## 24 December 2026 — bounded PCM command handoff
+
+Implemented a fixed-capacity single-producer/single-consumer command queue in:
+- `firmware/common/s760_pcm_queue.h`
+- `firmware/common/s760_pcm_queue.c`
+
+Contract:
+- Main-loop code is the sole producer; the Dinghy ALNK0 audio ISR is the sole consumer and sole mutator of `s760_pcm_engine`.
+- Note On, Note Off and channel All Notes Off are queued as compact fixed-size commands.
+- The ISR drains at most 16 commands per 256-frame callback before rendering. No allocation, waiting, flash, MIDI or UI work is performed by the queue consumer.
+- Sample descriptors and their PCM storage must be immutable and resident for the lifetime of queued commands and voices.
+- Queue capacity is 16 entries (15 usable). On overflow, the producer raises a resync flag and rejects further commands. The ISR then requests release of all voices, discards pending events and clears the flag. This deliberately fails closed rather than allowing a stale Note On to survive a lost Note Off.
+- Backup Stop now queues All Notes Off instead of directly mutating the PCM engine from the main loop.
+- The local keyboard routes Note On/Off into the queue only when a valid active sample descriptor has been bound. The production descriptor is still not bound to the CD-ROM sample bank; no real S-760 PCM payload is claimed.
+
+Added `tests/s760_pcm_queue_test.c` for FIFO ordering, bounded drain, index wraparound, invalid commands, overflow resynchronization and recovery. Extended the app integration test to assert that key events do not mutate voices until the audio callback consumes the queue. Updated the strict host runner to link and test the queue and updated the Dinghy target workflow to compile/link the queue object.
+
+Validation is pending on the exact resulting branch head. The existing PASS runs predate this queue change and do not validate it. No sample bank binding, physical timing measurement, hardware test, flash, merge, or deployment is claimed.
