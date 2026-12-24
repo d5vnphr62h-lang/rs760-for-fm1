@@ -20,6 +20,7 @@
 #include "../common/s760_pcm.h"
 #include "../common/s760_pcm_queue.h"
 #include "../common/s760_sample_bank.h"
+#include "../common/s760_sample_load_request.h"
 
 #ifndef S760_BACKUP_POLL
 #define S760_BACKUP_POLL() 0
@@ -130,6 +131,7 @@ static s760_state_t s760;
  * loop is the sole queue producer; app_audio() is the sole engine mutator. */
 static s760_pcm_engine_t s760_pcm_engine;
 static s760_pcm_queue_t s760_pcm_queue;
+static s760_load_request_t s760_load_request;
 static s760_sample_bank_manager_t s760_sample_banks = {
     .active_index = S760_SAMPLE_BANK_INVALID
 };
@@ -544,6 +546,7 @@ static void app_main(void)
     int32_t step;
 
     s760_defaults();
+    s760_load_request_init(&s760_load_request);
     s760_zero(&saved, sizeof saved);
     if (settings_load(&saved, sizeof saved) == 0 &&
         saved.magic == S760_SETTINGS_MAGIC && saved.version == S760_SETTINGS_VERSION &&
