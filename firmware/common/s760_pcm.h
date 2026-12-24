@@ -91,6 +91,7 @@ int s760_pcm_render(s760_pcm_engine_t *engine,
                      int32_t *interleaved_stereo_q15,
                      uint32_t frames);
 uint32_t s760_pcm_active_voices(const s760_pcm_engine_t *engine);
+int s760_pcm_is_silent(const s760_pcm_engine_t *engine);
 
 #ifdef __cplusplus
 }
