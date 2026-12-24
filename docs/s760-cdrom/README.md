@@ -29,7 +29,8 @@ The full Volume → Performance → Patch → Partial → Sample graph has been 
 - Volume → Performance: 10 valid references.
 - Performance → Patch: 93 valid Part assignments.
 - Patch key → Partial: 6,790 valid key assignments.
-- Partial → Sample: 614 valid sample-slot references.
+- Partial → Sample: 614 valid sample-slot references across 376 Partials.
+- The four SMT slots contain 890 explicit `null` values for unused slots; every Partial has at least one active Sample reference.
 - All 10 Performances, 93 Patches, 376 Partials and 562 Samples are reachable.
 - Invalid references: 0. Orphan objects: 0.
 - All 1,051 parameter-record names match their directory entries.
@@ -41,7 +42,7 @@ The standalone webplayer now loads a compact, metadata-only runtime graph from `
 
 The user can select a Volume, Performance and Part/Patch, then import the corresponding extracted WAV files as a local multi-file sample bank. WAV names are matched to the extraction convention (for example `001_K4_K4-BassDrum1.wav`). Audio bytes remain local to the browser and are not uploaded. The repository contains metadata only, not the extracted PCM.
 
-The browser currently auditions the first non-empty sample slot of the resolved Partial. This is a deliberate first playback slice: stereo pair semantics, multi-slot mixing, loop/release metadata, sample-rate correction and original Partial synthesis parameters are not yet implemented. Do not describe this as full S-760 playback fidelity.
+The browser currently auditions the first non-empty sample slot of the resolved Partial. An explicit `null` in an SMT slot means unused; it is not a failed or missing Sample reference. This is a deliberate first playback slice: stereo pair semantics, multi-slot mixing, loop/release metadata, sample-rate correction and original Partial synthesis parameters are not yet implemented. Do not describe this as full S-760 playback fidelity.
 
 ## Sample extraction
 
