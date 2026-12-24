@@ -56,3 +56,17 @@ A one-slot PCM16 sample can contain at most 16,328 PCM bytes after the 44-byte S
 ## Explicit non-claims
 
 No S7PG parser, sample-slot loader, production descriptor binding, sample playback, live streaming, flash write, firmware flash, physical latency measurement or hardware test is implemented by this note. PR #10 remains Draft and unmerged.
+
+## Parser implementation and validation — 2026-12-24
+
+Added firmware/common/s760_sample_slot.h and .c plus tests/s760_sample_slot_test.c.
+
+- Parser accepts only S7PG v1, PCM16_LE codec 0, the current exact two-flag combination, nonzero sample rate/frame count, MIDI root key 0..127, and an exact 44-byte header plus frames*2 PCM payload.
+- It checks pointer alignment for int16 PCM and uses explicit little-endian reads; no packed-struct aliasing or unaligned integer loads.
+- It retains all five raw 24.8 loop position fields and raw loop mode but sets the runtime PCM descriptor loop_enabled=0. It does not infer loop semantics.
+- It builds a local parsed view and copies it to the caller only after all checks pass; failed parsing leaves the caller's prior view unchanged.
+- The returned PCM pointer borrows the caller's input buffer. It does not own, pin, copy or publish the buffer; caller lifetime management remains mandatory.
+- The strict host suite, wrapper contract, deterministic benchmark and ASan/UBSan all passed in GitHub Actions run 51542667678: https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51542667678
+- The non-flashing PI32v2 build that includes the parser is run 51542673545: https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51542673545. At the time of this note it had passed checkout/dependency setup and was still installing the JieLi toolchain; compile/link was not yet confirmed.
+
+The parser is a validated standalone component, not a sample-slot loader. No app binding, bank ownership manager, flash write, firmware flash or hardware test is claimed.
