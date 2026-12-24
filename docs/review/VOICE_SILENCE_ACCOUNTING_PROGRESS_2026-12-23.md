@@ -148,3 +148,6 @@ Validation is pending on the exact resulting branch head. The existing PASS runs
 ### Queue test correction — 24 December 2026
 
 The first host run for the queue change exposed a fixture mismatch in the overflow test: its engine output rate was still 48 kHz while the sample fixture and four-frame release expectation were 1 kHz. The production queue's resync path correctly initiated release; the test's four rendered frames were simply too short for the configured 48 kHz release. Corrected the test engine rate to 1 kHz so the asserted four-frame release duration matches the fixture. The failed run is retained as a real test failure; the corrected head must pass fresh host and target CI.
+
+
+The first correction only changed the wraparound test's 48 kHz initialization; the overflow test still had its separate 48 kHz initialization. The next host run therefore reproduced the same assertion failure. Corrected the remaining overflow fixture as well. This second failure is retained in CI history; the new commit must pass the full host suite before acceptance.
