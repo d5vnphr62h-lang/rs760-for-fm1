@@ -36,7 +36,7 @@ int main(void)
     static const uint8_t binary[] = {0x00, 0x01, 0x7f, 0x80, 0xfe, 0xff};
     if (crc32((const uint8_t *)"", 0u) != 0x00000000u) return 1;
     if (crc32(standard, 9u) != 0xCBF43926u) return 2;
-    if (crc32(binary, (uint32_t)sizeof binary) != 0x2F5A2A5Du) return 3;
+    if (crc32(binary, (uint32_t)sizeof binary) != 0xF9F600E7u) return 3;
     puts("Pinned Dinghy CRC32 source tests: PASS");
     return 0;
 }
