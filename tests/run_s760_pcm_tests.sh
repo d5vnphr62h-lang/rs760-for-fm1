@@ -19,8 +19,8 @@ $CC $CFLAGS tests/s760_pcm_queue_test.c firmware/common/s760_pcm_queue.c firmwar
 "$OUT"
 $CC $CFLAGS tests/s760_key_state_test.c -o "$KEY_OUT"
 "$KEY_OUT"
-$CC $CFLAGS -Wno-unused-function tests/s760_app_key_test.c firmware/common/s760_pcm_queue.c firmware/common/s760_pcm.c -o "$APP_OUT" -lm
-$CC $CFLAGS -Wno-unused-function -DS760_PCM_PLAYBACK_ENABLED=0 tests/s760_app_key_test.c firmware/common/s760_pcm_queue.c firmware/common/s760_pcm.c -o "$APP_SILENT_OUT" -lm
+$CC $CFLAGS -Wno-unused-function tests/s760_app_key_test.c firmware/common/s760_pcm_queue.c firmware/common/s760_pcm.c firmware/common/s760_sample_bank.c firmware/common/s760_sample_slot.c -o "$APP_OUT" -lm
+$CC $CFLAGS -Wno-unused-function -DS760_PCM_PLAYBACK_ENABLED=0 tests/s760_app_key_test.c firmware/common/s760_pcm_queue.c firmware/common/s760_pcm.c firmware/common/s760_sample_bank.c firmware/common/s760_sample_slot.c -o "$APP_SILENT_OUT" -lm
 $CC $CFLAGS tests/s760_sample_page_test.c firmware/common/s760_sample_page.c -o "$PAGE_OUT"
 "$PAGE_OUT"
 $CC $CFLAGS tests/s760_sample_slot_test.c firmware/common/s760_sample_slot.c -o "$SLOT_OUT"
