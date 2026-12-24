@@ -90,3 +90,8 @@ Updated `firmware/fm1/s760_fm1_app.c` in commit `13c21a7725cff6cda9e8ce09dbf6bd4
 - Retained `<stdint.h>` and `<stddef.h>` for the integer and size types used by the app.
 
 This is a source-level compatibility change only. Host tests and the Dinghy target compile must still run against the resulting branch head; no target-build success, complete firmware image, flash, or hardware runtime is claimed here.
+
+
+## Formatter host-test correction — 2026-12-24
+
+The first host CI run after the formatter change (run `51476494934`, tested source commit `13c21a7725cff6cda9e8ce09dbf6bd47ae81225f`) caught an over-escaped C null character literal in the new bounded text builder (`'\\\\0'` rather than `'\\0'`). Corrected both terminators in commit `30fd0a9b990b9991ea2f5cb478860c0db5fe803d`. The host workflow must be rerun on this correction; the first run is recorded as FAIL, not waived.
