@@ -19,6 +19,7 @@ assert "static void s760_midi_drain(void)" in app
 assert "LCD_IDLE" in workflow or "s760_dinghy_entry.c" in workflow
 
 loader = (root / "firmware/fm1/s760_dinghy_slot_loader.inc").read_text()
+assert '#if defined(S760_DINGHY_PLATFORM_SOURCE)' in app
 assert '#include "s760_dinghy_slot_loader.inc"' in app
 assert "if (!flash_ok || slot_index >= NSLOT)" in loader
 assert "st_read(slot_offset, outer_header, sizeof outer_header)" in loader
