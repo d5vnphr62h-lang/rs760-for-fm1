@@ -71,10 +71,12 @@ jobs:
           cc -std=c99 -Wall -Wextra -Werror -pedantic -O1 -Wno-unused-function \
             -fsanitize=address,undefined -fno-omit-frame-pointer \
             tests/s760_app_key_test.c firmware/common/s760_pcm_queue.c firmware/common/s760_pcm.c \
+            firmware/common/s760_sample_bank.c firmware/common/s760_sample_slot.c \
             -o /tmp/s760_app_key_test_sanitized -lm
           /tmp/s760_app_key_test_sanitized
           cc -std=c99 -Wall -Wextra -Werror -pedantic -O1 -Wno-unused-function \
             -DS760_PCM_PLAYBACK_ENABLED=0 -fsanitize=address,undefined -fno-omit-frame-pointer \
             tests/s760_app_key_test.c firmware/common/s760_pcm_queue.c firmware/common/s760_pcm.c \
+            firmware/common/s760_sample_bank.c firmware/common/s760_sample_slot.c \
             -o /tmp/s760_app_key_test_silent_sanitized -lm
           /tmp/s760_app_key_test_silent_sanitized
