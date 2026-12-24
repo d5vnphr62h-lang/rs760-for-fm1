@@ -56,27 +56,9 @@ jobs:
           test -x "$tc_dir/pi32v2/bin/clang"
           "$tc_dir/pi32v2/bin/clang" --version
 
-      - name: Checkout pinned AC79 SDK (retry transient Gitee failures)
-        shell: bash
-        run: |
-          set -euo pipefail
-          sdk="$RUNNER_TEMP/fw-AC79_AIoT_SDK"
-          url="https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git"
-          for attempt in 1 2 3 4 5; do
-            rm -rf "$sdk"
-            if git clone --filter=blob:none --no-checkout "$url" "$sdk" &&
-               git -C "$sdk" fetch --depth 1 origin refs/tags/AC79NN_SDK_V1.2.1_2023-12-13 &&
-               git -C "$sdk" checkout --detach FETCH_HEAD; then
-              break
-            fi
-            if [ "$attempt" -eq 5 ]; then
-              echo "AC79 SDK checkout failed after $attempt attempts" >&2
-              exit 1
-            fi
-            sleep $((attempt * 10))
-          done
-          test -f "$sdk/cpu/wl82/tools/uboot.boot"
-          echo "AC79_SDK=$sdk" >> "$GITHUB_ENV"
+      # The target probe compiles and links against the pinned Dinghy tree only.
+      # No AC79 SDK path is consumed by the commands below; avoid a redundant
+      # external Gitee checkout that can block an otherwise self-contained build.
 
       - name: Compile and link S-760 entry against Dinghy platform
         working-directory: .build-deps/dinghy
