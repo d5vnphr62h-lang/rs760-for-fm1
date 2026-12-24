@@ -90,6 +90,11 @@ int s760_pcm_queue_all_notes_off(s760_pcm_queue_t *q)
     return queue_push(q, &cmd);
 }
 
+int s760_pcm_queue_is_empty(const s760_pcm_queue_t *q)
+{
+    return q == 0 || (q->head == q->tail && q->resync_requested == 0u);
+}
+
 uint32_t s760_pcm_queue_drain(s760_pcm_queue_t *q,
                               s760_pcm_engine_t *engine,
                               uint32_t max_commands)
