@@ -176,3 +176,25 @@ Commits:
 - `7d635647da460c530bec1c6f51a9d20dade8dfd3` — assert the guard in the host contract test.
 
 The earlier target build `51600518779` is still in progress at the pinned AC79 SDK checkout and predates this guard. Fresh CI for the correction is required before considering the helper validated. No flash read/write or firmware flash has occurred.
+
+
+### Mocked Dinghy loader end-to-end tests — 2026-12-24
+
+Added `tests/s760_dinghy_slot_loader_test.c`, a host seam that compiles the actual `s760_dinghy_slot_loader.inc` against mocked Dinghy `st_read()` and `slot_load()` functions, while using the production sample-bank manager, S7PG parser and PCM queue.
+
+Coverage:
+- successful header discovery, exact-length slot load, S7PG parse and bank publication;
+- flash unavailable and out-of-range slot rejected before loading;
+- outer-header read failure, wrong magic, zero length and capacity overflow;
+- `slot_load()` failure after deliberately dirtying the staging buffer (models Dinghy read/CRC rejection);
+- successful outer load followed by malformed S7PG rejection;
+- non-empty PCM queue and non-silent voice engine block publication;
+- every failure after an existing active sample is installed proves its descriptor pointer, PCM pointer, frame count, sample rate and PCM contents remain unchanged.
+
+The mock treats a successful `slot_load()` return as “Dinghy outer CRC accepted”; it does not reimplement or independently test Dinghy's CRC32 algorithm. The pinned real Dinghy implementation remains responsible for CRC validation in target integration.
+
+Wired the test into `tests/run_s760_pcm_tests.sh`, the ASan/UBSan host workflow, and the Dinghy entry contract checks.
+
+CI run `51606110527` completed **SUCCESS** on commit `0962b809e311acc5e6c62ebf131a10291b94735b`: strict C99 suite (including the mocked loader), wrapper contract, deterministic benchmark and ASan/UBSan all passed. https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51606110527
+
+The subsequent contract-only commit `8d53f58d81946652af6c1acbb8343b7b0a729b52` adds assertions that the mock test and runner are present; its CI run is pending. No firmware flash, physical flash read/write, UI remapping, or production sample playback was performed.
