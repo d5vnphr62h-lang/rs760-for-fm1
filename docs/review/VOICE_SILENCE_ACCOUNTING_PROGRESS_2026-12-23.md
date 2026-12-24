@@ -161,3 +161,10 @@ The corrected strict host run passed the standalone queue suite and normal PCM t
 ### Backup Stop ownership test update — 24 December 2026
 
 The next strict host run passed the queue unit tests, PCM tests and sample-page tests, then caught an app integration test that still expected `s760_backup_stop()` to mutate the engine synchronously. That expectation is no longer valid under the new ISR-ownership contract. Updated the test to assert the voice remains unchanged after the producer queues All Notes Off, then becomes releasing only after `app_audio()` consumes the command, and retires after the expected release frames. Production behavior is unchanged by this test-only correction.
+
+
+### Sanitizer and target-linker CI corrections — 24 December 2026
+
+The latest host run passed strict C99 tests, app integration tests, the Dinghy entry wrapper and the deterministic host benchmark. The sanitizer step then failed at link time because its two app-test variants still omitted `s760_pcm_queue.c`. Added the queue source to both sanitizer app links and added a dedicated ASan/UBSan build/run for the queue tests. Also added the queue source/header to the workflow path filter.
+
+The non-flashing PI32v2 target job compiled the new queue object but the link command failed because the YAML shell block contained doubled backslashes at line endings; the linker received a literal backslash argument. Corrected the shell continuations to single backslashes. Both changes require fresh CI on the updated head; no target PASS is claimed.
