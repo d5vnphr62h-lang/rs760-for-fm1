@@ -20,6 +20,7 @@ on:
   pull_request:
     branches:
       - ci/s760-p1-baseline-30086922
+      - work/s760-fm1-platform-p0-p1-patch
   workflow_dispatch:
 
 permissions:
