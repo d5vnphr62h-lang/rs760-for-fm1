@@ -1,0 +1,58 @@
+# S-760 sample-slot loader investigation — 2026-12-24
+
+Status: source audit / implementation gate. No flash writes, no sample payloads, no merge.
+
+## Pinned Dinghy storage API — verified
+
+Reviewed upstream Dinghy commit 14cda7a85d867d9fce7fdc1359b811866cad360e, specifically firmware/src/store.h, firmware/src/platform.c, and docs/API.md.
+
+- slot_load(uint32_t i, void *p, uint32_t n) and slot_save(...) are static functions in platform.c. The S-760 entry includes platform.c before s760_fm1_app.c, so the app translation unit can call them without vendoring Dinghy code.
+- FM-1 storage exposes eight slots, four 4 KiB sectors each. SLOT_MAX is 16,372 bytes including the payload but excluding the platform's 12-byte outer record header.
+- Slot outer record is checked by Dinghy: magic 0x544F4C53 XOR STORE_MAGIC, exact payload length and CRC32. The S-760 project must set its own STORE_MAGIC before including platform.c. The packer currently proposes 0x30363753 ("S760"); this remains a candidate and must be pinned consistently in the build and host packer before any storage compatibility claim.
+- Critical difference from settings/blob: slot_load reads directly into the caller's buffer. If the read, header, length or CRC check fails, the destination may already contain invalid/partial bytes. It must always load into an inactive staging buffer; never into the buffer currently referenced by a voice.
+- The underlying st_read reads at most 256 bytes per transaction, masking/restoring interrupts for each chunk. This is a main-loop API only. Its worst-case latency and effect on audio scheduling still need physical measurement.
+- slot_save erases four sectors. It remains prohibited while audio voices/release tails are active. This investigation does not authorize slot writes.
+
+## Existing S7PG packer versus page metadata
+
+The current tools/s760_sample_pack.py emits one whole-sample S7PG v1 record followed by raw PCM16_LE. Its 44-byte header includes a sample index, sample rate, frame count, key, raw loop fields and PCM byte count.
+
+The existing s760_sample_page.h/.c contract is different: it describes independently indexed 512-frame pages with their own CRC and byte offsets. No firmware parser currently connects these two formats. Do not treat the packer's S7PG header as a serialized s760_sample_page_t; they are not wire-compatible.
+
+The S7PG loop fields are explicitly raw/provisional. They must not be converted into active PCM loop points until the source format's semantics and units are validated. The source manifest's sample-rate assumption is also provisional; the parser must preserve the WAV's actual rate recorded by the packer and retain the uncertainty flag.
+
+## Safe first playback slice
+
+For the first bounded, non-streaming vertical slice, prefer one complete resident sample per active working slot:
+
+1. Main loop selects a slot and calls slot_load(slot, inactive_slot_buffer, expected_payload_bytes).
+2. Dinghy validates the outer header, exact length and outer CRC. The inactive buffer is considered untrusted unless the return code is zero.
+3. A portable parser validates S7PG magic/version/codec, exact header size, sample index, sample rate, frame count, PCM byte count, total payload length, key range and supported flags. It separately checks arithmetic overflow and any inner checksum if the format later adds one.
+4. Only after every check succeeds, construct a stable s760_pcm_sample_t whose pcm points into the validated PCM region. Keep descriptor and backing buffer in the same inactive bank.
+5. Publish the descriptor/bank to the main-loop producer using an explicit ownership transition. The ISR must only receive the already-published pointer through the existing bounded command queue.
+6. Do not reuse the previous bank until no queued command or active/releasing voice can reference it. A single bank is simplest but cannot safely replace a sample while voices reference it. Two banks require explicit reference/pin accounting and a bounded retirement path; no pointer swap alone is sufficient.
+7. Failed load or parse leaves the current active bank untouched and reports a load error to the UI.
+
+A one-slot PCM16 sample can contain at most 16,328 PCM bytes after the 44-byte S7PG header, i.e. 8,164 mono frames (about 185 ms at 44.1 kHz). Longer samples do not fit in the current one-slot S7PG v1 format. This is a real capacity limit, not a reason to truncate. Paging or compression is a later separate design.
+
+## Memory and concurrency gates
+
+- One 16,372-byte staging buffer is the minimum practical first implementation. Two complete banks consume roughly 32.7 KiB before descriptors and other state. The final linked map must confirm .bss/pool placement and headroom; do not assume an allocator or pool API that has not been verified.
+- Keep the slot buffer out of the audio callback. No flash read, CRC scan, parser, page copy or descriptor construction runs in the ISR.
+- The queue contract currently requires the descriptor and PCM to remain immutable/resident until every queued command and voice using them has retired. Existing voice state stores a raw sample pointer; replacing a bank while a voice is active would be a use-after-replacement.
+- Current s760_active_pcm_sample is not bound to a production sample. The current callback/queue integration remains silent unless a valid descriptor is deliberately bound. Do not enable it from unvalidated slot contents.
+- The app currently has no sample-load state machine or UI load command. Add those only after the parser and ownership tests are complete.
+
+## Required host tests before app binding
+
+1. Valid S7PG header and payload parse to the exact PCM offset, frame count and sample rate.
+2. Reject wrong magic, unsupported version/codec, short header, trailing bytes, truncated PCM, mismatched byte count, zero rate/frames and out-of-range key.
+3. Reject arithmetic overflow and malformed raw loop metadata; until loop semantics are validated, keep playback loop disabled.
+4. Simulate slot_load failure after writing garbage into staging and prove the previously published descriptor and PCM remain unchanged.
+5. Prove a new bank cannot be reused while a queued Note On or active/releasing voice references it.
+6. Test failed reload, successful reload after retirement, and stale-generation rejection.
+7. Run strict C99, ASan/UBSan, host wrapper and non-flashing PI32v2 link on the exact branch head; inspect the resulting linker map for the added buffers.
+
+## Explicit non-claims
+
+No S7PG parser, sample-slot loader, production descriptor binding, sample playback, live streaming, flash write, firmware flash, physical latency measurement or hardware test is implemented by this note. PR #10 remains Draft and unmerged.
