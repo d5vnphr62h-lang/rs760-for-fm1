@@ -86,3 +86,14 @@ Added `s760_pcm_is_silent()` and `s760_pcm_queue_is_empty()` as explicit barrier
 - Host CI run `51591144203` completed **SUCCESS** on the ownership changes: strict C99 tests, Dinghy entry wrapper contract, deterministic benchmark and ASan/UBSan all passed. https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51591144203
 - Isolated PI32v2 PCM portability probe `51591144212` completed **SUCCESS**, but it compiles only the production PCM translation unit; it is not evidence that the new bank manager is target-compatible. https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51591144212
 - Full non-flashing Dinghy 0.6.1 target build `51591136847` was still in dependency installation at last check. The bank manager's compile/link and final memory-section evidence are therefore pending. https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51591136847
+
+
+### Full target build and app reservation — 2026-12-24
+
+The full Dinghy 0.6.1 PI32v2 non-flashing target build `51591136847` completed **SUCCESS**, including compilation/link of `s760_sample_bank.c`. Artifact `s760-dinghy-pi32v2-build-probe` (artifact ID `17769986971`) was inspected. Before app reservation, the linked image reported `.bss = 0x4398` (17,304 bytes), `.pool = 0x7800` (30,720 bytes), `.ram_text = 0x0b6c` (2,924 bytes). At that stage the bank manager's sections were garbage-collected because no production symbol referenced it; that build therefore proved compile/link compatibility, not bank RAM reservation.
+
+The app now owns a static `s760_sample_bank_manager_t` and obtains Note On's sample descriptor through `s760_sample_bank_active_sample()`. The former independent raw `s760_active_pcm_sample` pointer has been removed. The app host fixture now places its test sample into bank 0's active view, preserving the existing ISR-only PCM mutation contract. The manager remains uninitialized/invalid-active by static initializer until a loader publishes a bank; no sample slot is loaded yet.
+
+Tests now cover a successful second-bank publication, preservation of the first active sample while staging the second, rejection without silence, reuse of the retired bank, stale generation rejection and failed reload isolation. A compile-time-exercised host assertion bounds the manager object to 33,000 bytes. Host and target workflows have been triggered by the app integration; their results are pending at this note revision.
+
+No `slot_load()` integration yet: the pinned Dinghy `slot_load(i,p,n)` interface requires the exact payload length, while the current S7PG v1 payload length is variable. A safe loader therefore still needs a verified way to discover the stored inner payload length without attempting a destructive/partial read into an active buffer. The bank API currently accepts a known validated length; it must not be wired to `slot_load()` with a guessed full-capacity length.
