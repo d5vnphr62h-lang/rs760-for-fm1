@@ -1,0 +1,31 @@
+name: S-760 lazy ZIP payload tests
+
+on:
+  push:
+    branches:
+      - work/s760-lazy-zip-payload-2026-12-24
+  pull_request:
+    branches:
+      - work/s760-virtual-instrument-alpha-0.1
+      - work/s760-midi-autolearn-alpha-0.1
+
+permissions:
+  contents: read
+
+jobs:
+  lazy-zip-and-web-host:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Syntax-check changed modules and optional real-source harness
+        run: |
+          node --check web/app.js
+          node --check web/s760-zip-bank.js
+          node --check web/s760-decoded-cache.js
+          node --check tests/validate_real_s760_zip.mjs
+      - name: Run browser host tests
+        run: npm run test:web

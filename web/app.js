@@ -1,6 +1,7 @@
 import { BrowserSampleEngine, keyboardNotes, noteName } from './s760-web-engine.js';
 import { loadS760ObjectGraph, resolveSampleForNote, sampleWavFilename } from './s760-object-graph.js';
-import { expandS760SampleZip } from './s760-zip-bank.js';
+import { openS760SampleZip } from './s760-zip-bank.js';
+import { S760DecodedSampleCache } from './s760-decoded-cache.js';
 
 const $ = id => document.getElementById(id);
 const engine = new BrowserSampleEngine();
@@ -14,24 +15,10 @@ let selectedVolume = 0;
 let selectedPerformance = 0;
 let selectedPart = 1;
 const sampleBank = new Map();
-const decodedSampleBank = new Map();
-const MAX_DECODED_SAMPLES = 8;
+const decodedSampleBank = new S760DecodedSampleCache(8);
+const pendingSampleDecodes = new Map();
+const sampleSourceGenerations = new Map();
 
-function getCachedSample(index) {
-  const buffer = decodedSampleBank.get(index);
-  if (!buffer) return null;
-  decodedSampleBank.delete(index);
-  decodedSampleBank.set(index, buffer);
-  return buffer;
-}
-function cacheDecodedSample(index, buffer) {
-  decodedSampleBank.delete(index);
-  decodedSampleBank.set(index, buffer);
-  while (decodedSampleBank.size > MAX_DECODED_SAMPLES) {
-    const oldest = decodedSampleBank.keys().next().value;
-    decodedSampleBank.delete(oldest);
-  }
-}
 function fitStage() {
   const viewport = $('viewport');
   const stage = $('stage');
@@ -52,6 +39,36 @@ function setAudioState(active) {
 }
 function updateVoiceCount() {
   $('voiceCount').textContent = `${String(engine.voices.filter(voice => voice.active).length).padStart(2, '0')} / 04`;
+}
+
+async function getOrDecodeSample(sampleIndex, source) {
+  if (!source) return null;
+  const cached = decodedSampleBank.get(sampleIndex);
+  if (cached) return cached;
+  const generation = sampleSourceGenerations.get(sampleIndex) || 0;
+  const pending = pendingSampleDecodes.get(sampleIndex);
+  if (pending?.source === source && pending.generation === generation) return pending.promise;
+  const promise = source.arrayBuffer()
+    .then(bytes => engine.decodeSample(bytes))
+    .then(buffer => {
+      if ((sampleSourceGenerations.get(sampleIndex) || 0) === generation &&
+          sampleBank.get(sampleIndex) === source) {
+        decodedSampleBank.set(sampleIndex, buffer);
+      }
+      return buffer;
+    })
+    .finally(() => {
+      if (pendingSampleDecodes.get(sampleIndex)?.promise === promise) {
+        pendingSampleDecodes.delete(sampleIndex);
+      }
+    });
+  pendingSampleDecodes.set(sampleIndex, { source, generation, promise });
+  return promise;
+}
+function replaceSampleSource(sampleIndex, source) {
+  sampleSourceGenerations.set(sampleIndex, (sampleSourceGenerations.get(sampleIndex) || 0) + 1);
+  sampleBank.set(sampleIndex, source);
+  decodedSampleBank.delete(sampleIndex);
 }
 function setSelectOptions(select, options, selected) {
   select.replaceChildren();
@@ -119,6 +136,7 @@ function renderKeyboard() {
     key.className = `key ${item.black ? 'black' : 'white'}`;
     key.textContent = item.label;
     key.dataset.note = String(item.note);
+    let pressGeneration = 0;
     const left = item.black ? item.whiteIndex * 6.25 - 1.7 : item.whiteIndex * 6.25;
     key.style.left = `${left}%`;
     key.setAttribute('aria-label', `${item.label}, MIDI ${item.note}`);
@@ -126,6 +144,7 @@ function renderKeyboard() {
       event.preventDefault();
       key.setPointerCapture?.(event.pointerId);
       key.classList.add('active');
+      const generation = ++pressGeneration;
       try {
         await engine.ensureAudio();
         setAudioState(true);
@@ -135,13 +154,12 @@ function renderKeyboard() {
             setMessage(resolved?.partial ? `NO SAMPLE ASSIGNED · ${resolved.partial.name}` : 'NO PARTIAL ASSIGNED FOR THIS KEY');
             return;
           }
-          let buffer = getCachedSample(resolved.sampleIndex);
           const sampleFile = sampleBank.get(resolved.sampleIndex);
-          if (!buffer && sampleFile) {
+          if (!decodedSampleBank.get(resolved.sampleIndex) && sampleFile) {
             setMessage(`DECODING ${sampleFile.name}`);
-            buffer = await engine.decodeSample(await sampleFile.arrayBuffer());
-            cacheDecodedSample(resolved.sampleIndex, buffer);
           }
+          const buffer = await getOrDecodeSample(resolved.sampleIndex, sampleFile);
+          if (generation !== pressGeneration || !key.classList.contains('active')) return;
           if (!buffer) {
             setMessage(`IMPORT ${sampleWavFilename(resolved.sample, resolved.sampleIndex)}`);
             return;
@@ -149,6 +167,7 @@ function renderKeyboard() {
           engine.noteOn(item.note, 100, buffer, engine.rootKey);
           $('partialMessage').textContent = `${resolved.partial.name} · ${resolved.sample.name}`;
         } else if (engine.buffer) {
+          if (generation !== pressGeneration || !key.classList.contains('active')) return;
           engine.noteOn(item.note, 100);
         } else {
           setMessage('IMPORT SOUND BANK ZIP OR WAV FILES');
@@ -158,6 +177,7 @@ function renderKeyboard() {
       } catch (error) { setMessage(error.message); }
     });
     const release = event => {
+      pressGeneration++;
       if (key.hasPointerCapture?.(event.pointerId)) key.releasePointerCapture(event.pointerId);
       key.classList.remove('active');
       engine.noteOff(item.note);
@@ -171,28 +191,29 @@ function renderKeyboard() {
 }
 // External MIDI notes enter the same musical note path; they never trigger UI controls.
 const midiActiveNotes = new Set();
+const midiNoteGenerations = new Map();
 window.addEventListener('s760-midi-note', async event => {
   const message = event.detail;
   if (!message || !['noteon', 'noteoff'].includes(message.type)) return;
   if (message.type === 'noteoff') {
+    midiNoteGenerations.set(message.note, (midiNoteGenerations.get(message.note) || 0) + 1);
     if (midiActiveNotes.delete(message.note)) engine.noteOff(message.note);
     updateVoiceCount();
     return;
   }
   if (midiActiveNotes.has(message.note)) return;
+  const generation = (midiNoteGenerations.get(message.note) || 0) + 1;
+  midiNoteGenerations.set(message.note, generation);
   try {
     await engine.ensureAudio();
     let buffer = engine.buffer;
     if (objectGraph) {
       const resolved = resolveKeyboardSample(message.note);
       if (!resolved?.sample) return;
-      buffer = decodedSampleBank.get(resolved.sampleIndex) || null;
       const file = sampleBank.get(resolved.sampleIndex);
-      if (!buffer && file) {
-        buffer = await engine.decodeSample(await file.arrayBuffer());
-        decodedSampleBank.set(resolved.sampleIndex, buffer);
-      }
+      buffer = await getOrDecodeSample(resolved.sampleIndex, file);
     }
+    if (midiNoteGenerations.get(message.note) !== generation) return;
     if (!buffer) return;
     midiActiveNotes.add(message.note);
     engine.noteOn(message.note, message.velocity, buffer, engine.rootKey);
@@ -211,24 +232,38 @@ function showPage(mode) {
 }
 async function importWavFiles(files) {
   if (!files?.length) return;
-  let list = [...files];
-  try {
-    const archives = list.filter(file => file.name.toLowerCase().endsWith('.zip') || file.type === 'application/zip');
-    if (archives.length) {
-      $('graphStatus').textContent = 'READING SOUND BANK ARCHIVE…';
-      const expanded = [];
-      for (const archive of archives) expanded.push(...await expandS760SampleZip(archive));
-      list = [...list.filter(file => !archives.includes(file)), ...expanded];
-    }
-  } catch (error) {
-    $('graphStatus').textContent = 'SOUND BANK IMPORT FAILED · ' + error.message;
-    $('mainMessage').textContent = 'SOUND BANK ARCHIVE COULD NOT BE READ';
-    return;
-  }
   let mapped = 0;
   const unmatched = [];
   const auditionFiles = [];
+  const list = [...files];
+
+  try {
+    const archives = list.filter(file =>
+      file.name.toLowerCase().endsWith('.zip') || file.type === 'application/zip');
+    for (const archiveFile of archives) {
+      if (!objectGraph) throw new Error('CD-ROM SAMPLE INDEX IS NOT READY');
+      $('graphStatus').textContent = `INDEXING ZIP METADATA · ${archiveFile.name}`;
+      const archive = await openS760SampleZip(archiveFile);
+      let archiveMapped = 0;
+      for (let index = 0; index < objectGraph.samples.length; index++) {
+        const sample = objectGraph.samples[index];
+        const entry = archive.getFile(sampleWavFilename(sample, index));
+        if (!entry) continue;
+        replaceSampleSource(index, entry);
+        mapped++;
+        archiveMapped++;
+      }
+      const notMapped = archive.wavCount - archiveMapped;
+      if (notMapped > 0) unmatched.push(`${archive.name}: ${notMapped} WAV ENTRY/ENTRIES NOT IN GRAPH`);
+    }
+  } catch (error) {
+    $('graphStatus').textContent = 'SOUND BANK IMPORT FAILED · ' + error.message;
+    $('mainMessage').textContent = 'SOUND BANK ARCHIVE COULD NOT BE INDEXED';
+    return;
+  }
+
   for (const file of list) {
+    if (file.name.toLowerCase().endsWith('.zip') || file.type === 'application/zip') continue;
     if (!/\.wav$/i.test(file.name) && file.type !== 'audio/wav' && file.type !== 'audio/x-wav') {
       unmatched.push(file.name);
       continue;
@@ -236,15 +271,14 @@ async function importWavFiles(files) {
     const sampleIndex = objectGraph?.samples.findIndex((sample, index) =>
       sampleWavFilename(sample, index).toLowerCase() === file.name.split('/').pop().toLowerCase()) ?? -1;
     if (sampleIndex >= 0) {
-      sampleBank.set(sampleIndex, file);
-      decodedSampleBank.delete(sampleIndex);
+      replaceSampleSource(sampleIndex, file);
       mapped++;
     } else {
       auditionFiles.push(file);
       unmatched.push(file.name);
     }
-    $('graphStatus').textContent = `INDEXING SOUND BANK · ${mapped} MAPPED · ${unmatched.length} UNMATCHED`;
   }
+
   if (auditionFiles.length === 1 && mapped === 0) {
     try {
       const file = auditionFiles[0];
@@ -267,14 +301,15 @@ async function importWavFiles(files) {
       return;
     }
   }
+
   $('sampleStatus').textContent = `SOUND BANK · ${sampleBank.size} / ${objectGraph?.samples.length || '?'} FILES MAPPED`;
   $('sampleName').textContent = sampleBank.size ? 'BANK FILES INDEXED' : 'NO SAMPLE';
   $('sampleChannels').textContent = 'LAZY';
   $('sampleRate').textContent = 'ON KEY';
   $('sampleFrames').textContent = '—';
   $('sampleDuration').textContent = '—';
-  $('graphStatus').textContent = mapped + ' SOUND BANK SAMPLE(S) MAPPED · DECODED ON FIRST KEY PRESS' + (unmatched.length ? ' · ' + unmatched.length + ' UNMATCHED' : '');
-  $('mainMessage').textContent = sampleBank.size ? 'SAMPLE FILES READY · FIRST NOTE DECODES PCM' : 'NO MATCHING WAV FILES · CHECK FILENAMES';
+  $('graphStatus').textContent = mapped + ' SOUND BANK SAMPLE(S) INDEXED · ZIP PAYLOAD DECODED ON FIRST KEY PRESS' + (unmatched.length ? ' · ' + unmatched.length + ' UNMATCHED' : '');
+  $('mainMessage').textContent = sampleBank.size ? 'SAMPLE INDEX READY · FIRST NOTE READS ONE ZIP ENTRY' : 'NO MATCHING WAV FILES · CHECK FILENAMES';
   $('footerStatus').textContent = sampleBank.size ? `${sampleBank.size} FILES READY` : 'NO PCM FILES MAPPED';
   if (sampleBank.size) showPage('performance');
 }
