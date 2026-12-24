@@ -64,8 +64,9 @@ jobs:
           out="$PWD/build/s760-probe"
           repo="$GITHUB_WORKSPACE"
           clang="$JIELI_TOOLCHAIN/pi32v2/bin/clang"
-          flags=(-target pi32v2 -mcpu=ac791n -Os -ffunction-sections -fno-builtin -Wall -Wno-unused-function
-            -Ifirmware/hal -Ifirmware/src -Ifirmware/gen
+          dinghy_fw="$PWD/firmware"
+          flags=(-target pi32v2 -Os -ffunction-sections -fno-builtin -Wall -Wno-unused-function
+            -I"$dinghy_fw/hal" -I"$dinghy_fw/src" -I"$dinghy_fw/gen"
             -I"$repo/firmware/fm1"
             -DFELUCCA_ID='"FM-1_990"' -DAPP_VER='"0.0-probe"'
             -DS760_DINGHY_PLATFORM_SOURCE='"platform.c"')
