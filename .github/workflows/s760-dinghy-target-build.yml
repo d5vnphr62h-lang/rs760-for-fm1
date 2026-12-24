@@ -82,7 +82,8 @@ jobs:
           "$clang" "${flags[@]}" -c "$repo/firmware/common/s760_pcm.c" -o "$out/s760_pcm.o"
           "$clang" "${flags[@]}" -c "$repo/firmware/common/s760_pcm_queue.c" -o "$out/s760_pcm_queue.o"
           "$clang" "${flags[@]}" -c "$repo/firmware/common/s760_sample_slot.c" -o "$out/s760_sample_slot.o"
-          "$clang" "${flags[@]}" -c "$repo/firmware/common/s760_sample_bank.c" -o "$out/s760_sample_bank.o"\n          "$clang" "${flags[@]}" -c "$repo/firmware/common/s760_sample_load_request.c" -o "$out/s760_sample_load_request.o"
+          "$clang" "${flags[@]}" -c "$repo/firmware/common/s760_sample_bank.c" -o "$out/s760_sample_bank.o"
+          "$clang" "${flags[@]}" -c "$repo/firmware/common/s760_sample_load_request.c" -o "$out/s760_sample_load_request.o"
           "$JIELI_TOOLCHAIN/pi32v2/bin/ld" --gc-sections -e _start -T firmware/app.ld \
             "$out/crt0.o" "$out/fm1_vec.o" "$out/fm1_isr.o" "$out/s760_entry.o" \
             "$out/s760_pcm.o" "$out/s760_pcm_queue.o" "$out/s760_sample_slot.o" "$out/s760_sample_bank.o" "$out/s760_sample_load_request.o" -o "$out/s760-dinghy.elf"
