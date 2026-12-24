@@ -136,3 +136,8 @@ Added an explicit host regression case with an S7PG frame count of 0x80000000. T
 The full non-flashing target workflow 51598063658 did not reach compilation. It successfully installed the pinned PI32v2 toolchain, then failed while cloning the pinned AC79 SDK from Gitee with `Recv failure: Connection reset by peer`. This is an external dependency-fetch failure, not a compiler or source-code diagnostic. No target-build result is claimed for the outer-header validator commit. Retry the target workflow after the SDK source is reachable; do not infer target success from host CI.
 
 The sample-slot loader remains unintegrated in app_main. No button is repurposed for loading: existing controls retain their current meanings until a deliberate UI mapping is approved. No flash read/write or firmware flash has occurred.
+
+
+### Overflow test expectation correction — 2026-12-24
+
+The first run of the new overflow regression test failed because the test expected the wrong error category. The parser correctly rejects `frames > UINT32_MAX / 2` as invalid metadata before evaluating the PCM byte-count/length relationship. The test expectation was corrected to `S760_SAMPLE_SLOT_ERR_METADATA` in commit 747e9870b583ff54be4b0b910169ff053d0de8e4. No parser implementation change was needed. Host CI for the corrected expectation is pending.
