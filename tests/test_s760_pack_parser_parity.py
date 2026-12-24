@@ -6,7 +6,10 @@ import subprocess
 import tempfile
 import wave
 import zlib
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 
 from s760_sample_pack import (
     DEFAULT_STORE_MAGIC, SLOT_HEADER_BYTES, SLOT_MAGIC, build_slot_image,
