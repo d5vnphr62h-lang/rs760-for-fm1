@@ -49,7 +49,7 @@ static void test_overflow_fails_closed_and_discards_stale_notes(void)
     s760_pcm_engine_t e;
     uint32_t i;
     s760_pcm_queue_init(&q);
-    s760_pcm_init(&e, 48000u, 4u);
+    s760_pcm_init(&e, 1000u, 4u);
     assert(s760_pcm_queue_note_on(&q, &sample, 0u, 60u, 100u, 0));
     assert(s760_pcm_queue_drain(&q, &e, 1u) == 1u);
     assert(s760_pcm_active_voices(&e) == 1u);
