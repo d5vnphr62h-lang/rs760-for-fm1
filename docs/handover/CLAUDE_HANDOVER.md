@@ -18,7 +18,7 @@ Act as implementation reviewer for the offline repository snapshot. You may insp
 ### PR #13 — lazy ZIP sample loading
 
 - Reconstructed on PR #9 head `dd9cd9466f2531c4ddf7d0fb3c1c23dc14833315`.
-- Integration commit `4421a154cfe6eabff48cf3cb5ff9a2320e49bd03`.
+- Lazy-loader integration baseline `4421a154cfe6eabff48cf3cb5ff9a2320e49bd03`.
 - ZIP central directory is indexed without expanding all WAV payloads.
 - Entry bytes are read and decompressed only when a sample is first requested.
 - CRC32, declared size, local/central filename, method and flags are validated.

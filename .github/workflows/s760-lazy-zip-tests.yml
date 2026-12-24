@@ -30,7 +30,10 @@ jobs:
       - name: Run browser host tests
         run: npm run test:web
       - name: Build offline reviewer source ZIP
-        run: git archive --format=zip --output=rs760-for-fm1-offline-review.zip HEAD
+        run: |
+          git archive --format=zip --output=rs760-for-fm1-offline-review.zip HEAD
+          printf 'repository=d5vnphr62h-lang/rs760-for-fm1\nbranch=%s\ncommit=%s\n' "$GITHUB_REF_NAME" "$GITHUB_SHA" > SNAPSHOT_INFO.txt
+          zip -q -u rs760-for-fm1-offline-review.zip SNAPSHOT_INFO.txt
       - name: Upload offline reviewer source ZIP
         uses: actions/upload-artifact@v4
         with:

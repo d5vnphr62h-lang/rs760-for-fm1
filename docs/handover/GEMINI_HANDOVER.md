@@ -7,9 +7,10 @@ You do not have GitHub repository access. This ZIP is therefore the source of tr
 ## Snapshot identity
 
 - Repository: `d5vnphr62h-lang/rs760-for-fm1`
-- Snapshot commit: `4421a154cfe6eabff48cf3cb5ff9a2320e49bd03`
+- Snapshot branch: `work/s760-lazy-zip-payload-2026-12-24`
 - PR #9 integration head: `dd9cd9466f2531c4ddf7d0fb3c1c23dc14833315`
-- PR #13 integration head: `4421a154cfe6eabff48cf3cb5ff9a2320e49bd03`
+- PR #13 lazy-loader integration baseline: `4421a154cfe6eabff48cf3cb5ff9a2320e49bd03`
+- Exact archived snapshot commit: see `SNAPSHOT_INFO.txt` at the root of this ZIP.
 
 The PR branches were reconstructed as single integration commits on top of their updated bases. The previous PR #9 branch had 43 feature commits; those were consolidated rather than replayed one by one. PR #13 was likewise consolidated into one commit. Review the final tree and the handover notes; do not infer commit-by-commit history.
 
