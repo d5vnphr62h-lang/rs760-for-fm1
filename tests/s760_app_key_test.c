@@ -31,6 +31,7 @@ static const int FONT_S = 1;
 #define ENC_KNOB1 2u
 #define ENC_PRESETS 6u
 #define KEY_LED(k) (14u + (k))
+#define FS 44100u
 
 static void lcd_fill(int32_t x, int32_t y, int32_t w, int32_t h, uint16_t c)
 { (void)x; (void)y; (void)w; (void)h; (void)c; }
@@ -297,9 +298,27 @@ static void test_backup_stop_releases_all_active_notes(void)
     assert(midi_count == 4u);
 }
 
+
+static void test_audio_callback_initializes_and_renders_pcm_workspace(void)
+{
+    int32_t out[512];
+    uint32_t i;
+    reset_fixture();
+    for (i = 0u; i < 512u; ++i) out[i] = 12345;
+    assert(s760_pcm_engine_ready == 0u);
+    app_audio(out, 256u);
+    assert(s760_pcm_engine_ready == 1u);
+    assert(s760_pcm_engine.output_rate_hz == FS);
+    assert(s760_pcm_engine.release_ms == S760_PCM_DEFAULT_RELEASE_MS);
+    assert(s760_pcm_active_voices(&s760_pcm_engine) == 0u);
+    for (i = 0u; i < 512u; ++i) assert(out[i] == 0);
+    assert(s760_voices_silent() != 0);
+}
+
 int main(void)
 {
     test_lcd_idle_midi_drain_is_draw_scoped_and_preserves_dirty();
+    test_audio_callback_initializes_and_renders_pcm_workspace();
     test_normal_press_and_release();
     test_short_tap_is_balanced();
     test_forced_release_does_not_retrigger_held_key();
