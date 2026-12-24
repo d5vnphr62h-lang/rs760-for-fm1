@@ -5,6 +5,7 @@
 
 #include "../firmware/common/s760_sample_bank.h"
 #include "../firmware/common/s760_pcm_queue.h"
+#include "../firmware/common/s760_sample_load_request.h"
 
 #define NSLOT 8u
 #define SLOT_SECT 4u
@@ -16,6 +17,7 @@
 static uint8_t flash_ok = 1u;
 static s760_sample_bank_manager_t s760_sample_banks;
 static s760_pcm_queue_t s760_pcm_queue;
+static s760_load_request_t s760_load_request;
 static uint8_t mock_header[12];
 static uint8_t mock_payload[46];
 static uint32_t mock_payload_length = sizeof mock_payload;
@@ -112,6 +114,7 @@ static int s760_voices_silent(void)
 static void reset_mocks(void)
 {
     flash_ok = 1u;
+    s760_load_request_init(&s760_load_request);
     mock_header_read_fails = 0;
     mock_slot_load_fails = 0;
     mock_voices_are_silent = 1;
@@ -160,6 +163,14 @@ int main(void)
 
     reset_mocks();
     before = install_initial_active_sample();
+    assert(s760_request_sample_slot(0u, 100u));
+    assert(!s760_request_sample_slot(1u, 101u));
+    assert(s760_load_request.status == S760_LOAD_PENDING);
+    s760_service_sample_load_request();
+    assert(s760_load_request.status == S760_LOAD_SUCCEEDED);
+    assert(s760_load_request.request_id == 100u);
+    assert(s760_load_request_acknowledge(&s760_load_request));
+    before = s760_sample_bank_active_sample(&s760_sample_banks);
     pcm_before = before->pcm;
     assert(s760_load_sample_slot(0u) == 1);
     assert(s760_sample_bank_active_sample(&s760_sample_banks) != before);
