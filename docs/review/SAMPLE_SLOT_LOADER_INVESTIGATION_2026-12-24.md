@@ -163,3 +163,16 @@ Commits:
 - `e52718833ffa377042ea4e3567ac313de5803d37` — static contract tests.
 
 CI for this change is pending at the time of this note: target run `51600518779`; PI32v2 portability run `51600541686`; host run `51600541683`. These must pass on the exact head before the helper is considered validated.
+
+
+### Host-fixture portability correction — 2026-12-24
+
+The first host CI run for the loader helper, `51600541683`, failed in the strict C99 app fixture because that fixture includes `s760_fm1_app.c` without the Dinghy platform translation unit. The loader include therefore saw platform-private symbols (`flash_ok`, `st_read`, `slot_load`, slot constants) that correctly exist only in the pinned Dinghy single-TU build. This was a build-context integration issue, not a parser or ownership-test failure: the standalone bank/queue/PCM/key tests preceding the app fixture passed.
+
+Corrected the app to include `s760_dinghy_slot_loader.inc` only when `S760_DINGHY_PLATFORM_SOURCE` is defined. The real target wrapper defines this macro and includes the platform source first; the host fixture does not, so it now compiles without unresolved platform declarations. Added a static contract assertion for the conditional include.
+
+Commits:
+- `40812e50baeffa8a0b54c70d8644b2df11026ee1` — guard the platform-specific include.
+- `7d635647da460c530bec1c6f51a9d20dade8dfd3` — assert the guard in the host contract test.
+
+The earlier target build `51600518779` is still in progress at the pinned AC79 SDK checkout and predates this guard. Fresh CI for the correction is required before considering the helper validated. No flash read/write or firmware flash has occurred.
