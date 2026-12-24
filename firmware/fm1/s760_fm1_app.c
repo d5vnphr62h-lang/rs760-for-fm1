@@ -15,8 +15,6 @@
  * settings_load, settings_save, fm1_ms.
  */
 #include <stdint.h>
-#include <stdio.h>
-#include <string.h>
 #include <stddef.h>
 #include "../common/s760_key_state.h"
 #include "../common/s760_pcm.h"
@@ -143,10 +141,57 @@ static const char *const mode_name[S760_MODE_COUNT] = {
     "PERFORMANCE", "PATCH", "PARTIAL", "SAMPLE", "DISK", "SYSTEM"
 };
 
+/* Bounded freestanding text builder: no stdio/varargs dependency. */
+static size_t s760_text_begin(char *dst, size_t cap, const char *src)
+{
+    size_t n = 0u;
+    if (!cap) return 0u;
+    while (src[n] && n + 1u < cap) { dst[n] = src[n]; ++n; }
+    dst[n] = '\\0';
+    return n;
+}
+
+static size_t s760_text_char(char *dst, size_t cap, size_t n, char ch)
+{
+    if (cap && n + 1u < cap) { dst[n++] = ch; dst[n] = '\\0'; }
+    return n;
+}
+
+static size_t s760_text_uint(char *dst, size_t cap, size_t n,
+                             uint32_t value, uint8_t width)
+{
+    char digits[10];
+    uint8_t count = 0u;
+    do { digits[count++] = (char)('0' + (value % 10u)); value /= 10u; } while (value && count < 10u);
+    while (count < width) digits[count++] = '0';
+    while (count) n = s760_text_char(dst, cap, n, digits[--count]);
+    return n;
+}
+
+static size_t s760_text_sint(char *dst, size_t cap, size_t n,
+                             int32_t value, uint8_t width)
+{
+    uint32_t magnitude;
+    if (value < 0) {
+        n = s760_text_char(dst, cap, n, '-');
+        magnitude = (uint32_t)(-(value + 1)) + 1u;
+    } else {
+        n = s760_text_char(dst, cap, n, '+');
+        magnitude = (uint32_t)value;
+    }
+    return s760_text_uint(dst, cap, n, magnitude, width);
+}
+
+static void s760_zero(void *dst, size_t size)
+{
+    uint8_t *p = (uint8_t *)dst;
+    while (size--) *p++ = 0u;
+}
+
 static void s760_defaults(void)
 {
     uint32_t i;
-    memset(&s760, 0, sizeof s760);
+    s760_zero(&s760, sizeof s760);
     s760.mode = S760_PERFORMANCE;
     s760.selected_part = 0;
     s760.selected_patch = 0;
@@ -276,28 +321,37 @@ static void s760_draw(void)
 
     if (s760.mode == S760_PERFORMANCE) {
         s760_draw_line(60, "PERFORMANCE PLAY", S760_GREEN);
-        (void)snprintf(line, sizeof line, "PART %02u / CH %02u",
-                       (unsigned)(s760.selected_part + 1u),
-                       (unsigned)(p->midi_channel + 1u));
+        { size_t n = s760_text_begin(line, sizeof line, "PART ");
+          n = s760_text_uint(line, sizeof line, n, (uint32_t)s760.selected_part + 1u, 2u);
+          n = s760_text_begin(line + n, sizeof line - n, " / CH ") + n;
+          (void)s760_text_uint(line, sizeof line, n, (uint32_t)p->midi_channel + 1u, 2u); }
         s760_draw_line(84, line, S760_BRIGHT);
-        (void)snprintf(line, sizeof line, "PATCH %03u", (unsigned)(p->patch_id + 1u));
+        { size_t n = s760_text_begin(line, sizeof line, "PATCH ");
+          (void)s760_text_uint(line, sizeof line, n, (uint32_t)p->patch_id + 1u, 3u); }
         s760_draw_line(108, line, S760_GREEN);
-        (void)snprintf(line, sizeof line, "LEV %03u  PAN %+03d",
-                       (unsigned)p->level, (int)p->pan);
+        { size_t n = s760_text_begin(line, sizeof line, "LEV ");
+          n = s760_text_uint(line, sizeof line, n, p->level, 3u);
+          n = s760_text_begin(line + n, sizeof line - n, "  PAN ") + n;
+          (void)s760_text_sint(line, sizeof line, n, p->pan, 2u); }
         s760_draw_line(132, line, S760_GREEN);
-        (void)snprintf(line, sizeof line, "OUT %c   OCT %+d",
-                       p->output ? 'B' : 'A', (int)s760.octave);
+        { size_t n = s760_text_begin(line, sizeof line, "OUT ");
+          n = s760_text_char(line, sizeof line, n, p->output ? 'B' : 'A');
+          n = s760_text_begin(line + n, sizeof line - n, "   OCT ") + n;
+          (void)s760_text_sint(line, sizeof line, n, s760.octave, 0u); }
         s760_draw_line(156, line, S760_DIM);
         if (midi_rx_seen) {
-            (void)snprintf(line, sizeof line, "RX CH%02u NOTE%03u",
-                           (unsigned)(last_rx_channel + 1u), (unsigned)last_rx_note);
+            { size_t n = s760_text_begin(line, sizeof line, "RX CH");
+              n = s760_text_uint(line, sizeof line, n, (uint32_t)last_rx_channel + 1u, 2u);
+              n = s760_text_begin(line + n, sizeof line - n, " NOTE") + n;
+              (void)s760_text_uint(line, sizeof line, n, last_rx_note, 3u); }
             s760_draw_line(180, line, S760_DIM);
         } else {
             s760_draw_line(180, "MIDI IN: --", S760_DIM);
         }
     } else if (s760.mode == S760_PATCH) {
         s760_draw_line(60, "PATCH EDIT / KEY ZONE", S760_GREEN);
-        (void)snprintf(line, sizeof line, "PATCH %03u", (unsigned)(s760.selected_patch + 1u));
+        { size_t n = s760_text_begin(line, sizeof line, "PATCH ");
+          (void)s760_text_uint(line, sizeof line, n, (uint32_t)s760.selected_patch + 1u, 3u); }
         s760_draw_line(84, line, S760_BRIGHT);
         s760_draw_line(108, "KEY RANGE  000 - 127", S760_GREEN);
         s760_draw_line(132, "VEL RANGE  001 - 127", S760_GREEN);
@@ -306,21 +360,32 @@ static void s760_draw(void)
     } else if (s760.mode == S760_PARTIAL) {
         const s760_partial_t *q = s760_active_partial_ro();
         s760_draw_line(60, "PARTIAL / SMT", S760_GREEN);
-        (void)snprintf(line, sizeof line, "PARTIAL %03u FIELD %u",
-                       (unsigned)(s760.selected_partial + 1u), (unsigned)s760.selected_field);
+        { size_t n = s760_text_begin(line, sizeof line, "PARTIAL ");
+          n = s760_text_uint(line, sizeof line, n, (uint32_t)s760.selected_partial + 1u, 3u);
+          n = s760_text_begin(line + n, sizeof line - n, " FIELD ") + n;
+          (void)s760_text_uint(line, sizeof line, n, s760.selected_field, 0u); }
         s760_draw_line(84, line, S760_BRIGHT);
         if (!q) {
             s760_draw_line(108, "PARTIAL INDEX INVALID", S760_AMBER);
             s760_draw_line(132, "EDIT BLOCKED", S760_RED);
         } else if (q->sample_count > 4u) {
-            (void)snprintf(line, sizeof line, "SLOT COUNT ERR: %u", (unsigned)q->sample_count);
+            { size_t n = s760_text_begin(line, sizeof line, "SLOT COUNT ERR: ");
+              (void)s760_text_uint(line, sizeof line, n, q->sample_count, 0u); }
             s760_draw_line(108, line, S760_AMBER);
         } else {
-            (void)snprintf(line, sizeof line, "SAMPLE SLOTS %u / 4", (unsigned)q->sample_count);
+            { size_t n = s760_text_begin(line, sizeof line, "SAMPLE SLOTS ");
+              n = s760_text_uint(line, sizeof line, n, q->sample_count, 0u);
+              (void)s760_text_begin(line + n, sizeof line - n, " / 4"); }
             s760_draw_line(108, line, S760_GREEN);
-            (void)snprintf(line, sizeof line, "TVF %03u RES %03u", (unsigned)q->tvf_cutoff, (unsigned)q->tvf_resonance);
+            { size_t n = s760_text_begin(line, sizeof line, "TVF ");
+              n = s760_text_uint(line, sizeof line, n, q->tvf_cutoff, 3u);
+              n = s760_text_begin(line + n, sizeof line - n, " RES ") + n;
+              (void)s760_text_uint(line, sizeof line, n, q->tvf_resonance, 3u); }
             s760_draw_line(132, line, S760_GREEN);
-            (void)snprintf(line, sizeof line, "TVA %03u LFO %03u", (unsigned)q->tva_level, (unsigned)q->lfo_rate);
+            { size_t n = s760_text_begin(line, sizeof line, "TVA ");
+              n = s760_text_uint(line, sizeof line, n, q->tva_level, 3u);
+              n = s760_text_begin(line + n, sizeof line - n, " LFO ") + n;
+              (void)s760_text_uint(line, sizeof line, n, q->lfo_rate, 3u); }
             s760_draw_line(156, line, S760_GREEN);
         }
         if (s760.partial_range_err)
@@ -333,7 +398,8 @@ static void s760_draw(void)
             s760_draw_line(180, "DSP BACKEND: PENDING", S760_AMBER);
     } else if (s760.mode == S760_SAMPLE) {
         s760_draw_line(60, "SAMPLE EDIT", S760_GREEN);
-        (void)snprintf(line, sizeof line, "SAMPLE %03u", (unsigned)(s760.selected_sample + 1u));
+        { size_t n = s760_text_begin(line, sizeof line, "SAMPLE ");
+          (void)s760_text_uint(line, sizeof line, n, (uint32_t)s760.selected_sample + 1u, 3u); }
         s760_draw_line(84, line, S760_BRIGHT);
         s760_draw_line(108, "START / END: PENDING", S760_DIM);
         s760_draw_line(132, "LOOP / ROOT / TUNE", S760_GREEN);
@@ -461,7 +527,7 @@ static void app_main(void)
     int32_t step;
 
     s760_defaults();
-    memset(&saved, 0, sizeof saved);
+    s760_zero(&saved, sizeof saved);
     if (settings_load(&saved, sizeof saved) == 0 &&
         saved.magic == S760_SETTINGS_MAGIC && saved.version == S760_SETTINGS_VERSION &&
         saved.octave <= 4u && saved.selected_part < S760_PARTS) {
