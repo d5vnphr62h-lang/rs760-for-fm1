@@ -17,4 +17,15 @@ assert "static void s760_lcd_idle_hook(void);" in entry
 assert "static int s760_lcd_idle_allowed(void)" in app
 assert "static void s760_midi_drain(void)" in app
 assert "LCD_IDLE" in workflow or "s760_dinghy_entry.c" in workflow
-print("S-760 Dinghy entry wrapper contract: PASS")
+
+loader = (root / "firmware/fm1/s760_dinghy_slot_loader.inc").read_text()
+assert '#include "s760_dinghy_slot_loader.inc"' in app
+assert "if (!flash_ok || slot_index >= NSLOT)" in loader
+assert "st_read(slot_offset, outer_header, sizeof outer_header)" in loader
+assert "SLOT_MAGIC ^ STORE_MAGIC" in loader
+assert "slot_load(slot_index, staging_payload, payload_length)" in loader
+assert "s760_sample_bank_finish_load" in loader
+assert "!s760_pcm_queue_is_empty(&s760_pcm_queue) || !s760_voices_silent()" in loader
+assert "s760_sample_bank_commit" in loader
+assert "s760_load_sample_slot(" in loader
+print("S-760 Dinghy entry and slot-loader contracts: PASS")
