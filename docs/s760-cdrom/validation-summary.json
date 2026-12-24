@@ -61,7 +61,7 @@
   "caveats": [
     "No de-emphasis applied.",
     "Sample-rate-code mapping remains provisional.",
-    "Complete Volume/Performance/Patch/Partial graph not decoded.",
+    "The object-reference graph is decoded and validated; complete Roland parameter semantics, sample-rate-code mapping and stereo L/R interpretation remain partially provisional.",
     "Stereo L/R interpretation remains provisional.",
     "Not hardware-validated.",
     "The runtime graph is a validated metadata projection; null in a Partial SMT sample slot means that slot is unused, not that the Sample reference is missing."
