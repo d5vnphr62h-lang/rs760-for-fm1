@@ -7,6 +7,8 @@ entry = (root / "firmware/fm1/s760_dinghy_entry.c").read_text()
 app = (root / "firmware/fm1/s760_fm1_app.c").read_text()
 workflow = (root / ".github/workflows/s760-pcm-host-tests.yml").read_text()
 
+assert entry.index("#define STORE_MAGIC 0x30363753u") < entry.index("#include S760_DINGHY_PLATFORM_SOURCE")
+assert "STORE_MAGIC != 0x30363753u" in entry
 assert entry.index("#define LCD_IDLE s760_lcd_idle_hook") < entry.index("#include S760_DINGHY_PLATFORM_SOURCE")
 assert entry.index("#include S760_DINGHY_PLATFORM_SOURCE") < entry.index('#include "s760_fm1_app.c"')
 assert "if (s760_lcd_idle_allowed())" in entry
