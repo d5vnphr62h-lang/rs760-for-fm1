@@ -29,4 +29,12 @@ assert "s760_sample_bank_finish_load" in loader
 assert "!s760_pcm_queue_is_empty(&s760_pcm_queue) || !s760_voices_silent()" in loader
 assert "s760_sample_bank_commit" in loader
 assert "s760_load_sample_slot(" in loader
+
+loader_test = (root / "tests/s760_dinghy_slot_loader_test.c").read_text()
+runner = (root / "tests/run_s760_pcm_tests.sh").read_text()
+assert "S-760 mocked Dinghy slot-loader end-to-end tests: PASS" in loader_test
+assert "mock_header_read_fails" in loader_test
+assert "mock_slot_load_fails" in loader_test
+assert "assert_active_unchanged" in loader_test
+assert "s760_dinghy_slot_loader_test.c" in runner
 print("S-760 Dinghy entry and slot-loader contracts: PASS")
