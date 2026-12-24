@@ -120,3 +120,10 @@ The pinned Dinghy source provides a bounded read-only way to discover the exact 
 5. Do not duplicate `SLOTS_AT` arithmetic or outer magic in a generic common module; this belongs in the Dinghy-specific app wrapper, where the pinned platform definitions are visible. Do not read the header before `flash_ok` is established. `st_read` performs 256-byte-or-smaller transactions with IRQ masking per transaction; the 12-byte header is one transaction, but total slot-load latency still requires hardware measurement.
 
 This resolves the variable-length discovery question at source level. It does not yet implement or execute a loader, and no flash contents have been read on hardware or written. The next implementation should isolate the header-length helper, test malformed magic/zero/oversize length and read failure through a host seam, then integrate the exact-length `slot_load` call into a main-loop-only staging state machine. Production playback remains disabled until full CRC, parser, bank commit and queue/voice quiescence tests pass.
+
+
+### Outer-header length validator implemented — 2026-12-24
+
+Added `s760_sample_slot_outer_length()` to the portable sample-slot module. It accepts exactly a 12-byte header, validates the caller-supplied expected outer magic, rejects zero or over-capacity payload lengths, and only writes the returned length after validation succeeds. It does not perform I/O or trust the outer CRC; `slot_load()` must still repeat the record checks and verify CRC before the inner S7PG parser is called.
+
+Added host tests for valid length extraction, wrong magic, zero length, capacity overflow, wrong header size and null input. This is a tested-unit candidate pending CI on the current head `d1e1a47c924e3619d01e31238585c408678d1d29`. Host run `51598063593` and full non-flashing target run `51598063658` are queued/in progress. The app does not yet invoke the helper or `slot_load()`; no physical flash read/write has occurred.
