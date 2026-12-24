@@ -10,7 +10,7 @@ void s760_load_request_init(s760_load_request_t *r)
     r->request_id = 0u;
 }
 
-int s760_load_request_submit(s760_sample_load_request_t *r, uint32_t slot,
+int s760_load_request_submit(s760_load_request_t *r, uint32_t slot,
                              uint32_t request_id)
 {
     if (!r || r->status != S760_LOAD_IDLE) return 0;
@@ -28,7 +28,7 @@ int s760_load_request_submit(s760_sample_load_request_t *r, uint32_t slot,
     return 1;
 }
 
-int s760_load_request_begin(s760_sample_load_request_t *r, uint8_t *slot,
+int s760_load_request_begin(s760_load_request_t *r, uint8_t *slot,
                             uint32_t *request_id)
 {
     if (!r || !slot || !request_id || r->status != S760_LOAD_PENDING)
@@ -39,7 +39,7 @@ int s760_load_request_begin(s760_sample_load_request_t *r, uint8_t *slot,
     return 1;
 }
 
-void s760_load_request_complete(s760_sample_load_request_t *r, int success,
+void s760_load_request_complete(s760_load_request_t *r, int success,
                                 s760_load_error_t error)
 {
     if (!r || r->status != S760_LOAD_BUSY) return;
@@ -48,7 +48,7 @@ void s760_load_request_complete(s760_sample_load_request_t *r, int success,
     r->status = success ? S760_LOAD_SUCCEEDED : S760_LOAD_FAILED;
 }
 
-int s760_load_request_acknowledge(s760_sample_load_request_t *r)
+int s760_load_request_acknowledge(s760_load_request_t *r)
 {
     if (!r || (r->status != S760_LOAD_SUCCEEDED &&
                r->status != S760_LOAD_FAILED)) return 0;
