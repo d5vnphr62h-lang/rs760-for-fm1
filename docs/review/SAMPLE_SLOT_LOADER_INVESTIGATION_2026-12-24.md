@@ -141,3 +141,25 @@ The sample-slot loader remains unintegrated in app_main. No button is repurposed
 ### Overflow test expectation correction — 2026-12-24
 
 The first run of the new overflow regression test failed because the test expected the wrong error category. The parser correctly rejects `frames > UINT32_MAX / 2` as invalid metadata before evaluating the PCM byte-count/length relationship. The test expectation was corrected to `S760_SAMPLE_SLOT_ERR_METADATA` in commit 747e9870b583ff54be4b0b910169ff053d0de8e4. No parser implementation change was needed. Host CI for the corrected expectation is pending.
+
+
+### Dinghy main-loop slot loader helper — 2026-12-24
+
+Added `firmware/fm1/s760_dinghy_slot_loader.inc` and included it from the S-760 app translation unit after the fail-closed voice-silence predicate.
+
+The helper `s760_load_sample_slot(slot_index)` is main-loop-only and currently has no UI caller:
+- rejects unavailable flash and out-of-range slot indices before reading;
+- reads only the 12-byte Dinghy outer header using the pinned `st_read` API;
+- validates exact outer magic and bounded nonzero payload length through `s760_sample_slot_outer_length()`;
+- obtains the inactive bank and calls `slot_load()` with the exact discovered payload length; Dinghy repeats outer checks and verifies CRC32;
+- parses the S7PG payload into the inactive bank, then requires both an empty command queue and silent PCM engine before commit;
+- cancels the staging generation on every failure path; failed/partial slot reads cannot replace the active bank.
+
+Added static host contract assertions for the loader ordering and gates. The implementation deliberately does not add a button mapping, does not call the helper from app_main, and does not enable production playback. No physical flash read/write or firmware flash has occurred.
+
+Commits:
+- `f5e30036f299f20f649ff4c3b1c6436cb0f08db5` — loader helper.
+- `dc5b5f05e87ce7c7b87d4c7f6da1ef8fd06ee4e1` — include helper in app translation unit.
+- `e52718833ffa377042ea4e3567ac313de5803d37` — static contract tests.
+
+CI for this change is pending at the time of this note: target run `51600518779`; PI32v2 portability run `51600541686`; host run `51600541683`. These must pass on the exact head before the helper is considered validated.
