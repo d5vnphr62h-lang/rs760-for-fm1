@@ -147,13 +147,13 @@ static size_t s760_text_begin(char *dst, size_t cap, const char *src)
     size_t n = 0u;
     if (!cap) return 0u;
     while (src[n] && n + 1u < cap) { dst[n] = src[n]; ++n; }
-    dst[n] = '\\0';
+    dst[n] = '\0';
     return n;
 }
 
 static size_t s760_text_char(char *dst, size_t cap, size_t n, char ch)
 {
-    if (cap && n + 1u < cap) { dst[n++] = ch; dst[n] = '\\0'; }
+    if (cap && n + 1u < cap) { dst[n++] = ch; dst[n] = '\0'; }
     return n;
 }
 
