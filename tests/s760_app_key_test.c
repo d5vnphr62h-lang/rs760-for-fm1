@@ -78,7 +78,8 @@ static void reset_fixture(void)
     memset(&key_state, 0, sizeof key_state);
     memset(&s760_pcm_engine, 0, sizeof s760_pcm_engine);
     s760_pcm_queue_init(&s760_pcm_queue);
-    s760_active_pcm_sample = NULL;
+    memset(&s760_sample_banks, 0, sizeof s760_sample_banks);
+    s760_sample_banks.active_index = S760_SAMPLE_BANK_INVALID;
     s760_pcm_engine_ready = 0u;
     memset(key_note, 0, sizeof key_note);
     memset(key_channel, 0, sizeof key_channel);
@@ -331,7 +332,9 @@ static void test_app_note_events_are_consumed_only_by_audio_isr(void)
     };
     int32_t out[512];
     reset_fixture();
-    s760_active_pcm_sample = &sample_fixture;
+    s760_sample_banks.active_index = 0u;
+    s760_sample_banks.banks[0].state = S760_SAMPLE_BANK_ACTIVE;
+    s760_sample_banks.banks[0].view.pcm_sample = sample_fixture;
     s760_send_key(0u, 1u);
     assert(s760_pcm_active_voices(&s760_pcm_engine) == 0u);
     assert(s760_pcm_queue.head != s760_pcm_queue.tail);
