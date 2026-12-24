@@ -372,11 +372,13 @@ int s760_pcm_render(s760_pcm_engine_t *e, int32_t *out, uint32_t frames)
              * operation and avoids the target's unavailable __divdi3 helper. */
             interpolated = a + (int32_t)(((int64_t)(b - a) * frac) >> 32);
             scaled = (int64_t)interpolated * v->velocity;
-            scaled = div_i64_u32(scaled * v->envelope_q16, 127u * Q16_MAX);
+            /* Constant divisors let PI32v2 lower these operations without a
+             * variable 64-bit divide helper or a per-sample restoring loop. */
+            scaled = (scaled * v->envelope_q16) / (127u * Q16_MAX);
             left_gain = PAN_FULL - (v->pan > 0 ? v->pan : 0);
             right_gain = PAN_FULL + (v->pan < 0 ? v->pan : 0);
-            left += div_i64_u32(scaled * left_gain, PAN_FULL);
-            right += div_i64_u32(scaled * right_gain, PAN_FULL);
+            left += (scaled * left_gain) / PAN_FULL;
+            right += (scaled * right_gain) / PAN_FULL;
 
             if (v->releasing) {
                 if (v->envelope_q16 <= v->envelope_step_q16) {
