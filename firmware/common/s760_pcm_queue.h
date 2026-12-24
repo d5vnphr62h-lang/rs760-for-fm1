@@ -49,6 +49,7 @@ int s760_pcm_queue_all_notes_off(s760_pcm_queue_t *queue);
 /* Called only by the audio ISR. Processes at most max_commands. A full queue
  * triggers fail-closed resync: all voices release and queued events are
  * discarded, so stale Note Ons cannot survive an overflow. */
+int s760_pcm_queue_is_empty(const s760_pcm_queue_t *queue);
 uint32_t s760_pcm_queue_drain(s760_pcm_queue_t *queue,
                               s760_pcm_engine_t *engine,
                               uint32_t max_commands);
