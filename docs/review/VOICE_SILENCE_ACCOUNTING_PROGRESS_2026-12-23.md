@@ -115,3 +115,9 @@ Implemented the first bounded callback integration in commit `84ad9120c3caf7175a
 Added an app regression test for callback initialization, sample rate, release default, empty voice count, zero output, and readiness in commit `51b90e108ac996203b84d042960213684bb98d23`. Updated the target workflow in commit `298342373b7aa5063db3d25adb0f7297df022f9c` to compile and link `firmware/common/s760_pcm.c` explicitly, so the next target run validates the actual PCM implementation rather than only the app stub. Host and target workflows are triggered by the code changes and must complete before this integration slice is accepted.
 
 Evidence boundary: run #6 proves the pre-integration S-760 app wrapper compiles and links with Dinghy. It does not prove the new PCM callback integration until the new target workflow completes. No full Dinghy `.fwsc` package, runtime timing measurement, active sample playback, hardware test, flash, or deployment is claimed.
+
+## 24 December 2026 — PI32v2 link blocker and correction
+
+- Target probe run #8 (51480033139) reached the compile/link step but failed at link: s760_pcm_render referenced unavailable __divdi3 (64-bit division runtime helper). Toolchain and pinned AC79 SDK setup both completed successfully.
+- Corrected the PCM render arithmetic in commit f752ec2f203b54d65ec6e114bb8b267d5880df0f: Q32 interpolation now uses a 32-bit fractional shift, and signed gain/envelope divisions use a bounded 64-by-32 restoring divider. This removes unsupported 64-bit divide operations from the render path.
+- This is a source-level correction only. Host regression and target link must be rerun before claiming target success; no firmware package, flash, or hardware validation is implied.
