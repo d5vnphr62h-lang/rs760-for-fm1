@@ -1,0 +1,153 @@
+{
+  "schema": "fm1.midi.contract.v1",
+  "cases": [
+    {
+      "id": "note-on-channel-1",
+      "wire": [
+        144,
+        60,
+        100
+      ],
+      "expect": {
+        "type": "noteon",
+        "channel": 1,
+        "note": 60,
+        "velocity": 100
+      }
+    },
+    {
+      "id": "note-on-zero-is-note-off",
+      "wire": [
+        145,
+        64,
+        0
+      ],
+      "expect": {
+        "type": "noteoff",
+        "channel": 2,
+        "note": 64,
+        "velocity": 0
+      }
+    },
+    {
+      "id": "note-off-channel-16",
+      "wire": [
+        143,
+        79,
+        45
+      ],
+      "expect": {
+        "type": "noteoff",
+        "channel": 16,
+        "note": 79,
+        "velocity": 45
+      }
+    },
+    {
+      "id": "cc",
+      "wire": [
+        178,
+        74,
+        99
+      ],
+      "expect": {
+        "type": "cc",
+        "channel": 3,
+        "controller": 74,
+        "value": 99
+      }
+    },
+    {
+      "id": "program-change",
+      "wire": [
+        195,
+        12
+      ],
+      "expect": {
+        "type": "program",
+        "channel": 4,
+        "program": 12
+      }
+    },
+    {
+      "id": "pitch-bend-min",
+      "wire": [
+        224,
+        0,
+        0
+      ],
+      "expect": {
+        "type": "pitchbend",
+        "channel": 1,
+        "value": 0
+      }
+    },
+    {
+      "id": "pitch-bend-max",
+      "wire": [
+        225,
+        127,
+        127
+      ],
+      "expect": {
+        "type": "pitchbend",
+        "channel": 2,
+        "value": 16383
+      }
+    },
+    {
+      "id": "channel-pressure",
+      "wire": [
+        210,
+        83
+      ],
+      "expect": {
+        "type": "channelpressure",
+        "channel": 3,
+        "pressure": 83
+      }
+    },
+    {
+      "id": "poly-aftertouch",
+      "wire": [
+        164,
+        67,
+        81
+      ],
+      "expect": {
+        "type": "polyaftertouch",
+        "channel": 5,
+        "note": 67,
+        "pressure": 81
+      }
+    },
+    {
+      "id": "system-realtime-clock",
+      "wire": [
+        248
+      ],
+      "expect": {
+        "type": "realtime",
+        "status": 248
+      }
+    },
+    {
+      "id": "sysex-separate-payload",
+      "wire": [
+        240,
+        125,
+        1,
+        2,
+        247
+      ],
+      "expect": {
+        "type": "sysex",
+        "data": [
+          125,
+          1,
+          2
+        ]
+      }
+    }
+  ]
+}

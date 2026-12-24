@@ -89,3 +89,23 @@ button{touch-action:manipulation}
   #stage { transform-origin: center center; }
   #rotate-banner { z-index: 10; }
 }
+
+
+/* MIDI discovery / learning panel */
+.midi-panel{margin-top:7px;padding:7px;border:1px solid #525b64;border-radius:4px;background:#11161b;color:#edf0f2;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.midi-panel-heading,.midi-learn-summary{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:7px;letter-spacing:.08em}
+.midi-panel-heading strong{font-size:8px}
+#midiStatus{color:#c4cbd2;text-align:right}
+#midiStatus[data-state=connected]{color:#e5e9ec}
+#midiStatus[data-state=unsupported],#midiStatus[data-state=permission-denied],#midiStatus[data-state=error]{color:#e4a5b8}
+.midi-grid{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:7px}
+.midi-grid label{display:flex;flex-direction:column;gap:3px;color:#aeb6bf;font-size:6px;letter-spacing:.06em}
+.midi-grid select{min-width:0;width:100%;height:22px;border:1px solid #525b64;border-radius:3px;background:#20262c;color:#f1f2f3;font-size:7px;padding:2px}
+.midi-grid button{min-height:22px;font-size:7px}
+.midi-learn-summary{margin-top:7px;color:#c5cbd1;font-size:6px}
+.midi-learned{display:flex;flex-direction:column;gap:3px;max-height:44px;overflow:auto;margin-top:5px;color:#aeb6bf;font-size:6px}
+.midi-learn-row{display:flex;justify-content:space-between;gap:6px;padding:3px 4px;background:#20262c;border:1px solid #3c444c}
+.midi-learn-row strong{color:#f0f1f2;white-space:nowrap}
+.midi-learn-row span{text-align:right}
+.midi-log{margin-top:5px;padding:4px;border:1px dashed #59616a;color:#e5e8eb;font-size:6px;min-height:19px;overflow-wrap:anywhere}
+.midi-note{margin:4px 0 0!important;color:#9da6af!important;font-size:5px!important;line-height:1.2!important}
