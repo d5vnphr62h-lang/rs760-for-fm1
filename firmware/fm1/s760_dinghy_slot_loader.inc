@@ -68,3 +68,24 @@ static int s760_load_sample_slot(uint32_t slot_index)
     irq_restore(irq_state);
     return 1;
 }
+
+/* Request adapter: main-loop-only and deliberately not wired to a control.
+ * Call submit from an approved UI action and service from app_main only after
+ * the control mapping has been reviewed. The audio ISR never touches this. */
+static int s760_request_sample_slot(uint32_t slot_index, uint32_t request_id)
+{
+    return s760_load_request_submit(&s760_load_request, slot_index, request_id);
+}
+
+static void s760_service_sample_load_request(void)
+{
+    uint8_t slot;
+    uint32_t request_id;
+    int success;
+    if (!s760_load_request_begin(&s760_load_request, &slot, &request_id))
+        return;
+    (void)request_id; /* retained in state until UI acknowledgement */
+    success = s760_load_sample_slot(slot);
+    s760_load_request_complete(&s760_load_request, success,
+        success ? S760_LOAD_ERROR_NONE : S760_LOAD_ERROR_LOAD_FAILED);
+}
