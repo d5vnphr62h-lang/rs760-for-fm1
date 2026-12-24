@@ -12,7 +12,7 @@ if len(sys.argv) != 2:
 platform = Path(sys.argv[1]) / "firmware/src/platform.c"
 source = platform.read_text()
 match = re.search(
-    r"static uint32_t crc32\\(const uint8_t \\*p, uint32_t n\\)\\s*\\{.*?\\n\\}",
+    r"static uint32_t crc32\(const uint8_t \*p, uint32_t n\)\s*\{.*?\n\}",
     source,
     re.S,
 )
