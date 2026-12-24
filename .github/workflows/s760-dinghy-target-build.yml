@@ -55,12 +55,6 @@ jobs:
           test -f "$RUNNER_TEMP/fw-AC79_AIoT_SDK/cpu/wl82/tools/uboot.boot"
           echo "AC79_SDK=$RUNNER_TEMP/fw-AC79_AIoT_SDK" >> "$GITHUB_ENV"
 
-      - name: Prepare Dinghy-generated headers
-        working-directory: .build-deps/dinghy
-        run: |
-          set -euo pipefail
-          python3 tools/gen.py --sdk "$AC79_SDK"
-
       - name: Compile and link S-760 entry against Dinghy platform
         working-directory: .build-deps/dinghy
         shell: bash
