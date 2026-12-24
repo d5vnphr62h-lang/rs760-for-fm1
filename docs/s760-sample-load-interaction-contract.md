@@ -1,6 +1,6 @@
 # S-760 sample-load interaction contract
 
-**Status:** Proposal — not wired to controls, not hardware-validated  
+**Status:** Request-state module and main-loop adapter scaffold implemented; not wired to controls; not hardware-validated  
 **Version:** 0.1  
 **Scope:** Main-loop sample-slot selection and publication on FM-1  
 **Project:** Roland S-760 × FM-1 only
@@ -46,7 +46,7 @@ typedef struct {
 } s760_load_request_t;
 ```
 
-This is a proposed interface shape, not code currently compiled into firmware. A request must be copied into main-loop-owned state; the audio ISR must never read or mutate this request structure.
+The request-state API is implemented in `firmware/common/s760_sample_load_request.[ch]` and included in host tests and the PI32v2 link probe. The FM-1 translation unit owns one request object and exposes private main-loop adapter functions in the Dinghy loader include. No UI action calls these functions yet. A request is copied into main-loop-owned state; the audio ISR never reads or mutates this request structure.
 
 ### Request acceptance
 
@@ -138,7 +138,7 @@ No physical control is assigned by this document.
 - no-flash hardware test of UI state transitions before any physical flash write;
 - verify actual audio quiescence behavior and callback timing on hardware.
 
-## 9. Explicit non-goals and approval gates
+## 9. Implementation checkpoint\n\nImplemented request lifecycle: IDLE → PENDING → BUSY → SUCCEEDED/FAILED → IDLE after acknowledgement. Duplicate submissions are rejected while a request is outstanding; slot bounds are checked before execution; completion outside BUSY is ignored. The executor adapter preserves the existing loader's fail-closed behavior and reports a generic load failure at this stage. Fine-grained loader error classification (flash unavailable, header, CRC, parser, audio busy and commit rejection) remains open.\n\nHost tests cover slot boundaries, duplicate requests, invalid request data, legal and illegal transitions, success, failure, acknowledgement and ignored out-of-state completion. The target build links the request-state module. These are contract tests and a non-flashing compile/link check, not hardware evidence.\n\n## 10. Explicit non-goals and approval gates
 
 This contract does not implement a UI control mapping, does not call the loader from `app_main()`, does not write physical flash, does not flash firmware, and does not change licenses.
 
@@ -148,6 +148,7 @@ Before wiring the request adapter to controls, obtain explicit approval for:
 - busy behavior (terminal BUSY/retry versus bounded pending);
 - visible slot numbering (zero-based internal index versus one-based user label).
 
-## 10. Repository note
+## 11. Repository note
 
 Added as a design-only checkpoint after the IRQ-safe loader publication barrier and target-build verification. No firmware behavior or control mapping changed.
+\nThe request adapter is intentionally not called from `app_main()` and no physical control mapping has been introduced. The next code increment should add fine-grained error reporting and host tests that exercise the adapter together with the mocked Dinghy loader, before any UI wiring.\n
