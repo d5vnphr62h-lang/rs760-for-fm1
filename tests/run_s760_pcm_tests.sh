@@ -13,7 +13,7 @@ BANK_OUT=${TMPDIR:-/tmp}/s760_sample_bank_test
 REQUEST_OUT=${TMPDIR:-/tmp}/s760_sample_load_request_test
 LOADER_OUT=${TMPDIR:-/tmp}/s760_dinghy_slot_loader_test
 trap 'rm -f "$OUT" "$KEY_OUT" "$APP_OUT" "$APP_SILENT_OUT" "$PAGE_OUT" "$SLOT_OUT" "$QUEUE_OUT" "$BANK_OUT" "$REQUEST_OUT" "$LOADER_OUT"' EXIT HUP INT TERM
-$CC $CFLAGS tests/s760_dinghy_slot_loader_test.c firmware/common/s760_sample_bank.c firmware/common/s760_sample_slot.c firmware/common/s760_pcm_queue.c firmware/common/s760_pcm.c -o "$LOADER_OUT" -lm
+$CC $CFLAGS tests/s760_dinghy_slot_loader_test.c firmware/common/s760_sample_bank.c firmware/common/s760_sample_slot.c firmware/common/s760_pcm_queue.c firmware/common/s760_pcm.c firmware/common/s760_sample_load_request.c -o "$LOADER_OUT" -lm
 "$LOADER_OUT"
 $CC $CFLAGS tests/s760_sample_bank_test.c firmware/common/s760_sample_bank.c firmware/common/s760_sample_slot.c -o "$BANK_OUT"
 "$BANK_OUT"
