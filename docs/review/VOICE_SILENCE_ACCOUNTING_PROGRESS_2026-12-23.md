@@ -77,3 +77,16 @@ No merge, PR-state change, flash, deployment, sample payload commit, licence cha
 ## Handoff synchronization note — 2026-12-23
 
 Updated `docs/review/CHATGPT_HANDOFF_ROLAND_S760_FM1_2026-12-23.md` in commit `b592d21066603ccb53421925173deb2e8d0b60c8` with the validated voice-silence host work, exact CI run, evidence boundary, and revised next-step order. It explicitly distinguishes the host predicate test from a live FM-1 renderer integration.
+
+
+## Dinghy freestanding formatter remediation — 2026-12-24
+
+Updated `firmware/fm1/s760_fm1_app.c` in commit `13c21a7725cff6cda9e8ce09dbf6bd47ae81225f` after the pinned Dinghy 0.6.1 target probe exposed an unsupported hosted-libc dependency.
+
+- Removed `<stdio.h>` and `<string.h>` from the firmware app translation unit.
+- Replaced all 12 `snprintf()` display calls with bounded, null-terminated local text-builder helpers for literal text, characters, unsigned integers, and signed integers.
+- Preserved the existing field widths and display formats, including zero padding and explicit signs.
+- Replaced the two `memset()` calls with a small local byte-zeroing helper, so the app no longer depends on a hosted string header or an implicit libc declaration.
+- Retained `<stdint.h>` and `<stddef.h>` for the integer and size types used by the app.
+
+This is a source-level compatibility change only. Host tests and the Dinghy target compile must still run against the resulting branch head; no target-build success, complete firmware image, flash, or hardware runtime is claimed here.
