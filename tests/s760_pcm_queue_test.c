@@ -6,7 +6,7 @@
 
 static const int16_t pcm[] = {1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000};
 static const s760_pcm_sample_t sample = {
-    pcm, 8u, 48000u, 0u, 0u, 60u, 0, 0u
+    pcm, 8u, 1000u, 0u, 0u, 60u, 0, 0u
 };
 
 static void test_order_and_bounded_drain(void)
@@ -15,7 +15,7 @@ static void test_order_and_bounded_drain(void)
     s760_pcm_engine_t e;
     int32_t out[16];
     s760_pcm_queue_init(&q);
-    s760_pcm_init(&e, 48000u, 4u);
+    s760_pcm_init(&e, 1000u, 4u);
     assert(s760_pcm_queue_note_on(&q, &sample, 2u, 60u, 100u, 0));
     assert(s760_pcm_queue_note_off(&q, 2u, 60u));
     assert(s760_pcm_queue_drain(&q, &e, 1u) == 1u);
