@@ -127,7 +127,7 @@ static s760_state_t s760;
 /* The app remains fail-closed until the real audio renderer initializes this
  * engine and marks it ready. app_audio() is still a silent bring-up stub. */
 static s760_pcm_engine_t s760_pcm_engine;
-static uint8_t s760_pcm_engine_ready;
+static volatile uint8_t s760_pcm_engine_ready;
 static uint8_t key_note[S760_KEYS];
 static uint8_t key_channel[S760_KEYS];
 static s760_key_state_t key_state;
@@ -429,13 +429,18 @@ static int s760_lcd_idle_allowed(void)
     return s760_lcd_idle_active != 0u;
 }
 
-/* This first slice intentionally produces no audio. The sampler renderer
- * will replace this function only after the PCM/sample storage path is tested.
- * The platform's output buffer is zeroed before this callback. */
+/* Dinghy calls this from the ALNK0 audio interrupt in 256-frame blocks.
+ * Initialize the fixed-size PCM workspace on the first callback: app_main()
+ * starts only after platform IRQs are enabled. Until sample selection and the
+ * ISR-safe note-event handoff are wired, the engine intentionally has no voices.
+ * No allocation, flash, UI, MIDI, or waiting is permitted in this callback. */
 static void app_audio(int32_t *out, uint32_t frames)
 {
-    (void)out;
-    (void)frames;
+    if (!s760_pcm_engine_ready) {
+        s760_pcm_init(&s760_pcm_engine, FS, S760_PCM_DEFAULT_RELEASE_MS);
+        s760_pcm_engine_ready = 1u;
+    }
+    (void)s760_pcm_render(&s760_pcm_engine, out, frames);
 }
 
 static void s760_send_key(uint32_t key, uint8_t on)
