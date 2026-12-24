@@ -79,3 +79,10 @@ Added `s760_sample_bank.h/.c` as a bounded two-bank staging/publication primitiv
 Publication is deliberately quiescent, not live: commit requires both an empty PCM command queue (including no pending resync) and a silent PCM engine (no active or releasing voices). Only then is the old active bank retired and the new bank published. This is the first safe ownership slice; it does not yet call `slot_load`, bind the bank into the app, or implement concurrent live voice refcounts. The two fixed payload arrays consume 32,744 bytes plus descriptors and must be checked in the complete target link/map before app integration.
 
 Added `s760_pcm_is_silent()` and `s760_pcm_queue_is_empty()` as explicit barrier predicates, and host tests cover initial publication, rejection when either barrier is false, failed reload preserving active sample data, and stale generation rejection. The target workflow now compiles and links the bank manager. No flash read/write or firmware flash has been performed.
+
+
+### CI checkpoint for dual-bank foundation — 2026-12-24
+
+- Host CI run `51591144203` completed **SUCCESS** on the ownership changes: strict C99 tests, Dinghy entry wrapper contract, deterministic benchmark and ASan/UBSan all passed. https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51591144203
+- Isolated PI32v2 PCM portability probe `51591144212` completed **SUCCESS**, but it compiles only the production PCM translation unit; it is not evidence that the new bank manager is target-compatible. https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51591144212
+- Full non-flashing Dinghy 0.6.1 target build `51591136847` was still in dependency installation at last check. The bank manager's compile/link and final memory-section evidence are therefore pending. https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51591136847
