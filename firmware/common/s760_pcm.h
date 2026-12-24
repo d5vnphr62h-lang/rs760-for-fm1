@@ -86,13 +86,12 @@ int s760_pcm_note_off_handle(s760_pcm_engine_t *engine,
                              s760_voice_handle_t handle);
 int s760_pcm_all_notes_off_channel(s760_pcm_engine_t *engine,
                                    uint8_t channel);
-/* Legacy compatibility API: note_off releases all matching notes on all channels. */
-void s760_pcm_note_off(s760_pcm_engine_t *engine, uint8_t note);
 void s760_pcm_all_notes_off(s760_pcm_engine_t *engine);
 int s760_pcm_render(s760_pcm_engine_t *engine,
                      int32_t *interleaved_stereo_q15,
                      uint32_t frames);
 uint32_t s760_pcm_active_voices(const s760_pcm_engine_t *engine);
+int s760_pcm_is_silent(const s760_pcm_engine_t *engine);
 
 #ifdef __cplusplus
 }

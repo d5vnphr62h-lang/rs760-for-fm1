@@ -311,3 +311,105 @@ CI run `50882931263` passed the updated app-level restore-stop test along with a
 The existing Library file `Roland_S760_FM1_Companion_Player_v1.html` is a standalone Web Audio sample player/library inspector. Its connection panel explicitly says it does not receive real FM-1 MIDI controls and does not write samples to the controller. It requests WebMIDI with `sysex:false`, and notes that iOS Chrome generally lacks WebMIDI support. It is not a host-side implementation of the Dinghy backup protocol.
 
 A future sample-bank uploader must request SysEx access and be validated on the actual iPhone/iOS/browser path. If WebMIDI SysEx is unavailable, the host transfer needs a native CoreMIDI companion app or a separately tested Android/desktop host. Do not claim iPhone sample transfer from the current player.
+
+
+## Audit remediation checkpoint — 2026-12-23
+
+Branch: `work/s760-audit-remediation-2026-12-23`, based on the audited PR #2 head.
+
+### Closed in source / host-test scope
+- Removed the unscoped `s760_pcm_note_off(note)` API and implementation. Callers must use channel-scoped Note Off or generation-checked voice handles. The former tests were migrated to channel 0 explicitly; the existing cross-channel isolation and handle-staleness tests remain.
+- Added a fail-closed storage-write predicate: when `S760_PCM_PLAYBACK_ENABLED=1`, `s760_voices_silent()` returns false until real active-voice and release-tail accounting is implemented. The app integration test compiles with this flag enabled and asserts that flash-save eligibility remains blocked.
+
+### Still open — must not be reported as implemented
+- PI32v2 target compile/link, map, disassembly and worst-case callback timing. The current execution has no pinned target compiler/SDK installed; host CI cannot close this.
+- Dinghy 0.6.1 integration wrapper, LCD_IDLE callback, MIDI drain sharing and display/MIDI stress testing.
+- Full stereo SMT, multi-partial Patch/Performance routing, per-part outputs and real PCM voice integration.
+- Sample page parser/cache, page-boundary and loop semantics, CRC-safe publication, eviction under active voices, transport loss/reorder/CRC tests and actual target read/ADPCM measurements.
+- Offline SysEx restore integration remains blocked on explicit platform-base/licence approval. No GPL-3.0-only helper was copied and no flash address was added.
+- Live sample streaming remains a separate protocol and is not supplied by the offline restore option.
+- iPhone WebMIDI/SysEx and native CoreMIDI fallback remain untested. The existing companion player is not an uploader.
+- Stock V16 encoder/button/MASTER/preset MIDI capture remains unmeasured; only BLE note on/off is evidenced.
+- HTML audit corrections require locating the exact source artifact before editing it. No speculative claims about V15/V16 behavior or a shared instrument parameter table should be introduced.
+
+No firmware was flashed, no sample payload was committed, no licence was changed, and no PR was merged.
+
+
+### PI32v2 isolated PCM compile/link result — 2026-12-23
+
+The audit-remediation branch adds a pinned PI32v2 LLVM 23.1.7-2 compile/link probe for the production `firmware/common/s760_pcm.c` translation unit. The first run exposed a missing freestanding `string.h`; the PCM core was corrected to use a bounded local `zero_bytes()` helper instead of a libc `memset()` dependency.
+
+Verified:
+- PI32v2 clang 23.1.7, target `pi32v2`, CPU `ac791n`;
+- production PCM C file and probe compile and link successfully with `-ffreestanding -fno-builtin -nostartfiles -nolibc`;
+- final ELF has no undefined `__udivdi3`, `__umoddi3`, `__divdi3` or `__moddi3` references (the workflow fails if any are present);
+- linker map, ELF header, undefined-symbol report and disassembly are uploaded as CI artifact.
+
+Evidence: GitHub Actions run [51306379392](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51306379392), commit `66ab21cf11808786e3bbb26624bffea699612cf2`, PASS. Artifact: `s760-pi32v2-pcm-probe`.
+
+This closes only the isolated PCM translation-unit portability probe. It does **not** close the full Dinghy application build, SDK integration, final firmware image/RAM budget, callback placement/cycle timing, flash variant behavior or hardware audio validation. The minimal linker script is a probe-only layout and is not a flashable firmware layout.
+
+
+### Storage-write gate hardening — default is fail-closed
+
+The `S760_PCM_PLAYBACK_ENABLED` compile-time default is now `1`. A build must explicitly opt into `0` only while its audio callback is deliberately silent. This prevents a future PCM-enabled integration from silently inheriting the old unconditional `s760_voices_silent() == 1` behavior. Host app tests exercise both configurations (default fail-closed and explicit silent bring-up); the real active-voice/release-tail counter remains a prerequisite for enabling PCM playback and flash writes together.
+
+
+### LCD DMA / MIDI servicing — host-side callback contract prepared
+
+The S-760 app now has one shared `s760_midi_drain()` routine for the normal main loop and a guarded LCD idle callback. During `s760_draw()`, the app marks the S-760-owned draw window active; outside that window (including platform update/recovery screens) the guard is false. The drain routine never draws, calls `platform_poll()`, or echoes MIDI.
+
+A subtle redraw race was corrected: `screen_dirty` is cleared at the start of the draw, not at the end. If MIDI arrives while LCD DMA is in progress, the callback sets `screen_dirty` again and the next main-loop pass redraws the updated state.
+
+Host integration test simulates MIDI arriving during draw and verifies:
+- the idle callback is permitted only during the S-760 draw window;
+- the queued Note On is consumed and reflected in the received-note state;
+- the dirty flag remains set after the current draw;
+- the callback guard is cleared when drawing completes.
+
+Evidence: host CI [51307041529](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51307041529), commit `6c3554e5abfc094b682b227327d1acc33cfe1597`, PASS including strict C99, benchmark and ASan/UBSan.
+
+Still open: the final Dinghy single-translation-unit wrapper must define `LCD_IDLE` before including `platform.c` and call these app hooks; no Dinghy source has been imported, and no physical display/MIDI stress test has been run. This host test verifies the app-side contract, not the actual LCD DMA timing or platform callback integration.
+
+
+## 9. Dinghy 0.6.1 single-translation-unit entry wrapper
+
+Added `firmware/fm1/s760_dinghy_entry.c` as a minimal integration entry point for the pinned upstream Dinghy platform. It deliberately does not vendor or copy Dinghy source. The build supplies the platform source path through `S760_DINGHY_PLATFORM_SOURCE`; the selected source must be from `zvenson/dinghy@14cda7a85d867d9fce7fdc1359b811866cad360e`.
+
+The wrapper:
+1. declares the LCD idle hook before including platform source;
+2. defines `LCD_IDLE` before `platform.c`, as required by Dinghy's DMA drawing contract;
+3. includes the S-760 app after platform declarations, providing the one and only `app_audio()` and `app_main()`;
+4. drains the existing MIDI ring only while the app's own `s760_draw()` guard is active;
+5. does not call `platform_poll()`, draw, or echo MIDI from the LCD idle hook.
+
+A static source-contract test checks include order, hook guard and absence of forbidden operations. This is not yet a full PI32v2 Dinghy build: the upstream source is not vendored, and the platform-base/licence decision and SDK build environment remain prerequisites. The wrapper must be integrated into a clean external Dinghy checkout with the demo app body replaced, not compiled alongside it.
+
+
+## 10. Bounded PCM16 sample-page validation contract
+
+Added `firmware/common/s760_sample_page.[ch]` and host tests. This is a deliberately narrow first layer of the sample-page work:
+
+- fixed maximum page payload: 512 mono PCM16 frames (1,024 bytes);
+- overflow-checked sample metadata and loop-bound validation;
+- deterministic page count, first-frame, byte-offset and final-short-page calculation;
+- exact page identity, frame count, byte length, reserved-field and payload-length validation;
+- IEEE CRC-32 verification per page.
+
+Host CI run [51307793600](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51307793600), commit `f4a28e02869da4b4774571d9042f6ad8764fb175`: PASS, including page boundary, malformed metadata, CRC known-vector and payload corruption tests. The Dinghy entry wrapper contract also passed in the same run.
+
+**Explicitly not implemented:** an on-flash/on-card binary manifest format, directory parser, backend I/O, cache eviction, active-voice page pinning, producer/consumer synchronization, ISR-safe publication, prefetch scheduling, or underrun behavior. Those require a pinned storage backend and a target-specific critical-section/atomicity contract. The 512-frame page size is a bounded engineering starting point, not yet a measured optimal value.
+
+
+### Follow-up validation and build invocation
+
+The first sanitizer attempt for the new page tests exposed a malformed shell continuation in the workflow (the compiler received a literal backslash argument). The workflow was corrected; the rerun passed.
+
+- Host run [51307991101](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51307991101), commit `15b7dacc13cc08341cbea5ebb7d94c29d2185833`: PASS, including strict C99, Dinghy entry static contract, benchmark, and ASan/UBSan for PCM, page metadata/CRC, key-state and app integration.
+- PI32v2 run [51307903953](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51307903953): PASS with both production `s760_pcm.c` and `s760_sample_page.c` linked into the isolated probe; no forbidden 64-bit divide/modulo helper references.
+
+To use the entry wrapper in a clean external Dinghy 0.6.1 checkout, compile the wrapper translation unit instead of upstream `dinghy.c`, with the Dinghy `firmware/src` directory on the include path and this repository's `firmware/fm1` directory available. Example preprocessor selection:
+
+`-DS760_DINGHY_PLATFORM_SOURCE='"platform.c"'`
+
+This build invocation has not yet been executed against the complete Dinghy SDK/platform tree; the wrapper's static contract is the only integration validation so far.

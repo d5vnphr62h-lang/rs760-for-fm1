@@ -1,10 +1,17 @@
 #include "s760_pcm.h"
 
 #include <limits.h>
-#include <string.h>
 
 #define Q16_MAX UINT32_C(65535)
 #define PAN_FULL 64
+
+/* Freestanding zeroing helper: the portable PCM core does not depend on libc. */
+static void zero_bytes(void *memory, size_t bytes)
+{
+    uint8_t *p = (uint8_t *)memory;
+    size_t i;
+    for (i = 0u; i < bytes; ++i) p[i] = 0u;
+}
 
 /* 2^(n/12) in Q32.32 for n=0..11. */
 static const uint64_t semitone_q32[12] = {
@@ -166,7 +173,7 @@ uint64_t s760_pcm_pitch_step(uint32_t source_rate_hz,
 void s760_pcm_init(s760_pcm_engine_t *e, uint32_t output_rate_hz, uint32_t release_ms)
 {
     if (e == NULL) return;
-    memset(e, 0, sizeof *e);
+    zero_bytes(e, sizeof *e);
     e->output_rate_hz = output_rate_hz;
     e->release_ms = release_ms == 0u ? S760_PCM_DEFAULT_RELEASE_MS : release_ms;
 }
@@ -205,7 +212,7 @@ static int note_on_internal(s760_pcm_engine_t *e,
     {
         uint32_t generation = (v->generation + 1u) & HANDLE_GENERATION_MASK;
         if (generation == 0u) generation = 1u;
-        memset(v, 0, sizeof *v);
+        zero_bytes(v, sizeof *v);
         v->generation = generation;
     }
     v->sample = s;
@@ -307,15 +314,6 @@ int s760_pcm_all_notes_off_channel(s760_pcm_engine_t *e, uint8_t channel)
     return released;
 }
 
-void s760_pcm_note_off(s760_pcm_engine_t *e, uint8_t note)
-{
-    uint32_t i;
-    if (e == NULL || e->output_rate_hz == 0u) return;
-    for (i = 0u; i < S760_PCM_MAX_VOICES; ++i)
-        if (e->voices[i].active && e->voices[i].note == note)
-            begin_release(e, &e->voices[i]);
-}
-
 void s760_pcm_all_notes_off(s760_pcm_engine_t *e)
 {
     uint32_t i;
@@ -328,7 +326,7 @@ int s760_pcm_render(s760_pcm_engine_t *e, int32_t *out, uint32_t frames)
 {
     uint32_t f, i;
     if (out == NULL || frames > S760_PCM_MAX_RENDER_FRAMES) return -1;
-    memset(out, 0, (size_t)frames * 2u * sizeof *out);
+    zero_bytes(out, (size_t)frames * 2u * sizeof *out);
     if (e == NULL) return 0;
     for (f = 0u; f < frames; ++f) {
         int64_t left = 0, right = 0;
@@ -357,9 +355,13 @@ int s760_pcm_render(s760_pcm_engine_t *e, int32_t *out, uint32_t frames)
             frac = (uint32_t)v->phase_q32;
             a = s->pcm[index];
             b = s->pcm[next];
-            interpolated = a + (int32_t)(((int64_t)(b - a) * frac) / INT64_C(4294967296));
+            /* Q32 fractional interpolation: arithmetic shift is the exact floor
+             * operation and avoids the target's unavailable __divdi3 helper. */
+            interpolated = a + (int32_t)(((int64_t)(b - a) * frac) >> 32);
             scaled = (int64_t)interpolated * v->velocity;
-            scaled = (scaled * v->envelope_q16) / (127 * (int64_t)Q16_MAX);
+            /* Constant divisors let PI32v2 lower these operations without a
+             * variable 64-bit divide helper or a per-sample restoring loop. */
+            scaled = (scaled * v->envelope_q16) / (127u * Q16_MAX);
             left_gain = PAN_FULL - (v->pan > 0 ? v->pan : 0);
             right_gain = PAN_FULL + (v->pan < 0 ? v->pan : 0);
             left += (scaled * left_gain) / PAN_FULL;
@@ -389,4 +391,9 @@ uint32_t s760_pcm_active_voices(const s760_pcm_engine_t *e)
     for (i = 0u; i < S760_PCM_MAX_VOICES; ++i)
         if (e->voices[i].active) ++count;
     return count;
+}
+
+int s760_pcm_is_silent(const s760_pcm_engine_t *e)
+{
+    return s760_pcm_active_voices(e) == 0u;
 }
