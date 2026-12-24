@@ -6,8 +6,8 @@
  * not a complete firmware image and not a sample playback engine.
  *
  * The 27-note keyboard always emits musical MIDI notes. No key is borrowed
- * for navigation. Audio rendering is intentionally left to the forthcoming
- * sample engine; app_audio() is silent in this UI bring-up slice.
+ * for navigation. Local PCM note commands cross a bounded SPSC queue; only
+ * the audio ISR mutates the portable PCM engine.
  *
  * Platform API used here: fm1_in, fm1_input_edges,
  * fm1_enc_take, fm1_led_key, KEY_LED, lcd_fill, draw_text_box, FONT_S,
