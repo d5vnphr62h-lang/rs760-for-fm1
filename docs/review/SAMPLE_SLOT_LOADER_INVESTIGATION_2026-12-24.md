@@ -107,3 +107,16 @@ No `slot_load()` integration yet: the pinned Dinghy `slot_load(i,p,n)` interface
 - Corrected both enabled and silent app-key sanitizer compile commands in `.github/workflows/s760-pcm-host-tests.yml` to include `s760_sample_bank.c` and `s760_sample_slot.c`. The correction is committed as `4646a6ec53bf7a2da788753b4ad9e345e9c17618`; rerun result is pending. No firmware behavior or storage API was changed by this correction.
 - The duplicate target run `51593965456` also completed **SUCCESS**. https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51593965456
 
+
+
+### Exact outer-slot length discovery — source audit — 2026-12-24
+
+The pinned Dinghy source provides a bounded read-only way to discover the exact inner payload length without asking `slot_load()` to guess:
+
+1. `platform.c` defines `static uint8_t flash_ok`, `static int st_read(uint32_t off, void *dst, uint32_t n)`, and `static int area_load(...)`. The S-760 entry includes `platform.c` in the same translation unit, so these static names are visible later in that translation unit.
+2. `area_load()` reads a 12-byte `uint32_t h[3]` outer header: `h[0]` magic, `h[1]` exact payload length, `h[2]` CRC32. It requires `flash_ok`, checks `n <= max`, checks magic and exact length, reads payload, then checks CRC.
+3. `store.h` defines `SLOTS_AT`, `NSLOT=8`, `SLOT_SECT=4`, and `SLOT_MAX=16372`. The slot base for index `i` is `SLOTS_AT + i * SLOT_SECT * 0x1000u`; the outer magic is `0x544F4C53u ^ STORE_MAGIC`.
+4. A future loader can, on the main loop only, first require `flash_ok`, validate `i < NSLOT`, read only the 12-byte outer header with `st_read(slot_base, header, sizeof header)`, check the expected outer magic and `0 < header[1] <= SLOT_MAX`, and then call `slot_load(i, inactive_bank_payload, header[1])`. `slot_load`/`area_load` repeats the header checks and validates the complete outer CRC before the S7PG parser runs. Any failure leaves the staging buffer untrusted and must not publish it.
+5. Do not duplicate `SLOTS_AT` arithmetic or outer magic in a generic common module; this belongs in the Dinghy-specific app wrapper, where the pinned platform definitions are visible. Do not read the header before `flash_ok` is established. `st_read` performs 256-byte-or-smaller transactions with IRQ masking per transaction; the 12-byte header is one transaction, but total slot-load latency still requires hardware measurement.
+
+This resolves the variable-length discovery question at source level. It does not yet implement or execute a loader, and no flash contents have been read on hardware or written. The next implementation should isolate the header-length helper, test malformed magic/zero/oversize length and read failure through a host seam, then integrate the exact-length `slot_load` call into a main-loop-only staging state machine. Production playback remains disabled until full CRC, parser, bank commit and queue/voice quiescence tests pass.
