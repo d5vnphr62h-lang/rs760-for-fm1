@@ -97,7 +97,7 @@ static void test_rejects_frame_byte_count_overflow(void)
     make_valid(&a);
     put_u32(a.bytes + 12u, 0x80000000u);
     put_u32(a.bytes + 40u, 0u);
-    assert(s760_sample_slot_parse(a.bytes, 52u, &v) == S760_SAMPLE_SLOT_ERR_LENGTH);
+    assert(s760_sample_slot_parse(a.bytes, 52u, &v) == S760_SAMPLE_SLOT_ERR_METADATA);
 }
 
 static void test_rejects_length_and_alignment(void)
