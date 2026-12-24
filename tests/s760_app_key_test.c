@@ -77,6 +77,8 @@ static void reset_fixture(void)
     memset(&fm1_in, 0, sizeof fm1_in);
     memset(&key_state, 0, sizeof key_state);
     memset(&s760_pcm_engine, 0, sizeof s760_pcm_engine);
+    s760_pcm_queue_init(&s760_pcm_queue);
+    s760_active_pcm_sample = NULL;
     s760_pcm_engine_ready = 0u;
     memset(key_note, 0, sizeof key_note);
     memset(key_channel, 0, sizeof key_channel);
@@ -315,8 +317,37 @@ static void test_audio_callback_initializes_and_renders_pcm_workspace(void)
     assert(s760_voices_silent() != 0);
 }
 
+
+static void test_app_note_events_are_consumed_only_by_audio_isr(void)
+{
+    static const int16_t pcm_fixture[2048] = {
+        1000, 1000, 1000, 1000, 1000, 1000, 1000, 1000
+    };
+    static const s760_pcm_sample_t sample_fixture = {
+        pcm_fixture, 2048u, 44100u, 0u, 0u, 53u, 0, 0u
+    };
+    int32_t out[512];
+    reset_fixture();
+    s760_active_pcm_sample = &sample_fixture;
+    s760_send_key(0u, 1u);
+    assert(s760_pcm_active_voices(&s760_pcm_engine) == 0u);
+    assert(s760_pcm_queue.head != s760_pcm_queue.tail);
+    app_audio(out, 256u);
+    assert(s760_pcm_engine_ready == 1u);
+    assert(s760_pcm_active_voices(&s760_pcm_engine) == 1u);
+    s760_send_key(0u, 0u);
+    assert(s760_pcm_engine.voices[0].releasing == 0u);
+    app_audio(out, 256u);
+    assert(s760_pcm_engine.voices[0].releasing == 1u);
+    assert(s760_pcm_active_voices(&s760_pcm_engine) == 1u);
+    s760_backup_stop();
+    app_audio(out, 256u);
+    assert(s760_pcm_engine.voices[0].releasing == 1u);
+}
+
 int main(void)
 {
+    test_app_note_events_are_consumed_only_by_audio_isr();
     test_lcd_idle_midi_drain_is_draw_scoped_and_preserves_dirty();
     test_audio_callback_initializes_and_renders_pcm_workspace();
     test_normal_press_and_release();
