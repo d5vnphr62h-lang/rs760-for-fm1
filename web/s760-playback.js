@@ -12,7 +12,14 @@ export class S760SampleLoader {
     this.bankEpoch = 0;
   }
   /** Call once before an import replaces any source. Pending results of the old bank become stale. */
-  beginBank() { this.bankEpoch++; }
+  beginBank() {
+    this.bankEpoch++;
+    // A bank is a complete namespace: no source or decoded entry from the prior
+    // bank may remain addressable by the same numeric sample index.
+    this.sources.clear();
+    this.cache.clear();
+    this.pending.clear();
+  }
   slotGeneration(index) { return this.generations.get(index) || 0; }
   replaceSource(index, source) {
     this.generations.set(index, this.slotGeneration(index) + 1);

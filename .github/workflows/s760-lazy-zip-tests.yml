@@ -8,6 +8,7 @@ on:
       - audit/s760-midi-panic-cc-2026-12-25
       - work/s760-note-ownership-2026-12-25
       - audit/s760-browser-app-integration-2026-12-25
+      - review/s760-app-playback-hardening-2026-12-25
   pull_request:
     branches:
       - work/s760-virtual-instrument-alpha-0.1
@@ -39,6 +40,7 @@ jobs:
           node --check web/s760-midi.js
           node --check web/s760-midi-ui.js
           node --check tests/s760_midi_channel_mode.test.mjs
+          node --check web/s760-app-playback.js
           node --check tests/validate_real_s760_zip.mjs
           node --check tests/validate_real_s760_zip_riff.mjs
       - name: Run browser host tests
