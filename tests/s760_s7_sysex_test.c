@@ -111,6 +111,34 @@ static int rejects_unknown_version(s760_s7_context_t *ctx)
            reply[18]==S760_S7_ERR_VERSION;
 }
 
+static void assert_rejected_record(s760_s7_context_t *ctx, uint8_t *image,
+                                   uint8_t *chunk, uint8_t *begin,
+                                   uint32_t session, int repair_payload_crc)
+{
+    uint32_t crc, off=0u;
+    uint16_t seq=1u;
+    if (repair_payload_crc) {
+        uint32_t length=(uint32_t)image[4] | ((uint32_t)image[5]<<8) |
+                        ((uint32_t)image[6]<<16) | ((uint32_t)image[7]<<24);
+        crc=s760_s7_crc32(&image[12],length);
+        image[8]=(uint8_t)crc; image[9]=(uint8_t)(crc>>8);
+        image[10]=(uint8_t)(crc>>16); image[11]=(uint8_t)(crc>>24);
+    }
+    crc=s760_s7_crc32(image,S760_S7_SLOT_BYTES);
+    begin[2]=(uint8_t)crc; begin[3]=(uint8_t)(crc>>8);
+    begin[4]=(uint8_t)(crc>>16); begin[5]=(uint8_t)(crc>>24);
+    assert(send(ctx,S760_S7_CMD_BEGIN,session,0u,2u,0u,begin,6u)==S760_S7_CMD_ACK);
+    while (off<S760_S7_SLOT_BYTES) {
+        uint16_t n=(uint16_t)((S760_S7_SLOT_BYTES-off)>192u?192u:S760_S7_SLOT_BYTES-off);
+        memcpy(chunk,&image[off],n);
+        assert(send(ctx,S760_S7_CMD_DATA,session,seq++,2u,off,chunk,n)==S760_S7_CMD_ACK);
+        off+=n;
+    }
+    assert(send(ctx,S760_S7_CMD_COMMIT,session,seq,2u,S760_S7_SLOT_BYTES,NULL,0u)==S760_S7_CMD_NAK);
+    assert(last_reply_status==S760_S7_ERR_RECORD || last_reply_status==S760_S7_ERR_CRC);
+    assert(ctx->storage_state==S760_S7_STORAGE_NORMAL && ctx->active==0u);
+}
+
 int main(void)
 {
     uint8_t stage[S760_S7_SLOT_BYTES], image[S760_S7_SLOT_BYTES], bad[S760_S7_SLOT_BYTES];
@@ -241,6 +269,33 @@ int main(void)
     assert(send(&c,S760_S7_CMD_COMMIT,0x2222u,seq,2u,S760_S7_SLOT_BYTES,NULL,0u)==S760_S7_CMD_NAK);
     assert(f.writes==1u);
     s760_s7_abort(&c); assert(!c.active && c.received==0u);
+
+    /* Cross-language negative fixtures: C record validation must reject the
+     * same malformed S7PG metadata that the Python uploader rejects. */
+    {
+        unsigned fixture;
+        for (fixture=0u; fixture<7u; ++fixture) {
+            memcpy(bad,image,sizeof bad);
+            switch (fixture) {
+            case 0u: /* start point beyond frames << 8 */
+                bad[32]=1u; bad[33]=1u; break; /* 257 */
+            case 1u: /* sustain loop half-zero */
+                bad[36]=1u; break;
+            case 2u: /* release loop half-zero */
+                bad[44]=1u; break;
+            case 3u: /* equal non-zero loop bounds */
+                bad[36]=1u; bad[40]=1u; break;
+            case 4u: /* reversed loop bounds */
+                bad[36]=2u; bad[40]=1u; break;
+            case 5u: /* PCM byte count inconsistent with frame count */
+                bad[52]=4u; break;
+            default: /* payload CRC mismatch; leave inner CRC unchanged */
+                bad[54]^=1u; break;
+            }
+            assert_rejected_record(&c,bad,chunk,begin,0x2300u+fixture,fixture!=6u);
+            assert(f.writes==1u);
+        }
+    }
 
     crc=s760_s7_crc32(image,sizeof image);
     begin[2]=(uint8_t)crc; begin[3]=(uint8_t)(crc>>8);
