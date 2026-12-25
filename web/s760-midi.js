@@ -65,7 +65,7 @@ export function parseMidiMessage(data) {
 }
 
 export class MidiAutoLearner {
-  constructor({ navigatorRef = globalThis.navigator, onStatus = () => {}, onMessage = () => {} } = {}) {
+  constructor({ navigatorRef = globalThis.navigator, onStatus = () => {}, onMessage = () => {}, onSession = () => {} } = {}) {
     this.navigatorRef = navigatorRef;
     this.onStatus = onStatus;
     this.onMessage = onMessage;
@@ -74,6 +74,8 @@ export class MidiAutoLearner {
     this.output = null;
     this.channelFilter = 0; // 0 = Omni; otherwise MIDI channel 1..16
     this.ccInventory = new Map();
+    this.midiSessionEpoch = 0;
+    this.onSession = onSession;
     this.boundStateChange = () => this.refreshPorts();
     this.boundMidiMessage = event => this.handleMessage(event);
     this.inputs = [];
@@ -104,7 +106,7 @@ export class MidiAutoLearner {
 
   refreshPorts() {
     if (!this.access) return;
-    this.inputs = Array.from(this.access.inputs?.values?.() || []);
+    this.inputs = Array.from(this.access.inputs?.values?.() || []).filter(port => port.state !== 'disconnected');
     this.outputs = Array.from(this.access.outputs?.values?.() || []);
     const matchingInputs = this.inputs.filter(isLikelyFm1Port);
     const matchingOutputs = this.outputs.filter(isLikelyFm1Port);
@@ -131,6 +133,7 @@ export class MidiAutoLearner {
       this.input.removeEventListener?.('midimessage', this.boundMidiMessage);
       if (!this.input.removeEventListener) this.input.onmidimessage = null;
     }
+    this.startSession();
     const id = typeof portOrId === 'string' ? portOrId : portOrId?.id;
     this.input = id ? this.inputs.find(port => port.id === id) || null : null;
     if (this.input) {
@@ -154,6 +157,7 @@ export class MidiAutoLearner {
   setChannelFilter(channel) {
     const value = Number(channel);
     if (!Number.isInteger(value) || value < 0 || value > 16) throw new RangeError('MIDI channel must be Omni (0) or 1–16');
+    if (value !== this.channelFilter) this.startSession();
     this.channelFilter = value;
   }
 
@@ -174,7 +178,16 @@ export class MidiAutoLearner {
         count: (previous?.count || 0) + 1
       });
     }
-    this.onMessage({ ...message, timestamp: Number(event?.timeStamp) || 0, port: this.input });
+    this.onMessage({
+      ...message, timestamp: Number(event?.timeStamp) || 0, port: this.input,
+      portId: this.input?.id ?? '', midiSessionEpoch: this.midiSessionEpoch,
+    });
+  }
+
+  /** Every attach, detach or filter change is a new identity, also for the same port id. */
+  startSession() {
+    this.midiSessionEpoch++;
+    this.onSession({ midiSessionEpoch: this.midiSessionEpoch });
   }
 
   getLearnedControls() {
