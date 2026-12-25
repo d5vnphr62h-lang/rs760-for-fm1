@@ -37,7 +37,7 @@ jobs:
       - name: Install Playwright browser test dependency
         run: |
           npm install --no-save playwright
-          npx playwright install --with-deps chromium
+          npx playwright install chromium
       - name: Run real app browser integration tests
         run: npm run test:browser
       - name: Build offline reviewer source ZIP
