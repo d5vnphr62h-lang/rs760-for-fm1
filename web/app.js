@@ -165,15 +165,23 @@ window.addEventListener('s760-midi-session', event => {
 });
 window.addEventListener('s760-midi-note', async event => {
   const message = event.detail;
-  if (!message || !['noteon', 'noteoff'].includes(message.type)) return;
+  if (!message || !['noteon', 'noteoff', 'cc'].includes(message.type)) return;
+  if (message.type === 'cc' && [120, 123].includes(message.controller)) {
+    ownership.stopMidiChannel(message.channel, { immediate: message.controller === 120 });
+    updateVoiceCount();
+    window.setTimeout(updateVoiceCount, 120);
+    return;
+  }
+  if (message.type === 'cc') return;
   const owner = S760NoteOwnership.midiOwner(message);
   if (message.type === 'noteoff') {
     ownership.noteOff(owner);
     updateVoiceCount();
+    window.setTimeout(updateVoiceCount, 120); // reflect voices after the release tail
     return;
   }
   try {
-    const request = { owner, note: message.note, velocity: message.velocity, midiSessionEpoch: message.midiSessionEpoch };
+    const request = { owner, note: message.note, velocity: message.velocity, midiSessionEpoch: message.midiSessionEpoch, midiChannel: message.channel };
     if (objectGraph) {
       const resolved = resolveKeyboardSample(message.note);
       if (!resolved?.sample) return;

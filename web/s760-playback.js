@@ -70,9 +70,9 @@ export class S760NoteOwnership {
    * slot: sample index to load lazily, or null to use `buffer`.
    * Returns { status: 'started' | 'stale' | 'missing', voice? }.
    */
-  async noteOn({ owner, note, velocity, slot = null, buffer = null, midiSessionEpoch = null }) {
+  async noteOn({ owner, note, velocity, slot = null, buffer = null, midiSessionEpoch = null, midiChannel = null }) {
     const request = {
-      owner, midiSessionEpoch, slot, handle: null,
+      owner, midiSessionEpoch, midiChannel, slot, handle: null,
       playbackEpoch: this.playbackEpoch,
       bankEpoch: this.loader.bankEpoch,
       slotGeneration: slot === null ? null : this.loader.slotGeneration(slot),
@@ -112,6 +112,17 @@ export class S760NoteOwnership {
     this.discard(request);
     if (request.handle !== null) this.engine.noteOffByHandle(request.handle);
     return true;
+  }
+
+  /** Release or silence all MIDI voices on one channel without affecting keyboard or other channels. */
+  stopMidiChannel(channel, { immediate = false } = {}) {
+    for (const request of this.requests.filter(item => item.midiSessionEpoch !== null && item.midiChannel === channel)) {
+      this.discard(request);
+      if (request.handle !== null) {
+        if (immediate) this.engine.stopVoiceByHandle(request.handle);
+        else this.engine.noteOffByHandle(request.handle);
+      }
+    }
   }
 
   /** A new MIDI session (connect, disconnect, port or channel change) releases all MIDI notes. */
