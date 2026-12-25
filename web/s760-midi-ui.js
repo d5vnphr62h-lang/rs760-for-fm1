@@ -52,7 +52,7 @@ const learner = new MidiAutoLearner({
         ? `CH ${message.channel} · ${message.type.toUpperCase()} NOTE ${message.note} VEL ${message.velocity}`
         : `CH ${message.channel} · ${message.type.toUpperCase()}`;
     log.textContent = description;
-    if (message.type === 'noteon' || message.type === 'noteoff') {
+    if (message.type === 'noteon' || message.type === 'noteoff' || message.type === 'cc') {
       window.dispatchEvent(new CustomEvent('s760-midi-note', { detail: message }));
     }
     renderLearned();
