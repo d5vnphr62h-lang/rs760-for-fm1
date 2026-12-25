@@ -122,6 +122,14 @@ def pending(interrupt, by_key=False):
 def zip_bank(a):
     a.midi(0x90); expect(a.held(), 1, 'deflated ZIP entry plays'); a.midi(0x80); expect(a.held(), 0, 'note off')
 
+def cc(number):
+    def run(a):
+        a.midi(0x90); a.midi(0x91); a.key_down(); expect(a.held(), 3, 'three voices')
+        a.midi(0xB0, number); expect(a.held(), 2, 'only channel 1 ends')
+        a.midi(0xB1, number); expect(a.held(), 1, 'key voice stays')
+        a.key_up(); expect(a.held(), 0, 'all off')
+    return run
+
 SCENARIOS = [
     ('B01 screen key press and release', key_press),
     ('B02 MIDI Note On and Off', midi_note),
@@ -136,6 +144,10 @@ SCENARIOS = [
     ('B11 STOP during decode', pending(lambda a: a.stop())),
     ('B12 unplug during decode', pending(lambda a: a.unplug())),
     ('B13 deflated ZIP import and playback', zip_bank),
+    ('B14 CC120 ends only its MIDI channel', cc(120)),
+    ('B15 CC123 ends only its MIDI channel', cc(123)),
+    ('B16 CC120 during decode', pending(lambda a: a.midi(0xB0, 120))),
+    ('B17 CC123 during decode', pending(lambda a: a.midi(0xB0, 123))),
 ]
 
 failed = 0
