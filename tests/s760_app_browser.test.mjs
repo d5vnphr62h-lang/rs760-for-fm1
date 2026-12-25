@@ -237,3 +237,67 @@ test('B08 switching MIDI input detaches the old port and routes the selected por
     await waitCount(page, '01 / 04');
   } finally { await page.close(); }
 });
+
+
+test('B09 repeated same-owner Note On events release FIFO, one at a time', async () => {
+  const page = await openApp();
+  try {
+    await emit(page, noteOn());
+    await waitCount(page, '01 / 04');
+    await emit(page, noteOn());
+    await waitCount(page, '02 / 04');
+    await emit(page, noteOff());
+    await page.waitForTimeout(140);
+    await waitCount(page, '01 / 04');
+    await emit(page, noteOff());
+    await page.waitForTimeout(140);
+    await waitCount(page, '00 / 04');
+  } finally { await page.close(); }
+});
+
+test('B10 same-pitch notes on separate MIDI channels have independent ownership', async () => {
+  const page = await openApp();
+  try {
+    await emit(page, noteOn(1));
+    await waitCount(page, '01 / 04');
+    await emit(page, noteOn(2));
+    await waitCount(page, '02 / 04');
+    await emit(page, noteOff(1));
+    await page.waitForTimeout(140);
+    await waitCount(page, '01 / 04');
+    await emit(page, noteOff(2));
+    await page.waitForTimeout(140);
+    await waitCount(page, '00 / 04');
+  } finally { await page.close(); }
+});
+
+test('B11 MIDI CC120 silences only its channel immediately', async () => {
+  const page = await openApp();
+  try {
+    await emit(page, noteOn(1));
+    await waitCount(page, '01 / 04');
+    await emit(page, noteOn(2));
+    await waitCount(page, '02 / 04');
+    await emit(page, [0xb0, 120, 0]);
+    await waitCount(page, '01 / 04');
+    await emit(page, noteOff(2));
+    await page.waitForTimeout(140);
+    await waitCount(page, '00 / 04');
+  } finally { await page.close(); }
+});
+
+test('B12 MIDI CC123 releases only its channel and preserves other channels', async () => {
+  const page = await openApp();
+  try {
+    await emit(page, noteOn(1));
+    await waitCount(page, '01 / 04');
+    await emit(page, noteOn(2));
+    await waitCount(page, '02 / 04');
+    await emit(page, [0xb0, 123, 0]);
+    await page.waitForTimeout(140);
+    await waitCount(page, '01 / 04');
+    await emit(page, noteOff(2));
+    await page.waitForTimeout(140);
+    await waitCount(page, '00 / 04');
+  } finally { await page.close(); }
+});
