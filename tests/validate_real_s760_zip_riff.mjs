@@ -47,7 +47,7 @@ for (let index = 0; index < graph.samples.length; index++) {
   largestWavBytes = Math.max(largestWavBytes, parsed.byteLength);
 }
 const report = {
-  result: loopWarnings.length && strictSamplerLoops ? 'FAIL' : 'PASS_WITH_WARNINGS',
+  result: !loopWarnings.length ? 'PASS' : strictSamplerLoops ? 'FAIL' : 'PASS_WITH_WARNINGS',
   source: archivePath, indexedWavEntries: archive.wavCount,
   productionLoaderReads: graph.samples.length, totalWavBytes, totalPcmBytes,
   largestWavBytes, filesWithSmplChunk: smplChunkFiles,

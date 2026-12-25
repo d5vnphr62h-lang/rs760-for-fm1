@@ -56,7 +56,13 @@ export function parseRiffWave(input) {
     const loopCount = view.getUint32(base + 28, true);
     const samplerDataBytes = view.getUint32(base + 32, true);
     const expectedSize = 36 + loopCount * 24 + samplerDataBytes;
-    sampler.push({ loopCount, samplerDataBytes, declaredSize: chunk.size,
+    const badLoops = [];
+    for (let n = 0; n < loopCount && 36 + (n + 1) * 24 <= chunk.size; n++) {
+      const at = base + 36 + n * 24;
+      const start = view.getUint32(at + 8, true), end = view.getUint32(at + 12, true);
+      if (start > end || end >= frames) badLoops.push({ start, end });
+    }
+    sampler.push({ badLoops, loopCount, samplerDataBytes, declaredSize: chunk.size,
       expectedSize, loopRecordsFit: expectedSize <= chunk.size,
       loopCountMatchesChunk: expectedSize === chunk.size });
   }
@@ -65,7 +71,10 @@ export function parseRiffWave(input) {
     format, channels, sampleRate, byteRate, blockAlign, bitsPerSample,
     frames, pcmBytes: data.size, dataOffset: data.dataOffset,
     chunks, sampler,
-    warnings: sampler.flatMap((s, i) => s.loopCountMatchesChunk ? [] :
-      [`smpl[${i}] declares ${s.loopCount} loops and ${s.samplerDataBytes} sampler bytes, but chunk size is ${s.declaredSize} (expected ${s.expectedSize})`]),
+    warnings: sampler.flatMap((s, i) => [
+      ...(s.loopCountMatchesChunk ? [] :
+        [`smpl[${i}] declares ${s.loopCount} loops and ${s.samplerDataBytes} sampler bytes, but chunk size is ${s.declaredSize} (expected ${s.expectedSize})`]),
+      ...s.badLoops.map(l => `smpl[${i}] loop ${l.start}..${l.end} is outside the ${frames} frames`),
+    ]),
   };
 }

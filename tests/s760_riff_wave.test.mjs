@@ -44,3 +44,15 @@ test('honours odd-byte chunk padding', () => {
   const parsed = parseRiffWave(wav([chunk('JUNK',Buffer.from([1,2,3])),chunk('fmt ',fmt()),chunk('data',Buffer.alloc(2))]));
   assert.equal(parsed.dataOffset, 12 + 12 + 24 + 8);
 });
+
+test('reports a smpl loop that runs past the PCM frames', () => {
+  const u32 = (...v) => { const b = Buffer.alloc(v.length * 4); v.forEach((x, i) => b.writeUInt32LE(x, i * 4)); return b; };
+  const chunk = (id, body) => Buffer.concat([Buffer.from(id), u32(body.length), body]);
+  const fmt = Buffer.alloc(16);
+  [1, 1].forEach((x, i) => fmt.writeUInt16LE(x, i * 2));
+  fmt.writeUInt32LE(22050, 4); fmt.writeUInt32LE(44100, 8); fmt.writeUInt16LE(2, 12); fmt.writeUInt16LE(16, 14);
+  const body = Buffer.concat([Buffer.from('WAVE'), chunk('fmt ', fmt),
+    chunk('smpl', u32(0, 0, 45351, 60, 0, 0, 0, 1, 0, 0, 0, 5, 99, 0, 0)), chunk('data', Buffer.alloc(16))]);
+  const parsed = parseRiffWave(chunk('RIFF', body));
+  assert.deepEqual(parsed.warnings, ['smpl[0] loop 5..99 is outside the 8 frames']);
+});
