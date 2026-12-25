@@ -4,19 +4,20 @@ import { S760NoteOwnership } from '../web/s760-playback.js';
 
 function setup() {
   let next = 0;
-  const held = new Set(), released = [], stopped = [];
+  const held = new Set(), active = new Set(), released = [], stopped = [];
   const engine = {
     async ensureAudio() {},
-    noteOn() { const voice = { handle: ++next }; held.add(voice.handle); return voice; },
+    noteOn() { const voice = { handle: ++next }; held.add(voice.handle); active.add(voice.handle); return voice; },
     isHeld(handle) { return held.has(handle); },
+    isActive(handle) { return active.has(handle); },
     noteOffByHandle(handle) { released.push(handle); held.delete(handle); },
-    stopByHandle(handle) { stopped.push(handle); held.delete(handle); },
-    stopAll() { held.clear(); },
+    stopByHandle(handle) { stopped.push(handle); held.delete(handle); active.delete(handle); },
+    stopAll() { held.clear(); active.clear(); },
   };
   const loader = { bankEpoch: 0, slotGeneration: () => 0, load: async () => ({}) };
   const ownership = new S760NoteOwnership({ engine, loader });
   ownership.startMidiSession(1);
-  return { ownership, held, released, stopped };
+  return { ownership, held, active, released, stopped };
 }
 const midi = (channel, note, epoch = 1, portId = 'fm1') => ({
   owner: S760NoteOwnership.midiOwner({ midiSessionEpoch: epoch, portId, channel, note }),
@@ -54,4 +55,15 @@ test('channel-mode message cancels matching pending decode request', async () =>
   resolve();
   assert.equal((await pending).status,'stale');
   assert.equal(x.held.size,0);
+});
+
+
+test('CC120 immediately stops a MIDI voice already in its release tail', async () => {
+  const x = setup();
+  const a = await x.ownership.noteOn(midi(4,67));
+  assert.equal(x.ownership.noteOff(a.voice && S760NoteOwnership.midiOwner({midiSessionEpoch:1,portId:'fm1',channel:4,note:67})), true);
+  assert.equal(x.held.has(a.voice.handle), false);
+  assert.equal(x.ownership.allNotesOffMidi({midiSessionEpoch:1,portId:'fm1',channel:4,immediate:true}), 1);
+  assert.deepEqual(x.stopped, [a.voice.handle]);
+  assert.equal(x.active.has(a.voice.handle), false);
 });

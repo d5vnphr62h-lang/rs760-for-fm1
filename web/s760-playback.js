@@ -79,7 +79,7 @@ export class S760NoteOwnership {
       noteGeneration: ++this.noteGeneration,
     };
     // Drop requests whose voice already ended, so the list cannot grow.
-    this.requests = this.requests.filter(item => item.handle === null || this.engine.isHeld(item.handle));
+    this.requests = this.requests.filter(item => item.handle === null || (this.engine.isActive ? this.engine.isActive(item.handle) : this.engine.isHeld(item.handle)));
     this.requests.push(request);
     const stale = () => { this.discard(request); return { status: 'stale' }; };
     try {
@@ -107,10 +107,11 @@ export class S760NoteOwnership {
   /** One Note Off: ends the oldest request of this owner that is pending or still held. */
   noteOff(owner) {
     const request = this.requests.find(item =>
-      item.owner === owner && (item.handle === null || this.engine.isHeld(item.handle)));
+      item.owner === owner && !item.released && (item.handle === null || this.engine.isHeld(item.handle)));
     if (!request) return false;
-    this.discard(request);
+    request.released = true;
     if (request.handle !== null) this.engine.noteOffByHandle(request.handle);
+    else this.discard(request);
     return true;
   }
 
@@ -120,10 +121,14 @@ export class S760NoteOwnership {
     for (const request of [...this.requests]) {
       if (request.midiSessionEpoch === null || request.midiSessionEpoch !== midiSessionEpoch) continue;
       if (request.portId !== portId || request.channel !== channel) continue;
-      this.discard(request);
-      if (request.handle !== null) {
-        if (immediate) this.engine.stopByHandle(request.handle);
-        else this.engine.noteOffByHandle(request.handle);
+      if (request.handle !== null && immediate) {
+        this.engine.stopByHandle(request.handle);
+        this.discard(request);
+      } else if (request.handle !== null) {
+        if (!request.released) this.engine.noteOffByHandle(request.handle);
+        request.released = true;
+      } else {
+        this.discard(request);
       }
       released++;
     }
@@ -135,7 +140,7 @@ export class S760NoteOwnership {
     this.midiSessionEpoch = epoch;
     for (const request of this.requests.filter(item => item.midiSessionEpoch !== null)) {
       this.discard(request);
-      if (request.handle !== null) this.engine.noteOffByHandle(request.handle);
+      if (request.handle !== null && !request.released) this.engine.noteOffByHandle(request.handle);
     }
   }
 
