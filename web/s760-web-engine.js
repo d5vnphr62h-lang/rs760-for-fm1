@@ -114,6 +114,11 @@ export class BrowserSampleEngine {
     const voice = this.voices.find(item => item.handle === handle);
     if (voice) this.#release(voice);
   }
+  /** Stop one owned voice immediately (MIDI CC120 All Sound Off). */
+  stopVoiceByHandle(handle) {
+    const voice = this.voices.find(item => item.handle === handle);
+    if (voice) this.#retire(voice, 0.005);
+  }
   /**
    * Legacy pitch-only release (oldest held voice with this note). It ignores ownership,
    * so it must not be used for keyboard or MIDI routing; the app no longer calls it.
