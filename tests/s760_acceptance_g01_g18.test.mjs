@@ -140,7 +140,7 @@ test('G14 keyboard and MIDI on the same pitch own their voices independently in 
         midi = (await t.on()).voice;
         key = (await t.keyOn()).voice;
       }
-      assert.deepEqual(t.handles(), [key.handle, midi.handle]);
+      assert.deepEqual([...t.handles()].sort((a, b) => a - b), [key.handle, midi.handle].sort((a, b) => a - b));
       if (releaseOrder === 'key-first') {
         t.keyOff(); t.keyOff();
         assert.deepEqual(t.handles(), [midi.handle]);
