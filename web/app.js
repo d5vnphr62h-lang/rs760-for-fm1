@@ -170,6 +170,7 @@ window.addEventListener('s760-midi-note', async event => {
   if (message.type === 'noteoff') {
     ownership.noteOff(owner);
     updateVoiceCount();
+    window.setTimeout(updateVoiceCount, 120); // reflect voices after the release tail
     return;
   }
   try {
