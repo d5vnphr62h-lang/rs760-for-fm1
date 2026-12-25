@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test:web": "node --test tests/s760_web_engine.test.mjs tests/s760_web_audio_engine.test.mjs tests/s760_object_graph.test.mjs tests/s760_fm1_surface.test.mjs tests/s760_midi.test.mjs tests/s760_zip_bank.test.mjs tests/s760_menu_model.test.mjs tests/s760_playback.test.mjs tests/s760_acceptance_g01_g18.test.mjs"
+    "test:web": "node --test tests/s760_web_engine.test.mjs tests/s760_web_audio_engine.test.mjs tests/s760_object_graph.test.mjs tests/s760_fm1_surface.test.mjs tests/s760_midi.test.mjs tests/s760_zip_bank.test.mjs tests/s760_menu_model.test.mjs tests/s760_playback.test.mjs tests/s760_acceptance_g01_g18.test.mjs tests/s760_riff_wave.test.mjs tests/s760_midi_channel_mode.test.mjs tests/s760_midi_release_tail.test.mjs tests/s760_app_playback.test.mjs",
+    "test:browser": "node --test tests/s760_app_browser.test.mjs"
   }
 }

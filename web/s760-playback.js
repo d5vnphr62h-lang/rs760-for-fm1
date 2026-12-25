@@ -12,7 +12,14 @@ export class S760SampleLoader {
     this.bankEpoch = 0;
   }
   /** Call once before an import replaces any source. Pending results of the old bank become stale. */
-  beginBank() { this.bankEpoch++; }
+  beginBank() {
+    this.bankEpoch++;
+    // A bank is a complete namespace: no source or decoded entry from the prior
+    // bank may remain addressable by the same numeric sample index.
+    this.sources.clear();
+    this.cache.clear();
+    this.pending.clear();
+  }
   slotGeneration(index) { return this.generations.get(index) || 0; }
   replaceSource(index, source) {
     this.generations.set(index, this.slotGeneration(index) + 1);
@@ -70,16 +77,16 @@ export class S760NoteOwnership {
    * slot: sample index to load lazily, or null to use `buffer`.
    * Returns { status: 'started' | 'stale' | 'missing', voice? }.
    */
-  async noteOn({ owner, note, velocity, slot = null, buffer = null, midiSessionEpoch = null }) {
+  async noteOn({ owner, note, velocity, slot = null, buffer = null, midiSessionEpoch = null, portId = null, channel = null }) {
     const request = {
-      owner, midiSessionEpoch, slot, handle: null,
+      owner, midiSessionEpoch, portId, channel, slot, handle: null,
       playbackEpoch: this.playbackEpoch,
       bankEpoch: this.loader.bankEpoch,
       slotGeneration: slot === null ? null : this.loader.slotGeneration(slot),
       noteGeneration: ++this.noteGeneration,
     };
     // Drop requests whose voice already ended, so the list cannot grow.
-    this.requests = this.requests.filter(item => item.handle === null || this.engine.isHeld(item.handle));
+    this.requests = this.requests.filter(item => item.handle === null || (this.engine.isActive ? this.engine.isActive(item.handle) : this.engine.isHeld(item.handle)));
     this.requests.push(request);
     const stale = () => { this.discard(request); return { status: 'stale' }; };
     try {
@@ -107,11 +114,32 @@ export class S760NoteOwnership {
   /** One Note Off: ends the oldest request of this owner that is pending or still held. */
   noteOff(owner) {
     const request = this.requests.find(item =>
-      item.owner === owner && (item.handle === null || this.engine.isHeld(item.handle)));
+      item.owner === owner && !item.released && (item.handle === null || this.engine.isHeld(item.handle)));
     if (!request) return false;
-    this.discard(request);
+    request.released = true;
     if (request.handle !== null) this.engine.noteOffByHandle(request.handle);
+    else this.discard(request);
     return true;
+  }
+
+  /** Apply MIDI channel-mode messages to one input session/channel, including pending decodes. */
+  allNotesOffMidi({ midiSessionEpoch, portId, channel, immediate = false }) {
+    let released = 0;
+    for (const request of [...this.requests]) {
+      if (request.midiSessionEpoch === null || request.midiSessionEpoch !== midiSessionEpoch) continue;
+      if (request.portId !== portId || request.channel !== channel) continue;
+      if (request.handle !== null && immediate) {
+        this.engine.stopByHandle(request.handle);
+        this.discard(request);
+      } else if (request.handle !== null) {
+        if (!request.released) this.engine.noteOffByHandle(request.handle);
+        request.released = true;
+      } else {
+        this.discard(request);
+      }
+      released++;
+    }
+    return released;
   }
 
   /** A new MIDI session (connect, disconnect, port or channel change) releases all MIDI notes. */
@@ -119,7 +147,7 @@ export class S760NoteOwnership {
     this.midiSessionEpoch = epoch;
     for (const request of this.requests.filter(item => item.midiSessionEpoch !== null)) {
       this.discard(request);
-      if (request.handle !== null) this.engine.noteOffByHandle(request.handle);
+      if (request.handle !== null && !request.released) this.engine.noteOffByHandle(request.handle);
     }
   }
 
