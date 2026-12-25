@@ -14,7 +14,9 @@ function setup() {
     stopAll() { held.clear(); },
   };
   const loader = { bankEpoch: 0, slotGeneration: () => 0, load: async () => ({}) };
-  return { ownership: new S760NoteOwnership({ engine, loader }), held, released, stopped };
+  const ownership = new S760NoteOwnership({ engine, loader });
+  ownership.startMidiSession(1);
+  return { ownership, held, released, stopped };
 }
 const midi = (channel, note, epoch = 1, portId = 'fm1') => ({
   owner: S760NoteOwnership.midiOwner({ midiSessionEpoch: epoch, portId, channel, note }),
