@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - work/s760-lazy-zip-payload-2026-12-24
+      - review/s760-app-playback-hardening-2026-12-25
       - work/s760-note-ownership-2026-12-25
   pull_request:
     branches:
