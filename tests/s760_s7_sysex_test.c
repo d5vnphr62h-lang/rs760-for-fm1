@@ -277,7 +277,7 @@ int main(void)
      * same malformed S7PG metadata that the Python uploader rejects. */
     {
         unsigned fixture;
-        for (fixture=0u; fixture<7u; ++fixture) {
+        for (fixture=0u; fixture<9u; ++fixture) {
             memcpy(bad,image,sizeof bad);
             switch (fixture) {
             case 0u: /* start point beyond frames << 8 */
@@ -292,10 +292,14 @@ int main(void)
                 bad[36]=2u; bad[40]=1u; break;
             case 5u: /* PCM byte count inconsistent with frame count */
                 bad[52]=4u; break;
+            case 6u: /* loop end beyond frames << 8 */
+                bad[36]=1u; bad[40]=1u; bad[41]=1u; break; /* 1..257 */
+            case 7u: /* frame count overflows 24.8 coordinate range */
+                bad[24]=0u; bad[25]=0u; bad[26]=0u; bad[27]=1u; break;
             default: /* payload CRC mismatch; leave inner CRC unchanged */
                 bad[54]^=1u; break;
             }
-            assert_rejected_record(&c,bad,chunk,begin,0x2300u+fixture,fixture!=6u);
+            assert_rejected_record(&c,bad,chunk,begin,0x2300u+fixture,fixture!=8u);
             assert(f.writes==1u);
         }
     }
