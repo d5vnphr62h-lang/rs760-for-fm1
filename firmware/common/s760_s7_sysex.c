@@ -204,6 +204,11 @@ static uint8_t record_valid(const uint8_t *image, uint32_t expected_image_crc)
 void s760_s7_abort(s760_s7_context_t *ctx)
 {
     if (ctx == NULL) return;
+    /* A re-entrant abort must not invalidate the transaction while COMMIT is
+     * quiescing, writing, or restoring. Callers must still serialize all API
+     * entry points on one owner context; this guard is defense in depth. */
+    if (ctx->storage_state != S760_S7_STORAGE_NORMAL &&
+        ctx->storage_state != S760_S7_STORAGE_FAULTED) return;
     ctx->active = 0u;
     ctx->received = 0u;
     ctx->session = 0u;

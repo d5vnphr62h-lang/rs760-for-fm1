@@ -22,6 +22,7 @@ MFR, IDENT, VERSION = 0x7D, b"S7", 1
 SLOT_COUNT, SLOT_BYTES, HEADER, DATA_MAX = 8, 16384, 12, 192
 STORE_MAGIC, SLOT_MAGIC = 0x30363753, 0x544F4C53
 HELLO, BEGIN, DATA, COMMIT, ABORT, ACK, NAK = 1, 2, 3, 4, 5, 0x70, 0x71
+ERR_NOT_SILENT = 27
 
 
 class ProtocolError(RuntimeError):
@@ -221,7 +222,9 @@ class MidiTransport:
 
 def exchange(port: MidiTransport, frame: bytes, session: int, seq: int,
              slot: int, accepted_offset: int,
-             timeout: float, retries: int) -> tuple[int, int, int, int, int, bytes]:
+             timeout: float, retries: int,
+             retryable_nak_statuses: tuple[int, ...] = ()) -> tuple[int, int, int, int, int, bytes]:
+    last_retryable_nak = None
     for _ in range(retries + 1):
         port.send(frame)
         deadline = time.monotonic() + timeout
@@ -240,12 +243,23 @@ def exchange(port: MidiTransport, frame: bytes, session: int, seq: int,
                 raise ProtocolError("ACK/NAK slot or payload shape mismatch")
             payload_offset = _get7(payload[1:4])
             if command == NAK:
+                if payload[0] in retryable_nak_statuses:
+                    if offset != accepted_offset or payload_offset != accepted_offset:
+                        raise ProtocolError(
+                            "retryable NAK header and payload offsets must both match expected accepted offset"
+                        )
+                    last_retryable_nak = payload[0]
+                    break
                 raise ProtocolError(f"device NAK status={payload[0]}, offset={offset}")
             if command != ACK or payload[0] not in (0, 1):
                 raise ProtocolError("malformed ACK")
             if offset != accepted_offset or payload_offset != accepted_offset:
                 raise ProtocolError("ACK header and payload offsets must both match expected accepted offset")
             return reply
+    if last_retryable_nak is not None:
+        raise ProtocolError(
+            f"device NAK status={last_retryable_nak} after {retries + 1} COMMIT attempt(s)"
+        )
     raise ProtocolError(f"no ACK for sequence {seq}")
 
 
@@ -268,7 +282,8 @@ def upload(port: MidiTransport, slots: list[tuple[int, bytes]], store_magic: int
                 ack = exchange(port, packet, session, seq, slot, offset + len(chunk), timeout, retries)
                 seq += 1
             packet = encode_frame(COMMIT, session, seq, slot, SLOT_BYTES)
-            exchange(port, packet, session, seq, slot, SLOT_BYTES, timeout, retries)
+            exchange(port, packet, session, seq, slot, SLOT_BYTES, timeout, retries,
+                     retryable_nak_statuses=(ERR_NOT_SILENT,))
             seq += 1
         except Exception:
             abort = encode_frame(ABORT, session, seq, slot)

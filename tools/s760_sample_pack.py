@@ -22,6 +22,12 @@ from pathlib import Path, PurePosixPath
 SLOT_BYTES = 4 * 4096
 SLOT_HEADER_BYTES = 12
 SLOT_MAX = SLOT_BYTES - SLOT_HEADER_BYTES
+MAX_MANIFEST_BYTES = 1 * 1024 * 1024
+MAX_ZIP_ENTRIES = 10000
+# Bound central-directory parsing before ZipFile constructs its in-memory index.
+MAX_ZIP_ARCHIVE_BYTES = 512 * 1024 * 1024
+MAX_ZIP_UNCOMPRESSED_BYTES = 512 * 1024 * 1024
+MAX_WAV_FILE_BYTES = SLOT_MAX + 64 * 1024
 SLOT_MAGIC = 0x544F4C53  # "SLOT"
 DEFAULT_STORE_MAGIC = 0x30363753  # "S760" in little-endian bytes
 PAGE_MAGIC = b"S7PG"
@@ -57,6 +63,10 @@ class PackError(ValueError):
 
 
 def _read_wav(wav_bytes: bytes, sample: dict) -> tuple[bytes, int, int]:
+    if not isinstance(sample, dict):
+        raise PackError("sample manifest entry must be an object")
+    if len(wav_bytes) > MAX_WAV_FILE_BYTES:
+        raise PackError(f"sample {sample.get('index')}: WAV exceeds {MAX_WAV_FILE_BYTES} byte input limit")
     try:
         with wave.open(io.BytesIO(wav_bytes), "rb") as wav:
             channels = wav.getnchannels()
@@ -72,9 +82,14 @@ def _read_wav(wav_bytes: bytes, sample: dict) -> tuple[bytes, int, int]:
         raise PackError(f"sample {sample.get('index')}: expected mono WAV, got {channels} channels")
     if width != 2 or compression != "NONE":
         raise PackError(f"sample {sample.get('index')}: expected uncompressed 16-bit PCM")
+    if rate <= 0 or frames <= 0 or frames > 0xFFFFFFFF:
+        raise PackError(f"sample {sample.get('index')}: invalid WAV rate or frame count")
     if len(pcm) != frames * 2:
         raise PackError(f"sample {sample.get('index')}: truncated PCM payload")
-    if sample.get("frames") != frames or sample.get("bytes") != len(pcm):
+    manifest_frames = sample.get("frames")
+    manifest_bytes = sample.get("bytes")
+    if (type(manifest_frames) is not int or type(manifest_bytes) is not int or
+            manifest_frames != frames or manifest_bytes != len(pcm)):
         raise PackError(f"sample {sample.get('index')}: WAV length differs from manifest")
     return pcm, rate, frames
 
@@ -140,38 +155,86 @@ def build_bank(manifest_path: Path, wav_zip_path: Path, sample_indices: list[int
                output_path: Path, store_magic: int = DEFAULT_STORE_MAGIC) -> dict:
     if not sample_indices or len(sample_indices) > 8:
         raise PackError("select between 1 and 8 sample indices")
+    if any(type(index) is not int or not 0 <= index <= 0xFFFF for index in sample_indices):
+        raise PackError("sample indices must be uint16 integers")
+    if type(store_magic) is not int or not 0 <= store_magic <= 0xFFFFFFFF:
+        raise PackError("store_magic must be a uint32 integer")
     if len(set(sample_indices)) != len(sample_indices):
         raise PackError("sample indices must be unique")
 
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    samples = manifest.get("samples", [])
-    by_index = {int(s["index"]): s for s in samples}
+    if manifest_path.stat().st_size > MAX_MANIFEST_BYTES:
+        raise PackError(f"manifest exceeds {MAX_MANIFEST_BYTES} byte input limit")
+    manifest_bytes = manifest_path.read_bytes()
+    if len(manifest_bytes) > MAX_MANIFEST_BYTES:
+        raise PackError(f"manifest exceeds {MAX_MANIFEST_BYTES} byte input limit")
+    try:
+        manifest = json.loads(manifest_bytes.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise PackError(f"invalid UTF-8 JSON manifest: {exc}") from exc
+    if not isinstance(manifest, dict):
+        raise PackError("manifest root must be an object")
+    samples = manifest.get("samples")
+    if not isinstance(samples, list) or len(samples) > MAX_ZIP_ENTRIES:
+        raise PackError(f"manifest samples must be a list of at most {MAX_ZIP_ENTRIES} entries")
+    by_index = {}
+    for sample in samples:
+        if not isinstance(sample, dict):
+            raise PackError("each manifest sample entry must be an object")
+        index = sample.get("index")
+        wav_name = sample.get("wav")
+        if type(index) is not int or not 0 <= index <= 0xFFFF:
+            raise PackError("each sample index must be a uint16 integer")
+        if index in by_index:
+            raise PackError(f"duplicate sample index in manifest: {index}")
+        if (not isinstance(wav_name, str) or not wav_name or len(wav_name) > 255 or
+                PurePosixPath(wav_name).name != wav_name or "\\" in wav_name):
+            raise PackError(f"sample {index}: WAV reference must be a basename")
+        by_index[index] = sample
     missing = [i for i in sample_indices if i not in by_index]
     if missing:
         raise PackError(f"sample indices not found in manifest: {missing}")
 
-    with zipfile.ZipFile(wav_zip_path, "r") as source_zip:
-        by_basename = {}
-        for member in source_zip.namelist():
-            if member.lower().endswith(".wav"):
-                basename = PurePosixPath(member).name
-                if basename in by_basename:
-                    raise PackError(f"duplicate WAV basename in archive: {basename}")
-                by_basename[basename] = member
-
-        entries = []
-        slot_images = []
-        for slot_index, sample_index in enumerate(sample_indices):
-            sample = by_index[sample_index]
-            wav_name = sample.get("wav")
-            member = by_basename.get(wav_name)
-            if not member:
-                raise PackError(f"sample {sample_index}: WAV not found: {wav_name}")
-            image, summary = build_slot_image(sample_index, sample, source_zip.read(member), store_magic)
-            summary["slot_index"] = slot_index
-            entries.append(summary)
-            slot_images.append(image)
-
+    # Open without parsing, then measure the opened handle before ZipFile
+    # reads the central directory and allocates its in-memory entry index.
+    with wav_zip_path.open("rb") as archive_file:
+        archive_file.seek(0, 2)
+        archive_size = archive_file.tell()
+        if archive_size > MAX_ZIP_ARCHIVE_BYTES:
+            raise PackError(f"WAV archive exceeds {MAX_ZIP_ARCHIVE_BYTES} byte compressed input limit")
+        archive_file.seek(0)
+        with zipfile.ZipFile(archive_file, "r") as source_zip:
+            infos = source_zip.infolist()
+            names = [info.filename for info in infos]
+            if len(infos) > MAX_ZIP_ENTRIES or len(names) != len(set(names)):
+                raise PackError("WAV archive has too many entries or duplicate names")
+            if sum(info.file_size for info in infos) > MAX_ZIP_UNCOMPRESSED_BYTES:
+                raise PackError("WAV archive exceeds total uncompressed size limit")
+            by_basename = {}
+            for info in infos:
+                member = info.filename
+                if member.lower().endswith(".wav"):
+                    basename = PurePosixPath(member).name
+                    if basename in by_basename:
+                        raise PackError(f"duplicate WAV basename in archive: {basename}")
+                    by_basename[basename] = info
+    
+            entries = []
+            slot_images = []
+            for slot_index, sample_index in enumerate(sample_indices):
+                sample = by_index[sample_index]
+                wav_name = sample.get("wav")
+                info = by_basename.get(wav_name)
+                if info is None:
+                    raise PackError(f"sample {sample_index}: WAV not found: {wav_name}")
+                if info.flag_bits & 1:
+                    raise PackError(f"sample {sample_index}: encrypted WAV entries are not supported")
+                if info.file_size > MAX_WAV_FILE_BYTES:
+                    raise PackError(f"sample {sample_index}: WAV exceeds {MAX_WAV_FILE_BYTES} byte input limit")
+                image, summary = build_slot_image(sample_index, sample, source_zip.read(info), store_magic)
+                summary["slot_index"] = slot_index
+                entries.append(summary)
+                slot_images.append(image)
+    
     output_path.parent.mkdir(parents=True, exist_ok=True)
     bank_manifest = {
         "format": "S760-FM1-S7BANK",
@@ -183,7 +246,7 @@ def build_bank(manifest_path: Path, wav_zip_path: Path, sample_indices: list[int
         "slot_bytes": SLOT_BYTES,
         "slot_payload_limit": SLOT_MAX,
         "slots_used": len(entries),
-        "source_manifest_sha256": hashlib.sha256(manifest_path.read_bytes()).hexdigest(),
+        "source_manifest_sha256": hashlib.sha256(manifest_bytes).hexdigest(),
         "samples": entries,
         "warnings": [
             "This is a data-packaging prototype, not a firmware-compatible playback guarantee.",
