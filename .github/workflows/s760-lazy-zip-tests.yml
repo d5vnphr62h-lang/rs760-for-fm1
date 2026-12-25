@@ -4,11 +4,13 @@ on:
   push:
     branches:
       - work/s760-lazy-zip-payload-2026-12-24
+      - audit/s760-midi-panic-cc-2026-12-25
   pull_request:
     branches:
       - work/s760-virtual-instrument-alpha-0.1
       - work/s760-midi-autolearn-alpha-0.1
       - work/s760-lazy-zip-payload-2026-12-24
+      - audit/s760-midi-panic-cc-2026-12-25
 
 permissions:
   contents: read
@@ -28,6 +30,10 @@ jobs:
           node --check web/s760-zip-bank.js
           node --check web/s760-decoded-cache.js
           node --check web/s760-playback.js
+          node --check web/s760-web-engine.js
+          node --check web/s760-midi.js
+          node --check web/s760-midi-ui.js
+          node --check tests/s760_midi_channel_mode.test.mjs
           node --check tests/validate_real_s760_zip.mjs
       - name: Run browser host tests
         run: npm run test:web
