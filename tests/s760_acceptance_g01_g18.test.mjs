@@ -128,15 +128,42 @@ test('G13 repeated Note Ons get own voices and are released FIFO', async () => {
     assert.deepEqual(t.handles(), voices.slice(released).map(v => v.handle));
   }
 });
-test('G14 keyboard and MIDI on the same pitch own their voices independently, also with double Note Off', async () => {
-  for (const first of ['key', 'midi']) {
-    const t = await setup();
-    const pendingKey = t.keyOn(), pendingMidi = t.on();
-    const key = (await pendingKey).voice, midi = (await pendingMidi).voice;
-    assert.equal(t.held().length, 2);
-    if (first === 'key') { t.keyOff(); t.keyOff(); assert.deepEqual(t.handles(), [midi.handle]); }
-    else { t.off(); t.off(); assert.deepEqual(t.handles(), [key.handle]); }
+test('G14 keyboard and MIDI on the same pitch own their voices independently in both start and release orders', async () => {
+  for (const startOrder of ['key-first', 'midi-first']) {
+    for (const releaseOrder of ['key-first', 'midi-first']) {
+      const t = await setup();
+      let key, midi;
+      if (startOrder === 'key-first') {
+        key = (await t.keyOn()).voice;
+        midi = (await t.on()).voice;
+      } else {
+        midi = (await t.on()).voice;
+        key = (await t.keyOn()).voice;
+      }
+      assert.deepEqual(t.handles(), [key.handle, midi.handle]);
+      if (releaseOrder === 'key-first') {
+        t.keyOff(); t.keyOff();
+        assert.deepEqual(t.handles(), [midi.handle]);
+        t.off(); t.off();
+      } else {
+        t.off(); t.off();
+        assert.deepEqual(t.handles(), [key.handle]);
+        t.keyOff(); t.keyOff();
+      }
+      assert.deepEqual(t.handles(), []);
+    }
   }
+});
+
+test('G09b a new bank removes cached and source entries absent from the replacement bank', async () => {
+  const t = await setup({ source: ready('unused-default') });
+  t.loader.replaceSource(1, ready('old-bank-slot-1'));
+  assert.equal((await t.loader.load(1)).name, 'old-bank-slot-1');
+  t.loader.beginBank();
+  t.loader.replaceSource(0, ready('new-bank-slot-0'));
+  assert.equal(t.cache.get(1), undefined, 'old bank cache entry is gone');
+  assert.equal(await t.loader.load(1), null, 'old bank source is no longer addressable');
+  assert.equal((await t.loader.load(0)).name, 'new-bank-slot-0');
 });
 test('G15 LRU eviction of a sounding sample leaves its voice intact', async () => {
   const t = await setup({ cacheSize: 1 });
