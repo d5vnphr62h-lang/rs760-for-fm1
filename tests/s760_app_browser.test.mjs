@@ -109,6 +109,7 @@ async function openApp() {
     buffer: Buffer.from('RIFF----WAVEfmt '),
   });
   await page.waitForFunction(() => document.querySelector('#sampleStatus')?.textContent === 'AUDITION WAV READY');
+  await page.locator('[data-mode="system"]').click();
   await page.locator('#midiConnect').click();
   await page.waitForFunction(() => document.querySelector('#midiStatus')?.dataset.state === 'connected');
   return page;
