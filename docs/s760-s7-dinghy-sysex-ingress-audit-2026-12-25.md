@@ -23,25 +23,26 @@ However, the pinned Dinghy source exposes an internal, single-translation-unit t
 
 This is a plausible USB-only ingress/egress seam for S7, subject to pinning and re-auditing the exact platform revision. It does not provide TRS SysEx.
 
-## 2. Critical polling-order requirement
+## 2. Critical dispatch requirement
 
-The platform's `platform_poll()` calls `ota_service()`. The updater service calls `ota_take()`, which consumes a pending frame before deciding whether it is an updater command.
+The raw frame seam is **not safe to poll directly from the app**.
 
-Therefore an S7 frame must be claimed by the application before `platform_poll()` runs:
+The platform's `platform_poll()` calls `ota_service()`. The updater service calls `ota_take()`, which consumes a pending frame before deciding whether it is an updater command. If the S7 app polls `ota_frame_get()` first and the frame is not S7, it has already removed an unrelated SysEx message from the updater's queue; there is no public push-back/peek operation. Conversely, if the app does not poll first, `ota_service()` consumes and drops non-updater SysEx frames.
 
-1. Call the S7 transport poll in the app main loop before `platform_poll()`.
-2. Call `ota_frame_get()`; if no frame is pending, return.
-3. Reconstruct the complete MIDI message as `F0 + body + F7` in a bounded buffer.
-4. Pass that complete message to `s760_s7_handle()`.
-5. Call `ota_frame_done()` exactly once for the claimed frame, including malformed or unrecognized S7 input.
-6. If the S7 core produced a reply, pass its complete F0..F7 bytes to `ota_wire_send()`.
-7. Only then call `platform_poll()`.
+Therefore a safe integration needs a **single-owner dispatcher hook inside the platform's existing OTA service path**, not a second consumer:
 
-Do not poll the same pending frame from both `backup_poll()` and the S7 adapter. If backup support is later included, the two consumers need one explicit dispatcher. The current S-760 app does not include `kit_backup.h`.
+1. Add a narrowly scoped application callback (compile-time hook) at the point where `ota_service()` has acquired one complete SysEx frame but before the updater decoder consumes it.
+2. The hook receives the body (7-bit bytes, excluding F0/F7) and returns “claimed” only for the exact S7 prefix `7D 53 37`.
+3. If claimed, the platform releases the frame once and does not pass it to `ota_take()`; the app reconstructs F0/F7, calls `s760_s7_handle()`, and sends any complete reply via `ota_wire_send()`.
+4. If not claimed, the hook leaves ownership untouched and the existing updater path processes the frame exactly as before.
+5. The hook must be disabled while the updater is in an active install session; updater ownership takes precedence.
+6. Keep the existing UBOOT and M-UPGRADE special commands unchanged. Add regression tests proving those requests still reach the updater unchanged.
 
-The USB collector is single-frame, stop-and-wait: while `sx_ready` is set, another SysEx frame is not collected. This aligns with the S7 uploader's request/ACK sequence, but the queue-full, disconnect, timeout, malformed-packet, and reply-loss cases still require dedicated transport tests.
+The USB collector is single-frame, stop-and-wait: while `sx_ready` is set, another SysEx frame is not collected. This aligns with the S7 uploader's request/ACK sequence, but queue-full, disconnect, timeout, malformed-packet, and reply-loss cases still require dedicated transport tests.
 
-The USB updater's special `F0 22 24 35 7F F7` request is distinct from S7's `F0 7D 53 37 ... F7` prefix. Do not route updater commands into S7 or modify updater ownership.
+The TRS MIDI parser explicitly drops SysEx, so this path is USB-only. The backup feature (`kit_backup.h`) consumes the same private OTA frame seam, but its `DY`/`OB` tags and address-bearing erase/write protocol are not S7 and must not be reused. If backup support is enabled in the S-760 build, it must share the same dispatcher rather than polling the frame queue independently.
+
+The updater's special `F0 22 24 35 7F F7` request is distinct from S7's `F0 7D 53 37 ... F7` prefix. Do not route updater commands into S7 or modify updater ownership.
 
 ## 3. S7 frame adaptation
 
@@ -93,8 +94,9 @@ Relevant source facts:
 
 Proceed only on the dedicated S-760 work branch:
 
-1. Add a transport-only adapter that uses the pinned Dinghy static seam, reconstructs bounded S7 messages, and has no flash callback.
-2. Add host tests with stubs for `ota_frame_get/done/wire_send`: HELLO request/reply, malformed frame, oversized body, non-S7 SysEx, pending-frame ownership, send failure, and updater-command non-interference.
+1. Specify and review the minimal OTA-service dispatch hook so S7 can claim only its own prefix while non-S7 and updater messages remain owned by the existing updater path.
+2. Add a transport-only adapter behind that hook; reconstruct bounded S7 messages and keep flash callbacks unset/fail-closed.
+3. Add host tests for HELLO request/reply, malformed/oversized frames, non-S7 passthrough, updater-command non-interference, active-updater suppression, queue-full and send failure.
 3. Keep the S7 storage callbacks unset / fail-closed in this slice. No COMMIT may report success without a real approved writer.
 4. Separately review the `slot_save/slot_load` route, store identity, quiescence and audio interruption. Do not implement flash writes until that review and target evidence are complete.
 
