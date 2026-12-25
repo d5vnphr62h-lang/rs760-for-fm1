@@ -4,11 +4,13 @@ on:
   push:
     branches:
       - work/s760-lazy-zip-payload-2026-12-24
+      - audit/s760-riff-validator-2026-12-25
   pull_request:
     branches:
       - work/s760-virtual-instrument-alpha-0.1
       - work/s760-midi-autolearn-alpha-0.1
       - work/s760-lazy-zip-payload-2026-12-24
+      - audit/s760-riff-validator-2026-12-25
 
 permissions:
   contents: read
@@ -29,6 +31,7 @@ jobs:
           node --check web/s760-decoded-cache.js
           node --check web/s760-playback.js
           node --check tests/validate_real_s760_zip.mjs
+          node --check tests/validate_real_s760_zip_riff.mjs
       - name: Run browser host tests
         run: npm run test:web
       - name: Build offline reviewer source ZIP
