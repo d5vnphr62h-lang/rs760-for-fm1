@@ -28,6 +28,7 @@ jobs:
           node --check web/s760-zip-bank.js
           node --check web/s760-decoded-cache.js
           node --check web/s760-playback.js
+          node --check web/s760-app-playback.js
           node --check tests/validate_real_s760_zip.mjs
       - name: Run browser host tests
         run: npm run test:web

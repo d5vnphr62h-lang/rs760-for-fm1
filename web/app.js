@@ -3,6 +3,7 @@ import { loadS760ObjectGraph, resolveSampleForNote, sampleWavFilename } from './
 import { openS760SampleZip } from './s760-zip-bank.js';
 import { S760DecodedSampleCache } from './s760-decoded-cache.js';
 import { S760NoteOwnership, S760SampleLoader } from './s760-playback.js';
+import { bindS760KeyboardReleaseEvents, bindS760MidiPlaybackEvents } from './s760-app-playback.js';
 
 const $ = id => document.getElementById(id);
 const engine = new BrowserSampleEngine();
@@ -145,49 +146,20 @@ function renderKeyboard() {
         updateVoiceCount();
       } catch (error) { setMessage(error.message); }
     });
-    // pointerup and lostpointercapture both fire; the second call finds nothing to release.
-    const release = event => {
-      ownership.noteOff(S760NoteOwnership.keyboardOwner(event.pointerId, item.note));
-      if (key.hasPointerCapture?.(event.pointerId)) key.releasePointerCapture(event.pointerId);
-      key.classList.remove('active');
-      window.setTimeout(updateVoiceCount, 120);
-    };
-    key.addEventListener('pointerup', release);
-    key.addEventListener('pointercancel', release);
-    key.addEventListener('lostpointercapture', release);
+    bindS760KeyboardReleaseEvents({ key, note: item.note, ownership, updateVoiceCount });
     keyboard.append(key);
   }
 }
-// External MIDI notes enter the same musical note path; they never trigger UI controls.
-window.addEventListener('s760-midi-session', event => {
-  ownership.startMidiSession(event.detail.midiSessionEpoch);
-  window.setTimeout(updateVoiceCount, 120); // after the release tail
-});
-window.addEventListener('s760-midi-note', async event => {
-  const message = event.detail;
-  if (!message || !['noteon', 'noteoff'].includes(message.type)) return;
-  const owner = S760NoteOwnership.midiOwner(message);
-  if (message.type === 'noteoff') {
-    ownership.noteOff(owner);
-    updateVoiceCount();
-    return;
-  }
-  try {
-    const request = { owner, note: message.note, velocity: message.velocity, midiSessionEpoch: message.midiSessionEpoch };
-    if (objectGraph) {
-      const resolved = resolveKeyboardSample(message.note);
-      if (!resolved?.sample) return;
-      request.slot = resolved.sampleIndex;
-    } else {
-      request.buffer = engine.buffer;
-    }
-    const { status } = await ownership.noteOn(request);
-    if (status !== 'started') return;
-    setAudioState(true);
-    updateVoiceCount();
-  } catch (error) {
-    setMessage(`MIDI NOTE ERROR · ${error.message}`);
-  }
+// The same tested event adapter is used by the live application and Node integration tests.
+bindS760MidiPlaybackEvents({
+  windowRef: window,
+  ownership,
+  engine,
+  getObjectGraph: () => objectGraph,
+  resolveKeyboardSample,
+  setAudioState,
+  updateVoiceCount,
+  setMessage,
 });
 
 function showPage(mode) {
