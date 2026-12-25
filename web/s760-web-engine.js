@@ -109,6 +109,10 @@ export class BrowserSampleEngine {
   isHeld(handle) {
     return this.voices.some(item => item.handle === handle && item.active && !item.releasing);
   }
+  /** True while the voice is sounding, including its release tail. */
+  isActive(handle) {
+    return this.voices.some(item => item.handle === handle && item.active);
+  }
   /** Primary release API: releases exactly one voice. Unknown or finished handles are ignored. */
   noteOffByHandle(handle) {
     const voice = this.voices.find(item => item.handle === handle);
