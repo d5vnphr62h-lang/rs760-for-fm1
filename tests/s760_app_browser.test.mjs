@@ -67,14 +67,14 @@ async function openApp() {
     Object.defineProperty(window, 'AudioContext', { configurable: true, value: FakeAudioContext });
 
     class FakePort {
-      constructor(id, name) { this.id = id; this.name = name; this.manufacturer = 'M-VAVE'; this.state = 'connected'; this.listeners = new Map(); }
+      constructor(id, name, manufacturer = 'M-VAVE') { this.id = id; this.name = name; this.manufacturer = manufacturer; this.state = 'connected'; this.listeners = new Map(); }
       addEventListener(type, fn) { const list = this.listeners.get(type) || new Set(); list.add(fn); this.listeners.set(type, list); }
       removeEventListener(type, fn) { this.listeners.get(type)?.delete(fn); }
       open() { return Promise.resolve(this); }
       emit(data) { for (const fn of this.listeners.get('midimessage') || []) fn({ data: Uint8Array.from(data), timeStamp: performance.now() }); }
     }
     const p = new FakePort('fm1-a', 'FM-1 Input');
-    const q = new FakePort('fm1-b', 'FM-1 Backup Input');
+    const q = new FakePort('fm1-b', 'Backup MIDI Input', 'Generic');
     const inputs = new Map([[p.id, p], [q.id, q]]);
     const outputs = new Map();
     const accessListeners = new Set();
