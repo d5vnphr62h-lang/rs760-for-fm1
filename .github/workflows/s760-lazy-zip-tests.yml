@@ -54,7 +54,7 @@ jobs:
       - name: Run real app event scenarios (B01-B17)
         run: |
           python3 -m pip install playwright==1.63.0
-          python3 -I tests/browser/s760_app_events.py "$PWD/web"
+          python3 tests/browser/s760_app_events.py "$PWD/web"
       - name: Build offline reviewer source ZIP
         run: |
           git archive --format=zip --output=rs760-for-fm1-offline-review.zip HEAD
