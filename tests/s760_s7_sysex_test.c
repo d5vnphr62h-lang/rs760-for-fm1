@@ -136,7 +136,10 @@ static void assert_rejected_record(s760_s7_context_t *ctx, uint8_t *image,
     }
     assert(send(ctx,S760_S7_CMD_COMMIT,session,seq,2u,S760_S7_SLOT_BYTES,NULL,0u)==S760_S7_CMD_NAK);
     assert(last_reply_status==S760_S7_ERR_RECORD || last_reply_status==S760_S7_ERR_CRC);
-    assert(ctx->storage_state==S760_S7_STORAGE_NORMAL && ctx->active==0u);
+    /* A rejected COMMIT leaves the RAM transaction available for explicit ABORT. */
+    assert(ctx->storage_state==S760_S7_STORAGE_NORMAL && ctx->active!=0u);
+    s760_s7_abort(ctx);
+    assert(ctx->active==0u && ctx->received==0u);
 }
 
 int main(void)
