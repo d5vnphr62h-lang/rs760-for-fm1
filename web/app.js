@@ -163,6 +163,17 @@ window.addEventListener('s760-midi-session', event => {
   ownership.startMidiSession(event.detail.midiSessionEpoch);
   window.setTimeout(updateVoiceCount, 120); // after the release tail
 });
+window.addEventListener('s760-midi-control', event => {
+  const message = event.detail;
+  if (!message || message.type !== 'cc' || ![120, 123].includes(message.controller)) return;
+  const released = ownership.allNotesOffMidi({
+    midiSessionEpoch: message.midiSessionEpoch,
+    portId: message.portId,
+    channel: message.channel,
+    immediate: message.controller === 120,
+  });
+  if (released) updateVoiceCount();
+});
 window.addEventListener('s760-midi-note', async event => {
   const message = event.detail;
   if (!message || !['noteon', 'noteoff'].includes(message.type)) return;
@@ -173,7 +184,7 @@ window.addEventListener('s760-midi-note', async event => {
     return;
   }
   try {
-    const request = { owner, note: message.note, velocity: message.velocity, midiSessionEpoch: message.midiSessionEpoch };
+    const request = { owner, note: message.note, velocity: message.velocity, midiSessionEpoch: message.midiSessionEpoch, portId: message.portId, channel: message.channel };
     if (objectGraph) {
       const resolved = resolveKeyboardSample(message.note);
       if (!resolved?.sample) return;
