@@ -159,7 +159,9 @@ window.addEventListener('s760-midi-control', event => {
     channel: message.channel,
     immediate: message.controller === 120,
   });
-  if (released) updateVoiceCount();
+  if (!released) return;
+  updateVoiceCount();
+  window.setTimeout(updateVoiceCount, 120); // after the release tail
 });
 // The same tested event adapter is used by the live application and Node integration tests.
 bindS760MidiPlaybackEvents({

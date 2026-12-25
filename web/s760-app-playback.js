@@ -34,6 +34,7 @@ export function bindS760MidiPlaybackEvents({
     if (message.type === 'noteoff') {
       ownership.noteOff(owner);
       updateVoiceCount();
+      windowRef.setTimeout(updateVoiceCount, 120); // after the release tail
       return;
     }
     try {

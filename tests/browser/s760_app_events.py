@@ -81,6 +81,7 @@ class App:
     def key_up(self):
         self.page.mouse.up()
         self.settle()
+    def shown(self): return self.js("document.querySelector('#voiceCount').textContent.trim()")
     def stop(self):
         self.js("document.querySelector('#stopButton').click()"); self.settle()
     def unplug(self):
@@ -94,7 +95,7 @@ def expect(actual, wanted, what):
 def key_press(a):
     a.key_down(); expect(a.held(), 1, 'key down'); a.key_up(); expect(a.held(), 0, 'key up')
 def midi_note(a):
-    a.midi(0x90); expect(a.held(), 1, 'note on'); a.midi(0x80); expect(a.held(), 0, 'note off')
+    a.midi(0x90); expect(a.held(), 1, 'note on'); a.midi(0x80); expect(a.held(), 0, 'note off'); expect(a.shown(), '00 / 04', 'voice counter')
 def key_release_keeps_midi(a):
     a.midi(0x90); a.key_down(); expect(a.held(), 2, 'both'); a.key_up(); expect(a.held(), 1, 'MIDI voice stays')
 def midi_off_keeps_key(a):
@@ -125,7 +126,7 @@ def zip_bank(a):
 def cc(number):
     def run(a):
         a.midi(0x90); a.midi(0x91); a.key_down(); expect(a.held(), 3, 'three voices')
-        a.midi(0xB0, number); expect(a.held(), 2, 'only channel 1 ends')
+        a.midi(0xB0, number); expect(a.held(), 2, 'only channel 1 ends'); expect(a.shown(), '02 / 04', 'voice counter')
         a.midi(0xB1, number); expect(a.held(), 1, 'key voice stays')
         a.key_up(); expect(a.held(), 0, 'all off')
     return run
