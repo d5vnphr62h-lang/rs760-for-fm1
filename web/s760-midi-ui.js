@@ -25,6 +25,7 @@ if (systemPage && !document.getElementById('midiPanel')) {
 
 const byId = id => document.getElementById(id);
 const learner = new MidiAutoLearner({
+  onSession: detail => window.dispatchEvent(new CustomEvent('s760-midi-session', { detail })),
   onStatus: state => {
     const status = byId('midiStatus');
     if (!status) return;

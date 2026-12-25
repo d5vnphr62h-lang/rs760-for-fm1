@@ -2,6 +2,7 @@ import { BrowserSampleEngine, keyboardNotes, noteName } from './s760-web-engine.
 import { loadS760ObjectGraph, resolveSampleForNote, sampleWavFilename } from './s760-object-graph.js';
 import { openS760SampleZip } from './s760-zip-bank.js';
 import { S760DecodedSampleCache } from './s760-decoded-cache.js';
+import { S760NoteOwnership, S760SampleLoader } from './s760-playback.js';
 
 const $ = id => document.getElementById(id);
 const engine = new BrowserSampleEngine();
@@ -14,10 +15,10 @@ let objectGraph = null;
 let selectedVolume = 0;
 let selectedPerformance = 0;
 let selectedPart = 1;
-const sampleBank = new Map();
 const decodedSampleBank = new S760DecodedSampleCache(8);
-const pendingSampleDecodes = new Map();
-const sampleSourceGenerations = new Map();
+const loader = new S760SampleLoader({ cache: decodedSampleBank, decode: bytes => engine.decodeSample(bytes) });
+const sampleBank = loader.sources;
+const ownership = new S760NoteOwnership({ engine, loader });
 
 function fitStage() {
   const viewport = $('viewport');
@@ -41,35 +42,6 @@ function updateVoiceCount() {
   $('voiceCount').textContent = `${String(engine.voices.filter(voice => voice.active).length).padStart(2, '0')} / 04`;
 }
 
-async function getOrDecodeSample(sampleIndex, source) {
-  if (!source) return null;
-  const cached = decodedSampleBank.get(sampleIndex);
-  if (cached) return cached;
-  const generation = sampleSourceGenerations.get(sampleIndex) || 0;
-  const pending = pendingSampleDecodes.get(sampleIndex);
-  if (pending?.source === source && pending.generation === generation) return pending.promise;
-  const promise = source.arrayBuffer()
-    .then(bytes => engine.decodeSample(bytes))
-    .then(buffer => {
-      if ((sampleSourceGenerations.get(sampleIndex) || 0) === generation &&
-          sampleBank.get(sampleIndex) === source) {
-        decodedSampleBank.set(sampleIndex, buffer);
-      }
-      return buffer;
-    })
-    .finally(() => {
-      if (pendingSampleDecodes.get(sampleIndex)?.promise === promise) {
-        pendingSampleDecodes.delete(sampleIndex);
-      }
-    });
-  pendingSampleDecodes.set(sampleIndex, { source, generation, promise });
-  return promise;
-}
-function replaceSampleSource(sampleIndex, source) {
-  sampleSourceGenerations.set(sampleIndex, (sampleSourceGenerations.get(sampleIndex) || 0) + 1);
-  sampleBank.set(sampleIndex, source);
-  decodedSampleBank.delete(sampleIndex);
-}
 function setSelectOptions(select, options, selected) {
   select.replaceChildren();
   for (const option of options) {
@@ -136,7 +108,6 @@ function renderKeyboard() {
     key.className = `key ${item.black ? 'black' : 'white'}`;
     key.textContent = item.label;
     key.dataset.note = String(item.note);
-    let pressGeneration = 0;
     const left = item.black ? item.whiteIndex * 6.25 - 1.7 : item.whiteIndex * 6.25;
     key.style.left = `${left}%`;
     key.setAttribute('aria-label', `${item.label}, MIDI ${item.note}`);
@@ -144,79 +115,74 @@ function renderKeyboard() {
       event.preventDefault();
       key.setPointerCapture?.(event.pointerId);
       key.classList.add('active');
-      const generation = ++pressGeneration;
+      const owner = S760NoteOwnership.keyboardOwner(event.pointerId, item.note);
       try {
-        await engine.ensureAudio();
-        setAudioState(true);
+        const request = { owner, note: item.note, velocity: 100 };
+        let resolved = null;
         if (objectGraph) {
-          const resolved = resolveKeyboardSample(item.note);
+          resolved = resolveKeyboardSample(item.note);
           if (!resolved?.sample) {
             setMessage(resolved?.partial ? `NO SAMPLE ASSIGNED · ${resolved.partial.name}` : 'NO PARTIAL ASSIGNED FOR THIS KEY');
             return;
           }
-          const sampleFile = sampleBank.get(resolved.sampleIndex);
-          if (!decodedSampleBank.get(resolved.sampleIndex) && sampleFile) {
-            setMessage(`DECODING ${sampleFile.name}`);
-          }
-          const buffer = await getOrDecodeSample(resolved.sampleIndex, sampleFile);
-          if (generation !== pressGeneration || !key.classList.contains('active')) return;
-          if (!buffer) {
-            setMessage(`IMPORT ${sampleWavFilename(resolved.sample, resolved.sampleIndex)}`);
-            return;
-          }
-          engine.noteOn(item.note, 100, buffer, engine.rootKey);
-          $('partialMessage').textContent = `${resolved.partial.name} · ${resolved.sample.name}`;
+          request.slot = resolved.sampleIndex;
+          const sampleFile = loader.sources.get(resolved.sampleIndex);
+          if (sampleFile && !decodedSampleBank.get(resolved.sampleIndex)) setMessage(`DECODING ${sampleFile.name}`);
         } else if (engine.buffer) {
-          if (generation !== pressGeneration || !key.classList.contains('active')) return;
-          engine.noteOn(item.note, 100);
+          request.buffer = engine.buffer;
         } else {
           setMessage('IMPORT SOUND BANK ZIP OR WAV FILES');
           return;
         }
+        const { status } = await ownership.noteOn(request);
+        if (status === 'missing') {
+          setMessage(`IMPORT ${sampleWavFilename(resolved.sample, resolved.sampleIndex)}`);
+          return;
+        }
+        if (status !== 'started') return;
+        setAudioState(true);
+        if (resolved) $('partialMessage').textContent = `${resolved.partial.name} · ${resolved.sample.name}`;
         updateVoiceCount();
       } catch (error) { setMessage(error.message); }
     });
+    // pointerup and lostpointercapture both fire; the second call finds nothing to release.
     const release = event => {
-      pressGeneration++;
+      ownership.noteOff(S760NoteOwnership.keyboardOwner(event.pointerId, item.note));
       if (key.hasPointerCapture?.(event.pointerId)) key.releasePointerCapture(event.pointerId);
       key.classList.remove('active');
-      engine.noteOff(item.note);
       window.setTimeout(updateVoiceCount, 120);
     };
     key.addEventListener('pointerup', release);
     key.addEventListener('pointercancel', release);
-    key.addEventListener('lostpointercapture', () => { key.classList.remove('active'); engine.noteOff(item.note); });
+    key.addEventListener('lostpointercapture', release);
     keyboard.append(key);
   }
 }
 // External MIDI notes enter the same musical note path; they never trigger UI controls.
-const midiActiveNotes = new Set();
-const midiNoteGenerations = new Map();
+window.addEventListener('s760-midi-session', event => {
+  ownership.startMidiSession(event.detail.midiSessionEpoch);
+  updateVoiceCount();
+});
 window.addEventListener('s760-midi-note', async event => {
   const message = event.detail;
   if (!message || !['noteon', 'noteoff'].includes(message.type)) return;
+  const owner = S760NoteOwnership.midiOwner(message);
   if (message.type === 'noteoff') {
-    midiNoteGenerations.set(message.note, (midiNoteGenerations.get(message.note) || 0) + 1);
-    if (midiActiveNotes.delete(message.note)) engine.noteOff(message.note);
+    ownership.noteOff(owner);
     updateVoiceCount();
     return;
   }
-  if (midiActiveNotes.has(message.note)) return;
-  const generation = (midiNoteGenerations.get(message.note) || 0) + 1;
-  midiNoteGenerations.set(message.note, generation);
   try {
-    await engine.ensureAudio();
-    let buffer = engine.buffer;
+    const request = { owner, note: message.note, velocity: message.velocity, midiSessionEpoch: message.midiSessionEpoch };
     if (objectGraph) {
       const resolved = resolveKeyboardSample(message.note);
       if (!resolved?.sample) return;
-      const file = sampleBank.get(resolved.sampleIndex);
-      buffer = await getOrDecodeSample(resolved.sampleIndex, file);
+      request.slot = resolved.sampleIndex;
+    } else {
+      request.buffer = engine.buffer;
     }
-    if (midiNoteGenerations.get(message.note) !== generation) return;
-    if (!buffer) return;
-    midiActiveNotes.add(message.note);
-    engine.noteOn(message.note, message.velocity, buffer, engine.rootKey);
+    const { status } = await ownership.noteOn(request);
+    if (status !== 'started') return;
     setAudioState(true);
     updateVoiceCount();
   } catch (error) {
@@ -233,6 +199,11 @@ function showPage(mode) {
 async function importWavFiles(files) {
   if (!files?.length) return;
   let mapped = 0;
+  let newBank = false;
+  const replaceSampleSource = (index, source) => {
+    if (!newBank) { loader.beginBank(); newBank = true; }
+    loader.replaceSource(index, source);
+  };
   const unmatched = [];
   const auditionFiles = [];
   const list = [...files];
@@ -283,6 +254,7 @@ async function importWavFiles(files) {
     try {
       const file = auditionFiles[0];
       const buffer = await engine.decodeSample(await file.arrayBuffer());
+      loader.beginBank(); // a new audition buffer invalidates pending notes
       engine.buffer = buffer;
       sampleInfo = { duration: buffer.duration, sampleRate: buffer.sampleRate, frames: buffer.length, channels: buffer.numberOfChannels, name: file.name };
       $('sampleName').textContent = file.name.toUpperCase().slice(0, 28);
@@ -346,7 +318,7 @@ $('audioButton').addEventListener('click', async () => {
   try { await engine.ensureAudio(); setAudioState(true); $('audioButton').textContent = 'AUDIO ENABLED'; }
   catch (error) { setMessage(error.message); }
 });
-$('stopButton').addEventListener('click', () => { engine.stopAll(); updateVoiceCount(); document.querySelectorAll('.key.active').forEach(key => key.classList.remove('active')); });
+$('stopButton').addEventListener('click', () => { ownership.stopAll(); updateVoiceCount(); document.querySelectorAll('.key.active').forEach(key => key.classList.remove('active')); });
 $('rootKey').addEventListener('input', event => {
   engine.rootKey = Number(event.target.value);
   $('rootValue').textContent = noteName(engine.rootKey);

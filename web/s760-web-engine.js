@@ -40,7 +40,7 @@ export class BrowserSampleEngine {
     this.maxVoices = maxVoices; this.releaseSeconds = releaseSeconds;
     this.context = null; this.buffer = null; this.voices = [];
     this.rootKey = 60; this.fineTuneCents = 0; this.loopEnabled = false;
-    this.masterGain = 0.8; this.voiceSteals = 0;
+    this.masterGain = 0.8; this.voiceSteals = 0; this.lastHandle = 0;
   }
   async ensureAudio() {
     if (!this.context) {
@@ -96,7 +96,8 @@ export class BrowserSampleEngine {
     if (source.loop) { source.loopStart = 0; source.loopEnd = sampleBuffer.duration; }
     output.gain.setValueAtTime(this.masterGain * normalizedVelocity, context.currentTime);
     source.connect(output); output.connect(context.destination);
-    const voice = { note, velocity: normalizedVelocity, source, output, startedAt: context.currentTime, active: true, releasing: false };
+    // handle is unique for the lifetime of this engine; use it with noteOffByHandle().
+    const voice = { handle: ++this.lastHandle, note, velocity: normalizedVelocity, source, output, startedAt: context.currentTime, active: true, releasing: false };
     source.onended = () => {
       voice.active = false;
       try { source.disconnect(); output.disconnect(); } catch { /* already disconnected */ }
@@ -105,6 +106,18 @@ export class BrowserSampleEngine {
     this.voices.push(voice); source.start();
     return voice;
   }
+  isHeld(handle) {
+    return this.voices.some(item => item.handle === handle && item.active && !item.releasing);
+  }
+  /** Primary release API: releases exactly one voice. Unknown or finished handles are ignored. */
+  noteOffByHandle(handle) {
+    const voice = this.voices.find(item => item.handle === handle);
+    if (voice) this.#release(voice);
+  }
+  /**
+   * Legacy pitch-only release (oldest held voice with this note). It ignores ownership,
+   * so it must not be used for keyboard or MIDI routing; the app no longer calls it.
+   */
   noteOff(note) {
     const voice = this.voices.filter(item => item.active && item.note === note && !item.releasing)
       .sort((a, b) => a.startedAt - b.startedAt)[0];

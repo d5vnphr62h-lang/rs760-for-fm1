@@ -232,22 +232,6 @@ test('DEFLATE output shorter than the declared size is rejected', async () => {
   );
 });
 
-test('application uses the current cache API and invalidates stale in-flight sample decodes', async () => {
-  const app = await readFile(fileURLToPath(new URL('../web/app.js', import.meta.url)), 'utf8');
-  assert.match(app, /decodedSampleBank\.get\(sampleIndex\)/);
-  assert.doesNotMatch(app, /getDecodedSample\(/);
-  assert.match(app, /sampleSourceGenerations/);
-  assert.match(app, /sampleBank\.get\(sampleIndex\) === source/);
-  assert.match(app, /replaceSampleSource\(index, entry\)/);
-});
-
-test('application cancels delayed keyboard and MIDI Note On after Note Off', async () => {
-  const app = await readFile(fileURLToPath(new URL('../web/app.js', import.meta.url)), 'utf8');
-  assert.match(app, /generation !== pressGeneration/);
-  assert.match(app, /midiNoteGenerations\.set\(message\.note/);
-  assert.match(app, /midiNoteGenerations\.get\(message\.note\) !== generation/);
-});
-
 test('rejects local and central general-purpose flag mismatches on first payload read', async () => {
   const blob = makeStoredZip([
     { name: '001_Test.wav', payload: new Uint8Array([1, 2, 3]) },
