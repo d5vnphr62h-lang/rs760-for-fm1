@@ -6,9 +6,12 @@ on:
       - work/s760-lazy-zip-payload-2026-12-24
       - audit/s760-riff-validator-2026-12-25
       - audit/s760-midi-panic-cc-2026-12-25
+      - work/s760-note-ownership-2026-12-25
+      - audit/s760-browser-app-integration-2026-12-25
   pull_request:
     branches:
       - work/s760-virtual-instrument-alpha-0.1
+      - work/s760-note-ownership-2026-12-25
       - work/s760-midi-autolearn-alpha-0.1
       - work/s760-lazy-zip-payload-2026-12-24
       - audit/s760-riff-validator-2026-12-25
@@ -40,6 +43,12 @@ jobs:
           node --check tests/validate_real_s760_zip_riff.mjs
       - name: Run browser host tests
         run: npm run test:web
+      - name: Install Playwright browser test dependency
+        run: |
+          npm install --no-save playwright
+          npx playwright install chromium
+      - name: Run real app browser integration tests
+        run: npm run test:browser
       - name: Build offline reviewer source ZIP
         run: |
           git archive --format=zip --output=rs760-for-fm1-offline-review.zip HEAD
