@@ -21,7 +21,7 @@ test('finds data after an intervening smpl chunk', () => {
   const smpl = Buffer.alloc(60); smpl.writeUInt32LE(1,28); // one loop record
   const loop = Buffer.alloc(24); loop.writeUInt32LE(512,8); loop.writeUInt32LE(1024,12);
   const parsed = parseRiffWave(wav([chunk('fmt ',fmt()),chunk('smpl',Buffer.concat([smpl,loop])),chunk('data',Buffer.alloc(8))]));
-  assert.equal(parsed.dataOffset, 12 + 24 + 68 + 8);
+  assert.equal(parsed.dataOffset, 12 + 24 + 92 + 8);
   assert.equal(parsed.frames, 4);
   assert.equal(parsed.sampler[0].loopCountMatchesChunk, true);
   assert.deepEqual(parsed.warnings, []);
