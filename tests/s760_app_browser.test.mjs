@@ -114,6 +114,14 @@ async function openApp() {
   return page;
 }
 
+async function mouseDownKey(page, key) {
+  await key.scrollIntoViewIfNeeded();
+  const box = await key.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+}
+async function mouseUpKey(page) { await page.mouse.up(); }
+
 const count = page => page.locator('#voiceCount').textContent();
 const waitCount = (page, expected) => page.waitForFunction(
   value => document.querySelector('#voiceCount')?.textContent.trim() === value, expected,
@@ -127,11 +135,9 @@ test('B01 real app keyboard pointer press/release starts and releases one voice'
   try {
     assert.equal(await page.locator('#keyboard .key').count(), 27);
     const key = page.locator('#keyboard [data-note="60"]');
-    await key.click();
-    await waitCount(page, '00 / 04');
-    await key.dispatchEvent('pointerdown', { pointerId: 7, button: 0, buttons: 1 });
+    await mouseDownKey(page, key);
     await waitCount(page, '01 / 04');
-    await key.dispatchEvent('pointerup', { pointerId: 7, button: 0, buttons: 0 });
+    await mouseUpKey(page);
     await page.waitForTimeout(140);
     await waitCount(page, '00 / 04');
   } finally { await page.close(); }
@@ -152,11 +158,11 @@ test('B03 keyboard release leaves a same-pitch MIDI voice playing', async () => 
   const page = await openApp();
   try {
     const key = page.locator('#keyboard [data-note="60"]');
-    await key.dispatchEvent('pointerdown', { pointerId: 11, button: 0, buttons: 1 });
+    await mouseDownKey(page, key);
     await waitCount(page, '01 / 04');
     await emit(page, noteOn());
     await waitCount(page, '02 / 04');
-    await key.dispatchEvent('pointerup', { pointerId: 11, button: 0, buttons: 0 });
+    await mouseUpKey(page);
     await page.waitForTimeout(140);
     await waitCount(page, '01 / 04');
   } finally { await page.close(); }
@@ -166,7 +172,7 @@ test('B04 MIDI Note Off leaves a same-pitch keyboard voice playing', async () =>
   const page = await openApp();
   try {
     const key = page.locator('#keyboard [data-note="60"]');
-    await key.dispatchEvent('pointerdown', { pointerId: 12, button: 0, buttons: 1 });
+    await mouseDownKey(page, key);
     await waitCount(page, '01 / 04');
     await emit(page, noteOn());
     await waitCount(page, '02 / 04');
@@ -183,8 +189,7 @@ test('B05 STOP clears voices and a fresh keyboard note starts normally', async (
     await waitCount(page, '01 / 04');
     await page.locator('#stopButton').click();
     await waitCount(page, '00 / 04');
-    await page.locator('#keyboard [data-note="60"]').click();
-    await page.locator('#keyboard [data-note="60"]').dispatchEvent('pointerdown', { pointerId: 13, button: 0, buttons: 1 });
+    await mouseDownKey(page, page.locator('#keyboard [data-note="60"]'));
     await waitCount(page, '01 / 04');
   } finally { await page.close(); }
 });
@@ -193,14 +198,14 @@ test('B06 MIDI disconnect releases MIDI voices but preserves a keyboard voice', 
   const page = await openApp();
   try {
     const key = page.locator('#keyboard [data-note="60"]');
-    await key.dispatchEvent('pointerdown', { pointerId: 14, button: 0, buttons: 1 });
+    await mouseDownKey(page, key);
     await waitCount(page, '01 / 04');
     await emit(page, noteOn());
     await waitCount(page, '02 / 04');
     await page.evaluate(() => window.__midiTest.disconnect('p'));
     await page.waitForTimeout(140);
     await waitCount(page, '01 / 04');
-    await key.dispatchEvent('pointerup', { pointerId: 14, button: 0, buttons: 0 });
+    await mouseUpKey(page);
     await page.waitForTimeout(140);
     await waitCount(page, '00 / 04');
   } finally { await page.close(); }
