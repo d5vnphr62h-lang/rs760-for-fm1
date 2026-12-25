@@ -161,7 +161,7 @@ function renderKeyboard() {
 // External MIDI notes enter the same musical note path; they never trigger UI controls.
 window.addEventListener('s760-midi-session', event => {
   ownership.startMidiSession(event.detail.midiSessionEpoch);
-  updateVoiceCount();
+  window.setTimeout(updateVoiceCount, 120); // after the release tail
 });
 window.addEventListener('s760-midi-note', async event => {
   const message = event.detail;
