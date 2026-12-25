@@ -88,6 +88,8 @@ The portable core tracks `NORMAL → QUIESCE_REQUESTED → QUIESCED → STORAGE_
 
 The portable core (\`firmware/common/s760_s7_sysex.c\`) owns framing, 7-bit decoding, CRCs, session/sequence validation, staging, record validation, and command state. It has no Dinghy dependency and no direct flash calls.
 
+Current integration audit (25 Dec 2026): the checked-in `firmware/fm1/s760_fm1_app.c` polling loop calls `midi_get(&st, &d1, &d2)` and handles Note On/Note Off messages only. This interface exposes three-byte channel-message fields; the application contains no call to `s760_s7_handle()`, no SysEx byte-stream reassembly, and no serialized S7 owner context. Therefore the portable S7 core is **not connected to the FM-1 application MIDI receive path**. The host protocol tests do not close this integration gap.
+
 The target wrapper must provide:
 - an atomic quiescence implementation that blocks new Note On events, counts active voices and release tails, and safely cancels on timeout;
 - a `write_slot()` adapter with a closed slot-index allow-list, verified target flash map (not the historical candidate above), sector boundary checks, no settings/blob access, safe IRQ/flash sequencing, and readback verification;
