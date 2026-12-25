@@ -5,6 +5,7 @@ on:
     branches:
       - work/s760-lazy-zip-payload-2026-12-24
       - work/s760-note-ownership-2026-12-25
+      - audit/s760-browser-app-integration-2026-12-25
   pull_request:
     branches:
       - work/s760-virtual-instrument-alpha-0.1
