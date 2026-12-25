@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - work/s760-lazy-zip-payload-2026-12-24
+      - work/s760-note-ownership-2026-12-25
   pull_request:
     branches:
       - work/s760-virtual-instrument-alpha-0.1
@@ -31,6 +32,12 @@ jobs:
           node --check tests/validate_real_s760_zip.mjs
       - name: Run browser host tests
         run: npm run test:web
+      - name: Install Playwright browser test dependency
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+      - name: Run real app browser integration tests
+        run: npm run test:browser
       - name: Build offline reviewer source ZIP
         run: |
           git archive --format=zip --output=rs760-for-fm1-offline-review.zip HEAD
