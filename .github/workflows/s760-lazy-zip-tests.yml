@@ -8,6 +8,7 @@ on:
   pull_request:
     branches:
       - work/s760-virtual-instrument-alpha-0.1
+      - work/s760-note-ownership-2026-12-25
       - work/s760-midi-autolearn-alpha-0.1
       - work/s760-lazy-zip-payload-2026-12-24
 
