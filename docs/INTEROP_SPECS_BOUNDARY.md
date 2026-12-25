@@ -1,0 +1,43 @@
+# FM-1 interop specification boundary — Roland S-760 × FM-1
+
+**Status: informational cross-reference only — no adoption or implementation.**  
+**Reviewed:** 2026-12-25
+
+## Canonical external proposal
+
+The separate [fm1-interop-specs repository](https://github.com/d5vnphr62h-lang/fm1-interop-specs) owns a generic, transport-independent SysEx framing proposal and reusable fixtures.
+
+- Current proposal: [SPEC.md, v0.3](https://github.com/d5vnphr62h-lang/fm1-interop-specs/blob/bab2aa2cd9e2d96e60b7646f365846cc4baa2e08/SPEC.md)
+- Status: proposal only; not implemented or hardware-validated.
+- v0.2 is incompatible and historical.
+- Generic v0.3 uses the experimental/non-commercial placeholder manufacturer ID 0x7D; this is not a production manufacturer-ID decision.
+
+## Critical distinction: S7 SysEx v1 is not generic v0.3
+
+The Roland-specific S7 transfer proposal is documented in [PR #4](https://github.com/d5vnphr62h-lang/rs760-for-fm1/pull/4) and its [S7 protocol document](https://github.com/d5vnphr62h-lang/rs760-for-fm1/blob/work/s760-s7-sysex-protocol/docs/s760-s7-sysex-protocol.md).
+
+| Property | Roland S7 SysEx v1 | Generic interop v0.3 |
+|---|---|---|
+| Purpose | Transfer complete 16 KiB sample-slot images to logical slots 0–7 | Generic bounded DATA/ACK/NACK message framing |
+| Prefix | F0 7D 53 37 | F0 7D 03 |
+| Integrity | S7-specific CRC16/CRC32 checks | XOR checksum |
+| Payload/transfer model | S7 command, offset and slot-image semantics | 0–16 bytes per frame; up to 127 frames / 2032 assembled bytes |
+| Application | S-760 sample-slot transfer and slot safety | No application object or product semantics defined |
+
+Both proposals currently use placeholder 0x7D, but they are not the same protocol and must not be substituted for each other. A future shared MIDI/SysEx endpoint requires an explicit protocol demultiplexer using the complete protocol signature/version and strict rejection of unknown or ambiguous frames. The generic parser must never consume S7 traffic, and the S7 parser must never consume generic v0.3 traffic.
+
+Generic v0.3's 2032-byte assembled-message ceiling is not suitable for replacing S7's 16 KiB slot-image transfer. Its XOR checksum is not a substitute for S7's CRC checks or storage-integrity gates.
+
+## Transport and safety boundary
+
+The generic proposal separates USB-MIDI Event Packet and BLE-MIDI GATT decoding before common SysEx parsing. That layering may be useful as a future architectural reference, but it does not supply an S7 transport adapter, slot-write implementation, flash safety, atomic commit, rollback, or hardware evidence.
+
+Keep S7 command semantics, slot bounds, staging, validation, CRC, abort/recovery and commit safety in this Roland repository. Do not import generic v0.3 framing or its 8-entry/30-second completion cache into S7 without a separately reviewed design and tests.
+
+## Measurement status
+
+The generic Phase A sender and Android BLE-MIDI peer are experimental tools in Draft PRs [#13](https://github.com/d5vnphr62h-lang/fm1-interop-specs/pull/13) and [#14](https://github.com/d5vnphr62h-lang/fm1-interop-specs/pull/14). The sender's Pages deployment is not verified. These tools do not establish S7 throughput, sample-transfer reliability, physical FM-1 compatibility or firmware safety.
+
+## Adoption gate
+
+This note is documentation only. It does not change S7 source, firmware, sample assets, flash behavior, license or deployment. Any future shared transport proposal must be separate, pin exact versions/commits, define protocol demultiplexing, preserve S7's larger transfer and integrity contract, and pass Roland-specific tests and hardware acceptance. No merge or hardware validation is implied.
