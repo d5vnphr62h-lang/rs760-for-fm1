@@ -2,6 +2,9 @@
 #include "s760_sample_page.h"
 
 /* Retained only in the separate target link-probe ELF; never called by app. */
+uint8_t s760_sample_slot_payload_buffers[8u][S760_SAMPLE_PAGE_MAX_PAYLOAD_BYTES]
+    __attribute__((section(".pool"), aligned(4), used));
+
 static const uint8_t probe_page[52] __attribute__((aligned(4))) = {
     [0] = 'S', [1] = '7', [2] = 'P', [3] = 'G',
     [4] = 1u, [5] = 0u,
