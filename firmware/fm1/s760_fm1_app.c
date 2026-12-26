@@ -18,7 +18,6 @@
 #include "s760_format.h"
 #include <stddef.h>
 #include "../common/s760_key_state.h"
-#include "s760_fm1_irq_critical.h"
 
 #ifndef S760_BACKUP_POLL
 #define S760_BACKUP_POLL() 0

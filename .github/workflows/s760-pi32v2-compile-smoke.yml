@@ -81,6 +81,32 @@ jobs:
           test -s "$RUNNER_TEMP/s760_midi_queue_target_probe.pi32v2.disasm"
           echo "Queue access idiom compiled. This probe is not a hardware atomicity proof."
 
+      - name: Compile Dinghy IRQ critical-section adapter
+        shell: bash
+        run: |
+          set -euo pipefail
+          upstream="$RUNNER_TEMP/dinghy-0.6.1"
+          mkdir -p "$RUNNER_TEMP/s760-irq-adapter"
+          cat > "$RUNNER_TEMP/s760-irq-adapter/probe.c" <<EOF
+          #include "$upstream/firmware/hal/fm1_irq.h"
+          #include "$GITHUB_WORKSPACE/firmware/fm1/s760_fm1_irq_critical.h"
+          __attribute__((used, noinline))
+          void s760_irq_adapter_link_probe(void)
+          {
+              uint32_t state = s760_fm1_irq_critical_enter(0);
+              s760_fm1_irq_critical_exit(0, state);
+          }
+          EOF
+          "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -std=gnu99 -Os -ffreestanding \
+            -Wall -Wextra -Werror -c "$RUNNER_TEMP/s760-irq-adapter/probe.c" \
+            -o "$RUNNER_TEMP/s760-irq-adapter/probe.pi32v2.o"
+          "$PI32V2_BIN/llvm-nm" -u "$RUNNER_TEMP/s760-irq-adapter/probe.pi32v2.o" \
+            > "$RUNNER_TEMP/s760-irq-adapter/undefined-symbols.txt"
+          "$PI32V2_BIN/pi32v2-objdump" -dr "$RUNNER_TEMP/s760-irq-adapter/probe.pi32v2.o" \
+            > "$RUNNER_TEMP/s760-irq-adapter/probe.disasm"
+          test -s "$RUNNER_TEMP/s760-irq-adapter/probe.disasm"
+          echo "Dinghy IRQ critical-section adapter compiled for PI32v2."
+
       - name: Compile S-760 audio runtime dispatcher for PI32v2
         shell: bash
         run: |
