@@ -68,8 +68,8 @@ jobs:
             tests/s760_sample_slot_test.c firmware/common/s760_sample_slot.c \
             -o /tmp/s760_sample_slot_test_sanitized
           /tmp/s760_sample_slot_test_sanitized
-          cc -std=c99 -Wall -Wextra -Werror -pedantic -O1 \\
-            -fsanitize=address,undefined -fno-omit-frame-pointer \\
+          cc -std=c99 -Wall -Wextra -Werror -pedantic -O1 \
+            -fsanitize=address,undefined -fno-omit-frame-pointer \
             tests/s760_sample_directory_test.c firmware/common/s760_sample_directory.c \
             -o /tmp/s760_sample_directory_test_sanitized
           /tmp/s760_sample_directory_test_sanitized
