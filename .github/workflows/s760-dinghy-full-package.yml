@@ -138,9 +138,10 @@ jobs:
           from pathlib import Path
           p = Path(".build-deps/dinghy/tools/build.py")
           s = p.read_text()
-          old = 'PRODUCT = "FM-1_990"'
-          assert s.count(old) == 1, "unexpected pinned builder identity declaration"
-          s = s.replace(old, 'PRODUCT = "S760_CI_ONLY"')
+          old = 'BOARD_PREFIX = {"fm1": "FM-1_99", "smk37": "SMK-37 Pro_99"}'
+          new = 'BOARD_PREFIX = {"fm1": "S760_CI_ONLY", "smk37": "SMK-37 Pro_99"}'
+          assert s.count(old) == 1, "unexpected pinned builder board identity declaration"
+          s = s.replace(old, new)
           old_loader = 'tc("pi32v2/bin/ld", "--gc-sections", "-e", "_start", "-T", src / "loader.ld",'
           new_loader = 'tc("pi32v2/bin/ld", "--gc-sections", "-e", "_start", "-T", src / "loader.ld", "-Map", LDR / "loader.map",'
           assert s.count(old_loader) == 1, "unexpected pinned loader link command"
