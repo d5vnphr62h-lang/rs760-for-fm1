@@ -88,9 +88,11 @@ The pinned Dinghy startup order is now checked against the exact source:
 global IRQ enable, the interval immediately before `fm1_irq_enable_all()`
 is the only straightforward application-owned pre-IRQ initialization point.
 
-The PI32v2 workflow now creates a temporary copy of the pinned Dinghy
-`platform.c` and injects `S760_PRE_IRQ_INIT()` exactly once directly
-before global IRQ enable. The S-760 app now supplies the hook implementation. Before global IRQ enable it
+The repository now carries a minimal, reviewable patch at
+`firmware/fm1/patches/dinghy-0.6.1-pre-irq-init.patch`. It adds
+`S760_PRE_IRQ_INIT()` exactly once directly before global IRQ enable. The
+PI32v2 workflow applies this patch to a temporary checkout of the exact pinned
+Dinghy source. The S-760 app now supplies the hook implementation. Before global IRQ enable it
 calls `s760_audio_runtime_init()` with the pinned 44.1 kHz output rate and
 eight null sample slots. The workflow compiles and links the real runtime,
 queue and PCM sources into the application ELF. The upstream source is not

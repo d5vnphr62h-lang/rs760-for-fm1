@@ -26,6 +26,7 @@ on:
       - "tests/s760_format_test.c"
       - "tests/run_s760_pcm_tests.sh"
       - "firmware/fm1/s760_fm1_app.c"
+      - "firmware/fm1/patches/dinghy-0.6.1-pre-irq-init.patch"
       - "firmware/fm1/s760_format.h"
       - ".github/workflows/s760-pi32v2-compile-smoke.yml"
   pull_request:
@@ -228,13 +229,10 @@ jobs:
           # Compile the actual S-760 app against a temporary copy of pinned Dinghy.
           # Inject a fork-specific hook immediately before global IRQ enable. The upstream
           # repository is not modified or vendored; this is a CI-only integration probe.
+          git -C "$upstream" apply "$GITHUB_WORKSPACE/firmware/fm1/patches/dinghy-0.6.1-pre-irq-init.patch"
           python3 - "$upstream/firmware/src/platform.c" "$RUNNER_TEMP/dinghy-target-audit/platform-s760-preirq.c" "$upstream/firmware/hal/fm1_audio.h" <<'PY'
           import pathlib, sys
           source = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
-          needle = "    fm1_irq_enable_all();" 
-          if source.count(needle) != 1:
-              raise SystemExit(f"expected exactly one global IRQ-enable site, found {source.count(needle)}")
-          source = source.replace(needle, "    S760_PRE_IRQ_INIT();\n" + needle, 1)
           ordered = [
               "fm1_audio_init(abuf, HALF_WORDS, isr_alnk0, 3);",
               "fm1_timer5_start(isr_timer5, 4);",
