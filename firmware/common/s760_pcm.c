@@ -46,6 +46,19 @@ static int32_t saturate_q15(int64_t value)
     return (int32_t)value;
 }
 
+/* Q32 interpolation with C's signed-division truncation toward zero.
+ * The product is bounded by the difference of two int16 samples times
+ * UINT32_MAX, so its magnitude cannot approach INT64_MIN. */
+static int32_t scale_delta_q32(int32_t delta, uint32_t fraction)
+{
+    int64_t product = (int64_t)delta * fraction;
+    if (product < 0) {
+        uint64_t magnitude = (uint64_t)(-(product + 1)) + 1u;
+        return -(int32_t)(magnitude >> 32);
+    }
+    return (int32_t)((uint64_t)product >> 32);
+}
+
 /* PI32v2 has no 64-bit divide helper. Divide a 64-bit numerator by a
  * 32-bit denominator using a 32-bit restoring loop. 64-bit shifts and
  * multiplies remain supported by the target compiler. */
@@ -357,7 +370,7 @@ int s760_pcm_render(s760_pcm_engine_t *e, int32_t *out, uint32_t frames)
             frac = (uint32_t)v->phase_q32;
             a = s->pcm[index];
             b = s->pcm[next];
-            interpolated = a + (int32_t)(((int64_t)(b - a) * frac) / INT64_C(4294967296));
+            interpolated = a + scale_delta_q32(b - a, frac);
             scaled = (int64_t)interpolated * v->velocity;
             scaled = (scaled * v->envelope_q16) / (127 * (int64_t)Q16_MAX);
             left_gain = PAN_FULL - (v->pan > 0 ? v->pan : 0);
