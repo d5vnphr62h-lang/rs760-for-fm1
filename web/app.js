@@ -8,6 +8,9 @@ const keyboard = $('keyboard');
 const wavFile = $('wavFile');
 const graphFile = $('wavBank');
 let sampleInfo = null;
+// true: keys play the single imported WAV; choosing a Volume/Performance/Part or importing a bank returns to the graph.
+let auditionMode = false;
+const heldKeys = new Map();
 let activePage = 'performance';
 let objectGraph = null;
 let selectedVolume = 0;
@@ -152,10 +155,14 @@ function renderKeyboard() {
       event.preventDefault();
       key.setPointerCapture?.(event.pointerId);
       key.classList.add('active');
+      const press = Symbol();
+      heldKeys.set(item.note, press);
+      const released = () => heldKeys.get(item.note) !== press;
       try {
         await engine.ensureAudio();
         setAudioState(true);
-        if (objectGraph) {
+        if (released()) return;
+        if (objectGraph && !auditionMode) {
           const resolved = resolveKeyboardSample(item.note);
           if (!resolved?.sample) {
             setMessage(resolved?.partial ? `NO SAMPLE ASSIGNED · ${resolved.partial.name}` : 'NO PARTIAL ASSIGNED FOR THIS KEY');
@@ -172,6 +179,7 @@ function renderKeyboard() {
             setMessage(`IMPORT ${sampleWavFilename(resolved.sample, resolved.sampleIndex)}`);
             return;
           }
+          if (released()) return;
           engine.noteOn(item.note, 100, buffer, engine.rootKey);
           $('partialMessage').textContent = `${resolved.partial.name} · ${resolved.sample.name}`;
         } else if (engine.buffer) {
@@ -186,12 +194,13 @@ function renderKeyboard() {
     const release = event => {
       if (key.hasPointerCapture?.(event.pointerId)) key.releasePointerCapture(event.pointerId);
       key.classList.remove('active');
+      heldKeys.delete(item.note);
       engine.noteOff(item.note);
       window.setTimeout(updateVoiceCount, 120);
     };
     key.addEventListener('pointerup', release);
     key.addEventListener('pointercancel', release);
-    key.addEventListener('lostpointercapture', () => { key.classList.remove('active'); engine.noteOff(item.note); });
+    key.addEventListener('lostpointercapture', () => { key.classList.remove('active'); heldKeys.delete(item.note); engine.noteOff(item.note); });
     keyboard.append(key);
   }
 }
@@ -213,6 +222,7 @@ function renderWavImportState(state) {
     $('sampleStatus').textContent = 'WAV IMPORT IN PROGRESS';
   } else if (state.status === 'audition-ready') {
     sampleInfo = state.info;
+    auditionMode = true;
     $('sampleName').textContent = state.info.name.toUpperCase().slice(0, 28);
     $('sampleChannels').textContent = String(state.info.channels);
     $('sampleRate').textContent = state.info.sampleRate + ' HZ';
@@ -227,6 +237,7 @@ function renderWavImportState(state) {
     setAudioState(true);
     showPage('performance');
   } else if (state.status === 'bank-ready') {
+    auditionMode = false;
     $('sampleStatus').textContent = 'SAMPLE BANK · ' + state.mappedTotal + ' / ' + (objectGraph?.samples.length || '?') + ' FILES MAPPED';
     $('sampleName').textContent = 'BANK FILES INDEXED';
     $('sampleChannels').textContent = 'LAZY';
@@ -278,22 +289,24 @@ $('importBankButton').addEventListener('click', () => { graphFile.value = ''; gr
 wavFile.addEventListener('change', onWavFileChange);
 graphFile.addEventListener('change', onWavFileChange);
 $('volumeSelect').addEventListener('change', event => {
+  auditionMode = false;
   selectedVolume = Number(event.target.value);
   selectedPerformance = objectGraph.volumes[selectedVolume].performances[0] ?? 0;
   selectedPart = objectGraph.performances[selectedPerformance]?.parts[0]?.[0] ?? 1;
   renderGraphSelectors();
 });
 $('performanceSelect').addEventListener('change', event => {
+  auditionMode = false;
   selectedPerformance = Number(event.target.value);
   selectedPart = objectGraph.performances[selectedPerformance]?.parts[0]?.[0] ?? 1;
   renderGraphSelectors();
 });
-$('partSelect').addEventListener('change', event => { selectedPart = Number(event.target.value); renderGraphSelectors(); });
+$('partSelect').addEventListener('change', event => { auditionMode = false; selectedPart = Number(event.target.value); renderGraphSelectors(); });
 $('audioButton').addEventListener('click', async () => {
   try { await engine.ensureAudio(); setAudioState(true); $('audioButton').textContent = 'AUDIO ENABLED'; }
   catch (error) { setMessage(error.message); }
 });
-$('stopButton').addEventListener('click', () => { engine.stopAll(); updateVoiceCount(); document.querySelectorAll('.key.active').forEach(key => key.classList.remove('active')); });
+$('stopButton').addEventListener('click', () => { heldKeys.clear(); engine.stopAll(); updateVoiceCount(); document.querySelectorAll('.key.active').forEach(key => key.classList.remove('active')); });
 $('rootKey').addEventListener('input', event => {
   engine.rootKey = Number(event.target.value);
   $('rootValue').textContent = noteName(engine.rootKey);
