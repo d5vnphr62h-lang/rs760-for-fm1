@@ -1,0 +1,51 @@
+name: Deploy S-760 PR #29 mobile preview
+
+on:
+  push:
+    branches:
+      - fix/s760-responsive-viewport-layout-2026-12-26
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: s760-pr29-pages-preview
+  cancel-in-progress: true
+
+jobs:
+  deploy-preview:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Check out Alpha site as the stable root
+        uses: actions/checkout@v4
+        with:
+          ref: work/s760-virtual-instrument-alpha-0.1
+
+      - name: Check out PR #29 preview source
+        uses: actions/checkout@v4
+        with:
+          ref: fix/s760-responsive-viewport-layout-2026-12-26
+          path: .preview-source
+
+      - name: Add PR #29 under a separate preview path
+        run: |
+          mkdir -p web/pr-29-preview
+          cp -R .preview-source/web/. web/pr-29-preview/
+          rm -rf .preview-source
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload site artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./web
+
+      - name: Deploy site with PR #29 preview
+        id: deployment
+        uses: actions/deploy-pages@v4

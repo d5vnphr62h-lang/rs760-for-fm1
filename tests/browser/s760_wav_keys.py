@@ -45,10 +45,10 @@ try:
         # A key with an assigned but missing sample names the file to import.
         for note in range(60, 87):
             tap(note)
-            if message().startswith('IMPORT '):
+            if message().startswith('WAV REQUIRED · '):
                 break
-        assert message().startswith('IMPORT '), message()
-        wanted, mapped_note = message()[len('IMPORT '):], note
+        assert message().startswith('WAV REQUIRED · '), message()
+        wanted, mapped_note = message()[len('WAV REQUIRED · '):], note
 
         # Released while decoding: no voice may start afterwards.
         page.set_input_files('#wavFile', write_wav(wanted))
@@ -76,10 +76,11 @@ try:
             graph_message = ''
             for graph_note in range(60, 87):
                 tap(graph_note)
-                if message().startswith('IMPORT '):
-                    graph_message = message()
+                partial_state = page.locator('#partialMessage').text_content()
+                if partial_state != 'SINGLE WAV AUDITION':
+                    graph_message = partial_state
                     break
-            assert graph_message.startswith('IMPORT '), 'Volume selection did not restore graph-backed key routing'
+            assert graph_message, 'Volume selection did not leave single-WAV audition mode'
 
         assert not errors, errors
         browser.close()

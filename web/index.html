@@ -9,9 +9,8 @@
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
-  <div id="viewport">
-    <div id="rotate-banner">ROTATE TO LANDSCAPE · FM-1 CONTROL SURFACE</div>
-    <div id="stage">
+  <div id="viewport" aria-label="FM-1 instrument viewport">
+  <div id="stage">
       <main class="fm1-chassis" aria-label="M-VAVE FM-1 control surface with Roland S-760 sampler engine">
         <header class="chassis-header">
           <div class="brand-lockup"><span class="brand-mark">FM</span><div><strong>M·VAVE FM-1</strong><small>ROLAND S-760 · VIRTUAL INSTRUMENT</small></div></div>
@@ -20,13 +19,13 @@
 
         <section class="top-deck" aria-label="FM-1 control surface">
           <aside class="left-bank" aria-label="Left encoder bank">
-            <div class="knob-grid">
-              <div class="knob-unit"><span class="knob-label">MASTER</span><div class="knob-cap"><i></i></div></div>
-              <div class="knob-unit"><span class="knob-label">SELECT</span><div class="knob-cap"><i></i></div></div>
-              <div class="knob-unit"><span class="knob-label">BANK</span><div class="knob-cap"><i></i></div></div>
-              <div class="knob-unit"><span class="knob-label">PART</span><div class="knob-cap"><i></i></div></div>
+            <div class="knob-grid left-knob-row">
+              <div class="knob-unit"><span class="knob-label">MASTER</span><button class="knob-cap" type="button" data-encoder="master" aria-label="Master volume, turn to adjust"><i></i></button></div>
+              <div class="knob-unit"><span class="knob-label">SELECT</span><button class="knob-cap" type="button" data-encoder="select" aria-label="Select display page, turn to change"><i></i></button></div>
+              <div class="knob-unit"><span class="knob-label">PRESETS</span><button class="knob-cap" type="button" data-encoder="presets" aria-label="Select performance, turn to change"><i></i></button></div>
+              <div class="knob-unit"><span class="knob-label">ALGORITHM</span><button class="knob-cap" type="button" data-encoder="algorithm" aria-label="Select part or patch, turn to change"><i></i></button></div>
             </div>
-            <div class="oct-row"><span>OCTAVE</span><button type="button" aria-label="Octave down">−</button><button type="button" aria-label="Octave up">+</button></div>
+            <div class="oct-row"><span>OCTAVE</span><button id="octaveDown" type="button" aria-label="Octave down">−</button><output id="octaveValue">0</output><button id="octaveUp" type="button" aria-label="Octave up">+</button></div>
             <div class="side-caption">S-760 CONTROL</div>
           </aside>
 
@@ -84,24 +83,23 @@
           </section>
 
           <aside class="right-bank" aria-label="Right encoder and function bank">
-            <div class="right-knobs">
-              <div class="knob-unit"><span class="knob-label">KNOB 1</span><div class="knob-cap"><i></i></div></div>
-              <div class="knob-unit"><span class="knob-label">KNOB 2</span><div class="knob-cap"><i></i></div></div>
-              <div class="knob-unit"><span class="knob-label">KNOB 3</span><div class="knob-cap"><i></i></div></div>
-              <div class="knob-unit"><span class="knob-label">KNOB 4</span><div class="knob-cap"><i></i></div></div>
+            <div class="right-knobs knob-row four">
+              <div class="knob-unit"><span class="knob-label">KNOB 1 · ROOT</span><button class="knob-cap" type="button" data-encoder="root" aria-label="Sample root key, turn to adjust"><i></i></button></div>
+              <div class="knob-unit"><span class="knob-label">KNOB 2 · TUNE</span><button class="knob-cap" type="button" data-encoder="tune" aria-label="Fine tune, turn to adjust"><i></i></button></div>
+              <div class="knob-unit"><span class="knob-label">KNOB 3 · VELOCITY</span><button class="knob-cap" type="button" data-encoder="velocity" aria-label="Key velocity, turn to adjust"><i></i></button></div>
+              <div class="knob-unit"><span class="knob-label">KNOB 4 · LOOP</span><button class="knob-cap" type="button" data-encoder="loop" aria-label="Sample loop, turn to toggle"><i></i></button></div>
             </div>
             <div class="function-plate" aria-label="FM-1 function key layout">
-              <span>F1</span><span>F2</span><span>F3</span><span>F4</span>
-              <span>F5</span><span>F6</span><span>F7</span><span>F8</span>
-              <span>F9</span><span>F10</span><span>F11</span><span>F12</span>
+              <button type="button" data-function="fx">FX</button><button type="button" data-function="select">SEL</button><button type="button" data-function="env">ENV</button><button type="button" data-function="lfo">LFO</button><button type="button" data-function="edit">EDIT</button><button type="button" data-function="global">GLO</button>
+              <button type="button" data-function="home">HOME</button><button type="button" data-function="save">SAVE</button><button type="button" data-function="arp">ARP</button><button type="button" data-function="seq">SEQ</button><button type="button" data-function="play-stop">PLAY/STOP</button><button type="button" data-function="rec">REC</button>
             </div>
             <div class="side-caption">FUNCTION / ENCODERS</div>
           </aside>
         </section>
 
-        <section class="keybed-well" aria-label="27 musical keys">
-          <div class="keybed-heading"><span>FM-1 KEYBED</span><span>27 MUSICAL KEYS · MIDI 60–86</span></div>
-          <div class="keyboard" id="keyboard"></div>
+        <section class="keybed-well" aria-label="FM-1 27-key control keyboard">
+          <div class="keybed-heading"><span>FM-1 SILICONE KEYBED</span><span>11 UPPER + 16 LOWER KEYS · MIDI 60–86</span></div>
+          <div class="keybed-inner" id="keyboard"></div>
         </section>
         <footer class="chassis-footer"><span>ROLAND S-760 SAMPLE ENGINE</span><span>27 KEYS · MUSICAL INPUT ONLY</span><span>LOCAL BROWSER AUDIO</span></footer>
         <input id="wavFile" type="file" accept="audio/wav,.wav" hidden>
