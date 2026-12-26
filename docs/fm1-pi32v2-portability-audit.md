@@ -553,3 +553,28 @@ Sections: `.text` 29,752 B; `.ram_text` 2,948 B; `.data` 8 B; `.bss` 16,868 B; `
 **Scope boundary:** this is a successful link of the current S-760 UI/MIDI app slice against the pinned Dinghy platform and memory map. Its `app_audio()` remains deliberately silent; the separately compiled portable PCM engine is not yet integrated into this linked app, and the sample storage/prefetch layer is not present. The link uses the open PI32v2 LLVM package, not the proprietary JieLi toolchain used by upstream `build.py`; it does not produce the installable `.fwsc` package (which also needs the vendor SDK/boot assets). No firmware was flashed. Stack high-water, nested ISR worst-case latency and physical hardware behavior remain unmeasured.
 
 Host validation at the same linked-image HEAD: [run 51883824846](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51883824846) **SUCCESS** (strict C99, deterministic benchmark, ASan/UBSan and formatter regression).
+
+
+### PCM engine target-link probe and pre-integration concurrency gate — 26 Dec 2026
+
+A separate non-executed target link probe was added at `tests/s760_pcm_link_probe.c`. It retains the PCM engine's `init`, ownership-aware Note On, render, handle-based Note Off and active-voice APIs in a dedicated ELF linked with the pinned Dinghy platform and `app.ld`. The probe function is retained by the linker but is **never called by the S-760 app**.
+
+- PI32v2 push link and memory gate: [run 51884153878](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51884153878) **SUCCESS**.
+- Host regression suite: [run 51884137828](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51884137828) **SUCCESS**.
+- PCM link-probe ELF, map, symbol table and disassembly: artifact [17887545086](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51884153878/artifacts/17887545086).
+
+The linked probe has no undefined symbols. Its XIP image extent is 34,932 B versus 32,708 B for the UI/MIDI-only app ELF; RAM, RAMTEXT and POOL remain 16,900 B, 2,948 B and 30,720 B respectively. The target link therefore confirms that the current PCM engine APIs can resolve against the pinned Dinghy platform runtime and fit the present linker regions. It does **not** establish that the engine is integrated into the live app or that rendering meets the real-time budget.
+
+### PCM integration must remain audio-ISR-owned
+
+The pinned `platform.c` startup order is material: it calls `fm1_audio_init()`, starts TIMER5, enables interrupts, and only then calls `app_main()`. The audio ISR can therefore execute before the app's main-loop initialization code. Do not initialize a mutable PCM engine for the first time in `app_main()`; use static initialization or a one-time initialization owned by the first audio callback.
+
+The PCM engine API mutates voice state in `note_on_owned`, `note_off_handle`, `all_notes_off` and `render`. It is not a main-loop/audio-ISR concurrent API. Before live integration:
+1. Make the audio ISR the sole owner of `s760_pcm_engine_t` and per-key voice handles.
+2. Send Note On/Off, channel panic and key-release commands from the main loop through a bounded SPSC command queue; the audio ISR drains it at block start.
+3. Publish a compact aligned 32-bit active-voice snapshot (and, later, active sample-slot mask) from the audio ISR. Do not call `s760_pcm_active_voices()` concurrently from the main loop while the ISR mutates the engine.
+4. Keep each sample descriptor and backing PCM buffer immutable/pinned while any voice or queued command can reference it. Cache eviction must wait for both active voices and pending references to clear.
+5. Replace the current `s760_voices_silent() { return 1; }` placeholder with a gate requiring zero active/releasing voices and an empty command queue before flash erase or backup writes.
+6. Measure worst-case 1–4 voice render time and nested TIMER5/ALNK0 stack use before enabling audible playback.
+
+The current S-760 app still has a silent `app_audio()`; the separate PCM link probe is compile/link evidence only. No PCM note commands, sample buffers or audio rendering have been activated in the firmware app.
