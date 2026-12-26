@@ -25,7 +25,7 @@ try:
             page.set_viewport_size({"width": width, "height": height})
             page.goto(f"http://127.0.0.1:{server.server_port}/index.html")
             page.wait_for_timeout(80)
-            page.wait_for_function("document.querySelector('#stage').style.transform.includes('scale(')", timeout=5000)
+            page.wait_for_function("document.querySelector('#stage').style.transform.includes('scale(') && document.querySelector('#viewport').dataset.scale", timeout=5000)
             rect = page.locator("#stage").evaluate("""el => {
               const r = el.getBoundingClientRect();
               return {left:r.left, top:r.top, right:r.right, bottom:r.bottom,
@@ -41,6 +41,7 @@ try:
                 expected_height = min(height, width * 675 / 1200)
             assert abs(rect["centerX"] - width / 2) <= 1, (width, height, rect)
             assert abs(rect["centerY"] - height / 2) <= 1, (width, height, rect)
+            assert page.locator("#viewport").evaluate("el => getComputedStyle(el).position") == "fixed"
             assert abs(rect["width"] - expected_width) <= 2, (width, height, rect)
             assert abs(rect["height"] - expected_height) <= 2, (width, height, rect)
             assert page.locator(".fm1-chassis").is_visible()

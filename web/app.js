@@ -40,17 +40,20 @@ function cacheDecodedSample(index, buffer) {
 }
 function fitStage() {
   const stage = $('stage');
-  if (!stage) return;
-  // Use the CSS layout viewport (not the visual/physical pixel dimensions).
-  const width = document.documentElement.clientWidth || window.innerWidth;
-  const height = document.documentElement.clientHeight || window.innerHeight;
+  const viewport = $('viewport');
+  if (!stage || !viewport) return;
+  // Measure the visible browser viewport. The grid wrapper centres the
+  // transformed chassis by its centre, independent of Safari's page origin.
+  const visual = window.visualViewport;
+  const width = Math.max(1, visual?.width || document.documentElement.clientWidth || window.innerWidth);
+  const height = Math.max(1, visual?.height || document.documentElement.clientHeight || window.innerHeight);
   const portrait = height > width;
   const availableWidth = portrait ? height : width;
   const availableHeight = portrait ? width : height;
-  const scale = Math.min(availableWidth / 1200, availableHeight / 675);
+  const scale = Math.max(0.1, Math.min(availableWidth / 1200, availableHeight / 675));
   stage.style.transform = (portrait ? 'rotate(90deg) ' : '') + 'scale(' + scale + ')';
-  stage.style.marginTop = '-337.5px';
-  stage.style.marginLeft = '-600px';
+  viewport.dataset.orientation = portrait ? 'portrait' : 'landscape';
+  viewport.dataset.scale = scale.toFixed(4);
 }
 
 function setMessage(message) {
