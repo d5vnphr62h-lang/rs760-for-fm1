@@ -625,3 +625,6 @@ Exact-head target and host validation on `af009676569b05f7018cb754e5855121cea0e2
 - PR target validation: [run 51885362000](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51885362000) **SUCCESS**.
 
 The combined PCM/queue/page-parser/slot-loader probe ELF has no undefined symbols and fits: RAM 17,428 B, POOL 161,696 B, RAMTEXT 2,948 B, XIP extent 35,852 B. The eight buffers are only present in the audit ELF; they are not yet part of the live S-760 app. The live app remains silent, and sample-slot selection, real buffer publication/pinning, cache eviction, audio command dispatch and playback remain unimplemented.
+
+
+Exact current PR HEAD `1b4bd80c13fcbb86fc842522be90ee382b41fc59` was revalidated after the audit-document update: PI32v2 slot-load/PCM/parser/queue link and memory gate [run 51885461642](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51885461642) **SUCCESS**; host parser/packer/PCM/queue suite with benchmark and ASan/UBSan [run 51885461664](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51885461664) **SUCCESS**. The target log confirms `s760_slot_load_link_probe`, the eight `.pool` buffers and the 161,696 B POOL budget in the linked probe ELF.
