@@ -45,6 +45,7 @@ static void test_valid_multi_page(void)
     s760_sample_directory_t out;
     make_valid();
     assert(s760_sample_directory_parse(fixture.bytes, TEST_BYTES, &out) == S760_SAMPLE_DIRECTORY_OK);
+    assert(sizeof out < 20000u); /* bounded caller-owned directory storage */
     assert(out.sample_count == 1u && out.page_count == 2u);
     assert(out.samples[0].sample_id == 42u && out.samples[0].total_frames == 513u);
     assert(out.pages[0].frame_count == 512u && out.pages[1].first_frame == 512u);
