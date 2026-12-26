@@ -51,7 +51,10 @@ export async function importWavFiles(files, {
     onState({ status: 'decoding', file, message: 'DECODING WAV · ' + file.name });
     try {
       if (typeof file.arrayBuffer !== 'function') throw new TypeError('The selected file cannot be read as binary data.');
-      const buffer = await engine.decodeSample(await file.arrayBuffer());
+      const audioReady = engine.ensureAudio();
+      const fileData = file.arrayBuffer();
+      await audioReady;
+      const buffer = await engine.decodeSample(await fileData);
       engine.buffer = buffer;
       const info = {
         duration: buffer.duration,
