@@ -25,30 +25,24 @@ try:
             page.set_viewport_size({"width": width, "height": height})
             page.goto(f"http://127.0.0.1:{server.server_port}/index.html")
             page.wait_for_timeout(80)
-            if height > width:
-                assert page.locator("#viewport").evaluate("el => el.classList.contains('portrait-mode')")
-                assert not page.locator("#stage").is_visible()
-                assert page.locator("#rotate-banner").is_visible()
-                print(f"PASS {width}x{height}: portrait gate shown; miniature chassis hidden")
-                continue
-
             page.wait_for_function("document.querySelector('#stage').style.transform.includes('scale(')", timeout=5000)
             rect = page.locator("#stage").evaluate("""el => {
               const r = el.getBoundingClientRect();
               return {left:r.left, top:r.top, right:r.right, bottom:r.bottom,
                       width:r.width, height:r.height,
                       centerX:r.left+r.width/2, centerY:r.top+r.height/2,
-                      position:getComputedStyle(el).position};
+                      transform:getComputedStyle(el).transform};
             }""")
-            assert rect["position"] == "fixed", (width, height, rect)
-            assert rect["left"] >= -1 and rect["top"] >= -1, (width, height, rect)
-            assert rect["right"] <= width + 1 and rect["bottom"] <= height + 1, (width, height, rect)
+            expected_width = min(width, height * 1200 / 675)
+            expected_height = min(height, width * 675 / 1200)
             assert abs(rect["centerX"] - width / 2) <= 1, (width, height, rect)
             assert abs(rect["centerY"] - height / 2) <= 1, (width, height, rect)
-            assert abs(rect["width"] / rect["height"] - 1200 / 675) < 0.01, (width, height, rect)
+            assert abs(rect["width"] - expected_width) <= 2, (width, height, rect)
+            assert abs(rect["height"] - expected_height) <= 2, (width, height, rect)
             assert page.locator(".fm1-chassis").is_visible()
             assert page.locator("#keyboard .key").count() == 27
-            print(f"PASS {width}x{height}: full chassis {rect['width']:.1f}x{rect['height']:.1f}, centered")
+            print(f"PASS {width}x{height}: rotated/scaled chassis {rect['width']:.1f}x{rect['height']:.1f}, centered")
+
 
         page.set_viewport_size({"width": 844, "height": 390})
         page.goto(f"http://127.0.0.1:{server.server_port}/index.html")
