@@ -78,7 +78,7 @@ jobs:
           test "$(git -C "$upstream" rev-parse HEAD)" = "14cda7a85d867d9fce7fdc1359b811866cad360e"
           mkdir -p "$RUNNER_TEMP/dinghy-target-audit"
           "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -std=gnu99 -Os -ffunction-sections -fno-builtin \
-            -Wall -Wno-unused-function -Ifirmware/hal -Ifirmware/src -Ifirmware/gen \
+            -Wall -Wno-unused-function -I"$upstream/firmware/hal" -I"$upstream/firmware/src" -I"$upstream/firmware/gen" \
             -c "$upstream/firmware/src/dinghy.c" \
             -o "$RUNNER_TEMP/dinghy-target-audit/dinghy-platform.pi32v2.o"
           "$PI32V2_BIN/llvm-nm" -u "$RUNNER_TEMP/dinghy-target-audit/dinghy-platform.pi32v2.o" \
