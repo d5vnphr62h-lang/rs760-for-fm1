@@ -1,10 +1,7 @@
 diff --git a/firmware/src/platform.c b/firmware/src/platform.c
 --- a/firmware/src/platform.c
 +++ b/firmware/src/platform.c
-@@ -488,5 +488,6 @@
-     fm1_timer5_start(isr_timer5, 4);
+@@ -489,2 +489,3 @@
      fm1_guard_lock_top();
 +    S760_PRE_IRQ_INIT();
      fm1_irq_enable_all();
-     app_main();
-     for (;;)
