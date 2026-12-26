@@ -16,6 +16,8 @@ on:
       - "firmware/common/s760_audio_cmd.h"
       - "firmware/common/s760_audio_runtime.c"
       - "firmware/common/s760_audio_runtime.h"
+      - "firmware/common/s760_sample_bank.c"
+      - "firmware/common/s760_sample_bank.h"
       - "firmware/fm1/s760_fm1_irq_critical.h"
       - "firmware/common/s760_sample_page.c"
       - "firmware/common/s760_sample_page.h"
@@ -132,6 +134,26 @@ jobs:
           fi
           echo "S-760 audio runtime compiled for PI32v2; expected PCM/queue references:"
           cat "$RUNNER_TEMP/s760_audio_runtime-undefined-symbols.txt"
+
+      - name: Compile S-760 sample-bank lifecycle for PI32v2
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -std=c99 -Os -ffreestanding \
+            -Wall -Wextra -Werror -Ifirmware/common \
+            -c firmware/common/s760_sample_bank.c \
+            -o "$RUNNER_TEMP/s760_sample_bank.pi32v2.o"
+          "$PI32V2_BIN/llvm-nm" -u "$RUNNER_TEMP/s760_sample_bank.pi32v2.o" \
+            > "$RUNNER_TEMP/s760_sample_bank-undefined-symbols.txt"
+          "$PI32V2_BIN/pi32v2-objdump" -dr "$RUNNER_TEMP/s760_sample_bank.pi32v2.o" \
+            > "$RUNNER_TEMP/s760_sample_bank.pi32v2.disasm"
+          if grep -qE "__u?divdi3|__u?moddi3|__atomic|__sync" "$RUNNER_TEMP/s760_sample_bank-undefined-symbols.txt"; then
+            cat "$RUNNER_TEMP/s760_sample_bank-undefined-symbols.txt"
+            echo "Unexpected arithmetic/atomic helper in S-760 sample-bank object" >&2
+            exit 1
+          fi
+          test -s "$RUNNER_TEMP/s760_sample_bank.pi32v2.disasm"
+          echo "S-760 sample-bank lifecycle compiled for PI32v2."
 
       - name: Compile pinned Dinghy 0.6.1 platform translation unit
         shell: bash
