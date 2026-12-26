@@ -63,7 +63,9 @@ function fitStage() {
 }
 function setMessage(message) {
   $('mainMessage').textContent = message;
+  $('patchMessage').textContent = message;
   $('partialMessage').textContent = message;
+  $('samplePageMessage').textContent = message;
   $('footerStatus').textContent = message;
 }
 function setAudioState(active) {
@@ -123,6 +125,9 @@ async function initializeObjectGraph() {
   } catch (error) {
     $('graphStatus').textContent = `GRAPH UNAVAILABLE: ${error.message}`;
     $('mainMessage').textContent = 'CD-ROM INDEX UNAVAILABLE · CHECK DISK PAGE';
+    $('patchMessage').textContent = 'CD-ROM INDEX UNAVAILABLE · CHECK DISK PAGE';
+    $('partialMessage').textContent = 'CD-ROM INDEX UNAVAILABLE · CHECK DISK PAGE';
+    $('samplePageMessage').textContent = 'CD-ROM INDEX UNAVAILABLE · CHECK DISK PAGE';
     $('footerStatus').textContent = 'INDEX ERROR';
   }
 }
@@ -199,6 +204,7 @@ function showPage(mode) {
 function renderWavImportState(state) {
   const message = state.message || '';
   $('mainMessage').textContent = message;
+  $('patchMessage').textContent = message;
   $('partialMessage').textContent = message;
   $('samplePageMessage').textContent = message;
   $('footerStatus').textContent = message;
