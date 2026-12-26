@@ -1,8 +1,10 @@
 /*
  * PI32v2 compiler-lowering probe for Dinghy 0.6.1 MIDI ring access.
  *
- * This deliberately models only the queue access idiom found in the pinned
- * upstream source. It is not vendored platform code and does not prove
+ * This deliberately models only the queue access idiom found in pinned
+ * upstream Dinghy 0.6.1 (zvenson/dinghy commit
+ * 14cda7a85d867d9fce7fdc1359b811866cad360e, firmware/src/platform.c and
+ * firmware/src/usb.c). It is not vendored platform code and does not prove
  * hardware atomicity, interrupt nesting, or the complete platform build.
  */
 #include <stdint.h>
