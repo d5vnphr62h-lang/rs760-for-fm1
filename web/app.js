@@ -35,7 +35,33 @@ function fitStage() {
   const viewport = $('viewport');
   const stage = $('stage');
   if (!viewport || !stage) return;
-  const scale = Math.min(viewport.clientWidth / 1200, viewport.clientHeight / 675);
+
+  // Safari and Chrome can expose a visual viewport that differs from the
+  // layout viewport (browser chrome, orientation changes, and pinch zoom).
+  // Keep the fixed chassis centered in that actually visible rectangle.
+  const visual = window.visualViewport;
+  if (visual) {
+    viewport.style.left = `${visual.offsetLeft}px`;
+    viewport.style.top = `${visual.offsetTop}px`;
+    viewport.style.right = 'auto';
+    viewport.style.bottom = 'auto';
+    viewport.style.width = `${visual.width}px`;
+    viewport.style.height = `${visual.height}px`;
+  } else {
+    viewport.style.left = '0';
+    viewport.style.top = '0';
+    viewport.style.right = '0';
+    viewport.style.bottom = '0';
+    viewport.style.width = 'auto';
+    viewport.style.height = 'auto';
+  }
+
+  const styles = window.getComputedStyle(viewport);
+  const horizontalPadding = parseFloat(styles.paddingLeft) + parseFloat(styles.paddingRight);
+  const verticalPadding = parseFloat(styles.paddingTop) + parseFloat(styles.paddingBottom);
+  const availableWidth = Math.max(1, viewport.clientWidth - horizontalPadding);
+  const availableHeight = Math.max(1, viewport.clientHeight - verticalPadding);
+  const scale = Math.min(availableWidth / 1200, availableHeight / 675);
   stage.style.transform = `scale(${Math.max(0.1, scale)})`;
 }
 
@@ -231,8 +257,11 @@ async function importWavFiles(files) {
   if (sampleBank.size) showPage('performance');
 }
 fitStage();
-window.addEventListener('resize', fitStage, { passive: true });
-window.addEventListener('orientationchange', () => window.requestAnimationFrame(fitStage), { passive: true });
+const scheduleStageFit = () => window.requestAnimationFrame(fitStage);
+window.addEventListener('resize', scheduleStageFit, { passive: true });
+window.addEventListener('orientationchange', scheduleStageFit, { passive: true });
+window.visualViewport?.addEventListener('resize', scheduleStageFit, { passive: true });
+window.visualViewport?.addEventListener('scroll', scheduleStageFit, { passive: true });
 
 // Render the musical keys before wiring optional controls. A missing optional
 // control must never prevent the FM-1 keyboard from being constructed.
