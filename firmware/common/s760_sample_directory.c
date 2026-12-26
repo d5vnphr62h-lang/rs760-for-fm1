@@ -1,7 +1,6 @@
 #include "s760_sample_directory.h"
 
 #include <limits.h>
-#include <string.h>
 
 static uint16_t read_u16(const uint8_t *p)
 {
@@ -12,6 +11,52 @@ static uint32_t read_u32(const uint8_t *p)
 {
     return (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
            ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+
+static int8_t read_i8(const uint8_t *p)
+{
+    int value = (int)p[0];
+    if (value >= 128) value -= 256;
+    return (int8_t)value;
+}
+
+static void decode_sample(const uint8_t *e, s760_sample_directory_sample_t *s)
+{
+    s->sample_id = read_u32(e);
+    s->first_page_index = read_u32(e + 4u);
+    s->sample_page_count = read_u32(e + 8u);
+    s->total_frames = read_u32(e + 12u);
+    s->sample_rate_hz = read_u32(e + 16u);
+    s->loop_start = read_u32(e + 20u);
+    s->loop_end = read_u32(e + 24u);
+    s->root_key = e[28];
+    s->fine_tune_cents = read_i8(e + 29u);
+    s->flags = read_u16(e + 30u);
+}
+
+static void decode_page(const uint8_t *e, s760_sample_directory_page_t *pg)
+{
+    pg->sample_id = read_u32(e);
+    pg->page_index = read_u32(e + 4u);
+    pg->first_frame = read_u32(e + 8u);
+    pg->storage_offset = read_u32(e + 12u);
+    pg->frame_count = read_u16(e + 16u);
+    pg->reserved = read_u16(e + 18u);
+    pg->payload_bytes = read_u32(e + 20u);
+    pg->payload_crc32 = read_u32(e + 24u);
+}
+
+static const uint8_t *sample_entry(const uint8_t *p, uint32_t i)
+{
+    return p + S760_SAMPLE_DIRECTORY_HEADER_BYTES +
+           i * S760_SAMPLE_DIRECTORY_SAMPLE_ENTRY_BYTES;
+}
+
+static const uint8_t *page_entry(const uint8_t *p, uint16_t sample_count, uint32_t i)
+{
+    return p + S760_SAMPLE_DIRECTORY_HEADER_BYTES +
+           (uint32_t)sample_count * S760_SAMPLE_DIRECTORY_SAMPLE_ENTRY_BYTES +
+           i * S760_SAMPLE_DIRECTORY_PAGE_ENTRY_BYTES;
 }
 
 uint32_t s760_sample_directory_crc32(const void *bytes, size_t length)
@@ -41,10 +86,9 @@ s760_sample_directory_result_t s760_sample_directory_parse(
     const void *bytes, size_t length, s760_sample_directory_t *output)
 {
     const uint8_t *p = (const uint8_t *)bytes;
-    s760_sample_directory_t parsed;
     uint16_t sample_count, sample_entry_bytes;
     uint32_t page_count, directory_bytes, expected_bytes, expected_first_page = 0u;
-    uint32_t i, j, page_cursor = 0u;
+    uint32_t i, j, k;
 
     if (bytes == NULL || output == NULL)
         return S760_SAMPLE_DIRECTORY_ERR_ARGUMENT;
@@ -78,89 +122,81 @@ s760_sample_directory_result_t s760_sample_directory_parse(
             length - S760_SAMPLE_DIRECTORY_HEADER_BYTES) != read_u32(p + 20u))
         return S760_SAMPLE_DIRECTORY_ERR_CRC;
 
-    memset(&parsed, 0, sizeof parsed);
-    parsed.sample_count = sample_count;
-    parsed.page_count = page_count;
-
+    /* Pass 1: validate sample metadata and require a contiguous page-table
+     * partition. No large temporary directory is placed on the target stack. */
     for (i = 0u; i < sample_count; ++i) {
-        const uint8_t *e = p + S760_SAMPLE_DIRECTORY_HEADER_BYTES +
-            i * S760_SAMPLE_DIRECTORY_SAMPLE_ENTRY_BYTES;
-        s760_sample_directory_sample_t *s = &parsed.samples[i];
-        uint16_t flags = read_u16(e + 30u);
-        s->sample_id = read_u32(e);
-        s->first_page_index = read_u32(e + 4u);
-        s->sample_page_count = read_u32(e + 8u);
-        s->total_frames = read_u32(e + 12u);
-        s->sample_rate_hz = read_u32(e + 16u);
-        s->loop_start = read_u32(e + 20u);
-        s->loop_end = read_u32(e + 24u);
-        s->root_key = e[28];
-        s->fine_tune_cents = (int8_t)e[29];
-        s->flags = flags;
-
-        if (s->sample_id == 0u || (i != 0u &&
-            parsed.samples[i - 1u].sample_id >= s->sample_id) ||
-            s->total_frames == 0u || s->sample_rate_hz == 0u ||
-            s->sample_rate_hz > 192000u || s->root_key > 127u ||
-            s->fine_tune_cents < -100 || s->fine_tune_cents > 100 ||
-            (flags & (uint16_t)~S760_SAMPLE_DIRECTORY_FLAG_LOOP) != 0u ||
-            s->sample_page_count == 0u)
+        s760_sample_directory_sample_t s;
+        decode_sample(sample_entry(p, i), &s);
+        if (s.sample_id == 0u || s.total_frames == 0u ||
+            s.sample_rate_hz == 0u || s.sample_rate_hz > 192000u ||
+            s.root_key > 127u || s.fine_tune_cents < -100 ||
+            s.fine_tune_cents > 100 ||
+            (s.flags & (uint16_t)~S760_SAMPLE_DIRECTORY_FLAG_LOOP) != 0u ||
+            s.sample_page_count == 0u)
             return S760_SAMPLE_DIRECTORY_ERR_SAMPLE;
-        if (expected_first_page > page_count ||
-            s->first_page_index != expected_first_page ||
-            s->sample_page_count > page_count - expected_first_page)
-            return S760_SAMPLE_DIRECTORY_ERR_SAMPLE;
-        if ((flags & S760_SAMPLE_DIRECTORY_FLAG_LOOP) != 0u) {
-            if (s->loop_start >= s->loop_end || s->loop_end > s->total_frames)
+        if (i != 0u) {
+            s760_sample_directory_sample_t previous;
+            decode_sample(sample_entry(p, i - 1u), &previous);
+            if (previous.sample_id >= s.sample_id)
                 return S760_SAMPLE_DIRECTORY_ERR_SAMPLE;
-        } else if (s->loop_start != 0u || s->loop_end != 0u) {
+        }
+        if (expected_first_page > page_count ||
+            s.first_page_index != expected_first_page ||
+            s.sample_page_count > page_count - expected_first_page)
+            return S760_SAMPLE_DIRECTORY_ERR_SAMPLE;
+        if ((s.flags & S760_SAMPLE_DIRECTORY_FLAG_LOOP) != 0u) {
+            if (s.loop_start >= s.loop_end || s.loop_end > s.total_frames)
+                return S760_SAMPLE_DIRECTORY_ERR_SAMPLE;
+        } else if (s.loop_start != 0u || s.loop_end != 0u) {
             return S760_SAMPLE_DIRECTORY_ERR_SAMPLE;
         }
-        expected_first_page += s->sample_page_count;
+        expected_first_page += s.sample_page_count;
     }
     if (expected_first_page != page_count)
         return S760_SAMPLE_DIRECTORY_ERR_SAMPLE;
 
+    /* Pass 2: validate each page's local fields and storage arithmetic. */
     for (i = 0u; i < page_count; ++i) {
-        const uint8_t *e = p + S760_SAMPLE_DIRECTORY_HEADER_BYTES +
-            (uint32_t)sample_count * S760_SAMPLE_DIRECTORY_SAMPLE_ENTRY_BYTES +
-            i * S760_SAMPLE_DIRECTORY_PAGE_ENTRY_BYTES;
-        s760_sample_directory_page_t *pg = &parsed.pages[i];
-        pg->sample_id = read_u32(e);
-        pg->page_index = read_u32(e + 4u);
-        pg->first_frame = read_u32(e + 8u);
-        pg->storage_offset = read_u32(e + 12u);
-        pg->frame_count = read_u16(e + 16u);
-        pg->reserved = read_u16(e + 18u);
-        pg->payload_bytes = read_u32(e + 20u);
-        pg->payload_crc32 = read_u32(e + 24u);
-        if (pg->frame_count == 0u || pg->frame_count > 512u ||
-            pg->reserved != 0u || pg->payload_bytes != (uint32_t)pg->frame_count * 2u ||
-            pg->storage_offset > UINT32_MAX - pg->payload_bytes)
+        s760_sample_directory_page_t pg;
+        decode_page(page_entry(p, sample_count, i), &pg);
+        if (pg.frame_count == 0u || pg.frame_count > 512u ||
+            pg.reserved != 0u || pg.payload_bytes != (uint32_t)pg.frame_count * 2u ||
+            pg.storage_offset > UINT32_MAX - pg.payload_bytes)
             return S760_SAMPLE_DIRECTORY_ERR_PAGE;
     }
 
+    /* Pass 3: validate ownership, sequential indices, complete frame coverage,
+     * and non-overlapping storage extents. All arithmetic is bounded above. */
     for (i = 0u; i < sample_count; ++i) {
-        const s760_sample_directory_sample_t *s = &parsed.samples[i];
+        s760_sample_directory_sample_t s;
         uint32_t next_frame = 0u;
-        for (j = 0u; j < s->sample_page_count; ++j) {
-            const s760_sample_directory_page_t *pg =
-                &parsed.pages[s->first_page_index + j];
-            if (next_frame > s->total_frames ||
-                pg->sample_id != s->sample_id || pg->page_index != j ||
-                pg->first_frame != next_frame ||
-                pg->frame_count > s->total_frames - next_frame)
+        decode_sample(sample_entry(p, i), &s);
+        for (j = 0u; j < s.sample_page_count; ++j) {
+            s760_sample_directory_page_t pg;
+            decode_page(page_entry(p, sample_count, s.first_page_index + j), &pg);
+            if (next_frame > s.total_frames ||
+                pg.sample_id != s.sample_id || pg.page_index != j ||
+                pg.first_frame != next_frame ||
+                pg.frame_count > s.total_frames - next_frame)
                 return S760_SAMPLE_DIRECTORY_ERR_PAGE;
-            next_frame += pg->frame_count;
-            for (page_cursor = 0u; page_cursor < s->first_page_index + j; ++page_cursor) {
-                if (storage_ranges_overlap(pg, &parsed.pages[page_cursor]))
+            next_frame += pg.frame_count;
+            for (k = 0u; k < s.first_page_index + j; ++k) {
+                s760_sample_directory_page_t previous;
+                decode_page(page_entry(p, sample_count, k), &previous);
+                if (storage_ranges_overlap(&pg, &previous))
                     return S760_SAMPLE_DIRECTORY_ERR_STORAGE;
             }
         }
-        if (next_frame != s->total_frames)
+        if (next_frame != s.total_frames)
             return S760_SAMPLE_DIRECTORY_ERR_PAGE;
     }
 
-    *output = parsed;
+    /* Pass 4: publish only after every check succeeds. */
+    output->sample_count = sample_count;
+    output->page_count = page_count;
+    for (i = 0u; i < sample_count; ++i)
+        decode_sample(sample_entry(p, i), &output->samples[i]);
+    for (i = 0u; i < page_count; ++i)
+        decode_page(page_entry(p, sample_count, i), &output->pages[i]);
     return S760_SAMPLE_DIRECTORY_OK;
 }
