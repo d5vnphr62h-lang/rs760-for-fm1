@@ -52,4 +52,19 @@ uint32_t s760_audio_runtime_active_voices(const s760_audio_runtime_t *runtime);
 uint32_t s760_audio_runtime_active_sample_mask(const s760_audio_runtime_t *runtime);
 int s760_audio_runtime_queue_empty(const s760_audio_runtime_t *runtime);
 
+/* Quiescent slot replacement. The caller supplies an IRQ exclusion pair:
+ * enter must prevent the audio ISR from running until exit is called. The
+ * main-loop producer must call this synchronously (no other producer may run).
+ * The replacement descriptor and its PCM bytes remain caller-owned and must
+ * stay immutable until a later successful replacement. Returns 1 on publish,
+ * 0 while queued commands or active voices still reference the slot, -1 on
+ * invalid input. */
+typedef uint32_t (*s760_audio_critical_enter_fn)(void *context);
+typedef void (*s760_audio_critical_exit_fn)(void *context, uint32_t state);
+int s760_audio_runtime_replace_slot_quiescent(
+    s760_audio_runtime_t *runtime, uint16_t slot,
+    const s760_pcm_sample_t *sample,
+    s760_audio_critical_enter_fn enter_critical,
+    s760_audio_critical_exit_fn exit_critical, void *context);
+
 #endif

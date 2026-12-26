@@ -151,6 +151,33 @@ int s760_audio_runtime_render(s760_audio_runtime_t *r, int32_t *out, uint32_t fr
     return result;
 }
 
+int s760_audio_runtime_replace_slot_quiescent(
+    s760_audio_runtime_t *r, uint16_t slot, const s760_pcm_sample_t *sample,
+    s760_audio_critical_enter_fn enter_critical,
+    s760_audio_critical_exit_fn exit_critical, void *context)
+{
+    uint32_t state, slot_bit;
+    int result = 0;
+    if (r == NULL || !r->initialized || slot >= S760_AUDIO_RUNTIME_SLOTS ||
+        sample == NULL || !s760_pcm_sample_valid(sample) ||
+        enter_critical == NULL || exit_critical == NULL)
+        return -1;
+
+    /* Exclude the ISR while checking the last completed voice snapshot and
+     * queue. The caller is the sole main-loop producer, so no enqueue can race
+     * this synchronous transaction. */
+    state = enter_critical(context);
+    slot_bit = UINT32_C(1) << slot;
+    if (r->queue.read_index == r->queue.write_index &&
+        r->queue.panic_pending == 0u &&
+        (r->active_sample_mask_snapshot & slot_bit) == 0u) {
+        r->slots[slot] = sample;
+        result = 1;
+    }
+    exit_critical(context, state);
+    return result;
+}
+
 uint32_t s760_audio_runtime_active_voices(const s760_audio_runtime_t *r)
 {
     return r == NULL ? 0u : r->active_voice_snapshot;
