@@ -311,3 +311,17 @@ CI run `50882931263` passed the updated app-level restore-stop test along with a
 The existing Library file `Roland_S760_FM1_Companion_Player_v1.html` is a standalone Web Audio sample player/library inspector. Its connection panel explicitly says it does not receive real FM-1 MIDI controls and does not write samples to the controller. It requests WebMIDI with `sysex:false`, and notes that iOS Chrome generally lacks WebMIDI support. It is not a host-side implementation of the Dinghy backup protocol.
 
 A future sample-bank uploader must request SysEx access and be validated on the actual iPhone/iOS/browser path. If WebMIDI SysEx is unavailable, the host transfer needs a native CoreMIDI companion app or a separately tested Android/desktop host. Do not claim iPhone sample transfer from the current player.
+
+
+## 18. LCD-idle MIDI burst validation and queue-overflow boundary (26 Dec 2026)
+
+The app-level host test now fills its 64-entry **test fixture** receive queue and calls s760_lcd_idle(). It verifies that the callback drains all 64 queued test messages, records the final channel/note, and leaves screen_dirty set. The test is included in the exact-head CI validation:
+- push run 51871210742: success;
+- pull-request run 51871220042: success;
+- tested commit: 8c7c00a8201f3ed69dab9cb1bb3428479248cab6.
+
+**Important boundary:** 64 is only the capacity of the host test fixture. It is not asserted to be Dinghy's real MIDI queue capacity. The public Dinghy 0.6.1 API contract documents that USB-MIDI and FM-1 TRS MIDI IN share a queue, that midi_get() drains it, and that LCD_IDLE is repeatedly called while LCD DMA waits. It does not specify the queue depth, overflow policy, drop counter, or producer/consumer synchronization details. Therefore this test proves app callback drain behavior against a bounded mock, not platform queue overflow handling or losslessness under physical MIDI load.
+
+**Next evidence required before a platform-overflow test can be specified:** inspect the exact pinned Dinghy 0.6.1 queue implementation (USB producer, TRS producer, ring indices, capacity, full-queue branch and synchronization). Then mirror those semantics in a host fixture or compile the real queue code under a host shim. Until then, do not claim a real queue-overflow test or MIDI-through-redraw stress validation. Physical USB/TRS MIDI traffic during LCD DMA remains a separate hardware test.
+
+No platform source was copied or vendored, no queue implementation was changed, no licensing decision was made, and no firmware was flashed.
