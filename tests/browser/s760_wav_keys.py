@@ -66,6 +66,20 @@ try:
         for note in range(60, 87):
             tap(note)
         assert page.evaluate('__starts') - before == 27
+
+        # Selecting a different Volume must leave single-WAV audition and restore graph routing.
+        volume = page.locator('#volumeSelect')
+        if volume.locator('option').count() > 1:
+            volume.select_option(index=1)
+            page.wait_for_timeout(100)
+            graph_message = ''
+            for graph_note in range(60, 87):
+                tap(graph_note)
+                if message().startswith('IMPORT '):
+                    graph_message = message()
+                    break
+            assert graph_message.startswith('IMPORT '), 'Volume selection did not restore graph-backed key routing'
+
         assert not errors, errors
         browser.close()
 finally:
