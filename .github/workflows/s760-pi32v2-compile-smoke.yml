@@ -81,6 +81,26 @@ jobs:
           test -s "$RUNNER_TEMP/s760_midi_queue_target_probe.pi32v2.disasm"
           echo "Queue access idiom compiled. This probe is not a hardware atomicity proof."
 
+      - name: Compile S-760 audio runtime dispatcher for PI32v2
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -std=c99 -Os -ffreestanding \
+            -Wall -Wextra -Werror -Ifirmware/common \
+            -c firmware/common/s760_audio_runtime.c \
+            -o "$RUNNER_TEMP/s760_audio_runtime.pi32v2.o"
+          "$PI32V2_BIN/llvm-nm" -u "$RUNNER_TEMP/s760_audio_runtime.pi32v2.o" \
+            > "$RUNNER_TEMP/s760_audio_runtime-undefined-symbols.txt"
+          "$PI32V2_BIN/pi32v2-objdump" -dr "$RUNNER_TEMP/s760_audio_runtime.pi32v2.o" \
+            > "$RUNNER_TEMP/s760_audio_runtime.pi32v2.disasm"
+          if grep -qE "__u?divdi3|__u?moddi3|__atomic|__sync" "$RUNNER_TEMP/s760_audio_runtime-undefined-symbols.txt"; then
+            cat "$RUNNER_TEMP/s760_audio_runtime-undefined-symbols.txt"
+            echo "Unexpected arithmetic/atomic helper in S-760 audio runtime object" >&2
+            exit 1
+          fi
+          echo "S-760 audio runtime compiled for PI32v2; expected PCM/queue references:"
+          cat "$RUNNER_TEMP/s760_audio_runtime-undefined-symbols.txt"
+
       - name: Compile pinned Dinghy 0.6.1 platform translation unit
         shell: bash
         run: |
