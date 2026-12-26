@@ -13,6 +13,9 @@ on:
       - "tests/s760_audio_cmd_test.c"
       - "firmware/common/s760_audio_cmd.c"
       - "firmware/common/s760_audio_cmd.h"
+      - "firmware/common/s760_sample_page.c"
+      - "firmware/common/s760_sample_page.h"
+      - "tests/s760_sample_page_test.c"
       - "tests/s760_format_test.c"
       - "tests/run_s760_pcm_tests.sh"
       - "firmware/fm1/s760_fm1_app.c"
@@ -203,6 +206,12 @@ jobs:
             -o "$RUNNER_TEMP/dinghy-target-audit/s760-pcm-link-probe.pi32v2.o"
           "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -std=gnu99 -Os -ffunction-sections -fno-builtin \
             -Wall -Wno-unused-function -Ifirmware/common \
+            -c firmware/common/s760_sample_page.c \
+            -o "$RUNNER_TEMP/dinghy-target-audit/s760-sample-page.pi32v2.o"
+          "$PI32V2_BIN/pi32v2-objdump" -dr "$RUNNER_TEMP/dinghy-target-audit/s760-sample-page.pi32v2.o" \
+            > "$RUNNER_TEMP/dinghy-target-audit/s760-sample-page.pi32v2.disasm"
+          "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -std=gnu99 -Os -ffunction-sections -fno-builtin \
+            -Wall -Wno-unused-function -Ifirmware/common \
             -c firmware/common/s760_audio_cmd.c \
             -o "$RUNNER_TEMP/dinghy-target-audit/s760-audio-cmd.pi32v2.o"
           "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -std=gnu99 -Os -ffunction-sections -fno-builtin \
@@ -227,6 +236,7 @@ jobs:
             "$RUNNER_TEMP/dinghy-target-audit/fm1_isr.pi32v2.o" \
             "$RUNNER_TEMP/dinghy-target-audit/s760-app-platform.pi32v2.o" \
             "$RUNNER_TEMP/s760_pcm.pi32v2.o" \
+            "$RUNNER_TEMP/dinghy-target-audit/s760-sample-page.pi32v2.o" \
             "$RUNNER_TEMP/dinghy-target-audit/s760-pcm-link-probe.pi32v2.o" \
             "$RUNNER_TEMP/dinghy-target-audit/s760-audio-cmd.pi32v2.o" \
             "$RUNNER_TEMP/dinghy-target-audit/s760-audio-cmd-link-probe.pi32v2.o" \
@@ -240,7 +250,7 @@ jobs:
           fi
           "$PI32V2_BIN/llvm-nm" -n "$RUNNER_TEMP/dinghy-target-audit/s760-pcm-link-probe.pi32v2.elf" \
             > "$RUNNER_TEMP/dinghy-target-audit/s760-pcm-link-probe-symbols.txt"
-          grep -E "s760_pcm_(init|note_on_owned|render|note_off_handle|active_voices)|s760_pcm_link_probe|s760_audio_cmd_(queue_reset|push|pop|take_panic)|s760_audio_cmd_link_probe" \
+          grep -E "s760_pcm_(init|note_on_owned|render|note_off_handle|active_voices)|s760_pcm_link_probe|s760_sample_page_parse|s760_audio_cmd_(queue_reset|push|pop|take_panic)|s760_audio_cmd_link_probe" \
             "$RUNNER_TEMP/dinghy-target-audit/s760-pcm-link-probe-symbols.txt"
           "$PI32V2_BIN/pi32v2-objdump" -h "$RUNNER_TEMP/dinghy-target-audit/s760-pcm-link-probe.pi32v2.elf" \
             > "$RUNNER_TEMP/dinghy-target-audit/s760-pcm-link-probe-sections.txt"
