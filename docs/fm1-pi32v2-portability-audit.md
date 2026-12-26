@@ -597,3 +597,6 @@ The target queue object has no undefined symbols. Disassembly shows the 8-byte s
 The PCM+queue link-probe ELF uses 17,428 B RAM (including 528 B for the queue), 30,720 B POOL, 2,948 B RAMTEXT and a 35,252 B XIP image extent. All regions remain within the pinned Dinghy linker-script budgets.
 
 This queue is a tested building block only. It is not yet connected to `app_audio()`, local-key routing, MIDI receive routing or sample-slot ownership. The app remains silent. The audio ISR must own the PCM engine and key voice handles; main-loop code must only enqueue commands. The app's flash-write silence gate remains a placeholder until active-voice snapshots, queue-empty checks and sample-buffer pinning are implemented.
+
+
+Exact current PR HEAD `6fc874c73b42c26702b7d4d3c155d0e5809680b6` was revalidated after the audit-document update: PI32v2 target workflow [run 51884651017](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51884651017) **SUCCESS** and host workflow [run 51884651020](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51884651020) **SUCCESS**. The target code/queue disassembly evidence is from code HEAD `ee53cef7e11c0f0582ef7641f0e814c294fff9fb`; the later change to `6fc...` was documentation only.
