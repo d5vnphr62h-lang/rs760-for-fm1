@@ -373,29 +373,39 @@ function adjustEncoder(name, direction) {
 document.querySelectorAll('[data-encoder]').forEach(knob => {
   let lastY = 0;
   let remainder = 0;
-  knob.addEventListener('pointerdown', event => {
-    event.preventDefault();
-    lastY = event.clientY;
-    remainder = 0;
-    knob.setPointerCapture?.(event.pointerId);
-    knob.dataset.active = 'true';
-  });
-  knob.addEventListener('pointermove', event => {
-    if (!knob.hasPointerCapture?.(event.pointerId)) return;
+  let activePointer = null;
+  const move = event => {
+    if (activePointer !== event.pointerId) return;
     remainder += lastY - event.clientY;
     lastY = event.clientY;
-    const steps = Math.trunc(remainder / 5);
+    const steps = Math.trunc(remainder / 3);
     if (steps) {
-      remainder -= steps * 5;
+      remainder -= steps * 3;
       adjustEncoder(knob.dataset.encoder, steps);
+      const angle = Math.max(-135, Math.min(135, Number(knob.dataset.angle || 0) + steps * 5));
+      knob.dataset.angle = String(angle);
+      const marker = knob.querySelector('i');
+      if (marker) marker.style.transform = `rotate(${angle}deg)`;
     }
-  });
+  };
   const finish = event => {
-    if (knob.hasPointerCapture?.(event.pointerId)) knob.releasePointerCapture(event.pointerId);
+    if (activePointer !== event.pointerId) return;
+    activePointer = null;
+    try { if (knob.hasPointerCapture?.(event.pointerId)) knob.releasePointerCapture(event.pointerId); } catch {}
     delete knob.dataset.active;
   };
+  knob.addEventListener('pointerdown', event => {
+    event.preventDefault();
+    activePointer = event.pointerId;
+    lastY = event.clientY;
+    remainder = 0;
+    knob.dataset.active = 'true';
+    try { knob.setPointerCapture?.(event.pointerId); } catch {}
+  });
+  knob.addEventListener('pointermove', move);
   knob.addEventListener('pointerup', finish);
   knob.addEventListener('pointercancel', finish);
+  knob.addEventListener('lostpointercapture', finish);
   knob.addEventListener('keydown', event => {
     if (['ArrowUp','ArrowRight'].includes(event.key)) { event.preventDefault(); adjustEncoder(knob.dataset.encoder, 1); }
     if (['ArrowDown','ArrowLeft'].includes(event.key)) { event.preventDefault(); adjustEncoder(knob.dataset.encoder, -1); }
@@ -411,12 +421,15 @@ function stopAllNotes() {
 }
 document.querySelectorAll('[data-function]').forEach(button => button.addEventListener('click', () => {
   const action = button.dataset.function;
+  const shortcuts = { fx:'sample', env:'patch', lfo:'partial', arp:'performance', seq:'disk' };
   if (action === 'select') showPage(pageOrder[(pageOrder.indexOf(activePage) + 1) % pageOrder.length]);
   else if (action === 'edit') showPage('patch');
   else if (action === 'global') showPage('system');
   else if (action === 'home') showPage('performance');
   else if (action === 'play-stop') stopAllNotes();
-  else setMessage(`${button.textContent} IS NOT IMPLEMENTED IN THE S-760 ALPHA PLAYER`);
+  else if (shortcuts[action]) showPage(shortcuts[action]);
+  else if (action === 'save') setMessage('SAVE: PATCH EXPORT IS NOT IMPLEMENTED YET');
+  else if (action === 'rec') setMessage('REC: AUDIO RECORDING IS NOT IMPLEMENTED YET');
 }));
 
 $('audioButton').addEventListener('click', async () => {
