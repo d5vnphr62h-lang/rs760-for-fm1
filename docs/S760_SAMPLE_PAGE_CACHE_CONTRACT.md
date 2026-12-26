@@ -130,13 +130,28 @@ Before choosing cache slot count, measure and document:
 
 If the cache cannot guarantee a page is resident before use, underrun remains a supported bounded condition rather than a reason to block the callback.
 
-## 10. Current reference implementation boundary
+## 10. PI32v2 concurrency boundary discovered (adapter still pending)
+
+The pinned Dinghy platform contract says `app_audio()` runs in the audio interrupt, while `app_main()` owns the polling loop. Its rules require sharing through volatile variables with one writer each and explicitly warn that a struct is not an atomic publication unit. The pinned HAL exposes `fm1_irq_off()` and `fm1_irq_on()` in `firmware/hal/fm1_irq.h`.
+
+The next target adapter must therefore establish, and test, this ownership split before runtime integration:
+
+- Main loop is the sole writer of slot identity, load metadata, payload bytes, and state transitions.
+- Audio callback is the sole writer of voice pin/unpin accounting. It may read a page only after observing READY and must retain a valid handle until its final read.
+- Main-loop eviction and generation activation must mask interrupts around the complete pin-count check and slot invalidation; checking pin_count and clearing the slot in separate unprotected operations is unsafe.
+- READY publication must include a compiler-visible publication barrier after payload/metadata writes. The audio side must observe the READY publication before consuming payload bytes.
+- Critical sections must remain bounded and must not include storage I/O, CRC calculation, or payload copying.
+- The target implementation must verify whether the platform/compiler requires any additional memory-ordering primitive beyond the compiler barrier and interrupt masking.
+
+This is a target-specific design requirement, not a claim that the current host model implements volatile publication, interrupt masking, or ISR-safe pin accounting. The host model remains single-threaded. Relevant pinned platform references: [Dinghy RULES.md](https://github.com/zvenson/dinghy/blob/14cda7a85d867d9fce7fdc1359b811866cad360e/docs/RULES.md), [Dinghy API.md](https://github.com/zvenson/dinghy/blob/14cda7a85d867d9fce7fdc1359b811866cad360e/docs/API.md), and [fm1_irq.h](https://github.com/zvenson/dinghy/blob/14cda7a85d867d9fce7fdc1359b811866cad360e/firmware/hal/fm1_irq.h).
+
+## 11. Current reference implementation boundary
 
 `firmware/common/s760_sample_page_cache.c/.h` implements a fixed eight-slot, 1024-byte-per-slot host reference model. It covers reservation/coalescing, token-checked completion, exact-length and CRC validation, pin/unpin handles, explicit eviction, and a conservative generation barrier. It intentionally does not choose an eviction policy or perform storage I/O.
 
 This code is not yet a production cache: state ownership is single-threaded in the model, and the READY publication comment requires a platform-specific bounded synchronization mechanism before concurrent audio consumption. Do not call it ISR-safe or wire it into voices until the concurrency contract is implemented and target-reviewed.
 
-## 11. Required verification before implementation acceptance
+## 12. Required verification before implementation acceptance
 
 ### Host model/tests
 - Exhaustive state-transition tests for EMPTY/LOADING/READY.
@@ -159,6 +174,6 @@ This code is not yet a production cache: state ownership is single-threaded in t
 
 A host model is necessary but does not establish target concurrency safety or real-time performance.
 
-## 12. Explicit non-goals
+## 13. Explicit non-goals
 
 This proposal does not implement a cache, storage backend, DMA path, page scheduler, voice integration, stereo SMT, multi-partial routing, compression, sample-pack conversion, licensed SysEx, iOS transfer, or hardware validation. It does not authorize changing existing S7PG playback semantics.
