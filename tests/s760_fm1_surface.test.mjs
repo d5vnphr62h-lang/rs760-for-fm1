@@ -16,6 +16,19 @@ test('FM-1 surface uses the fixed 1200x675 chassis and central 240px display', (
   assert.match(css, /\.screen-frame\{width:256px;height:256px/);
 });
 
+test('the chassis fitting logic uses the visible viewport and responds to mobile viewport changes', async () => {
+  const app = await readFile(fileURLToPath(new URL('../web/app.js', import.meta.url)), 'utf8');
+  assert.match(html, /name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/);
+  assert.doesNotMatch(html, /maximum-scale=1/);
+  assert.match(app, /window\.visualViewport/);
+  assert.match(app, /visual\.offsetLeft/);
+  assert.match(app, /visual\.offsetTop/);
+  assert.match(app, /availableWidth \/ 1200/);
+  assert.match(app, /availableHeight \/ 675/);
+  assert.match(app, /visualViewport\?\.addEventListener\('resize'/);
+  assert.match(app, /visualViewport\?\.addEventListener\('scroll'/);
+});
+
 test('all six S-760 pages remain reachable inside the display', () => {
   for (const page of ['performance', 'patch', 'partial', 'sample', 'disk', 'system']) {
     assert.match(html, new RegExp('data-page="' + page + '"'));
