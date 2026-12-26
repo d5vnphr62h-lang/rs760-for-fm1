@@ -47,7 +47,7 @@ try:
             tap(note)
             if message().startswith('IMPORT '):
                 break
-        assert message().startswith('IMPORT '), message()
+        assert message().startswith('WAV REQUIRED · '), message()
         wanted, mapped_note = message()[len('IMPORT '):], note
 
         # Released while decoding: no voice may start afterwards.
