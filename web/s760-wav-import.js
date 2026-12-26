@@ -51,7 +51,9 @@ export async function importWavFiles(files, {
     }
   }
 
-  if (wavFiles.length === 1 && mapped.length === 0) {
+  // A single selected WAV is an explicit audition request, even when its
+  // filename matches a CD-ROM sample. Multi-file selection is the bank-mapping path.
+  if (wavFiles.length === 1) {
     const file = wavFiles[0];
     emit({ status: 'decoding', file, message: 'DECODING WAV · ' + file.name });
     try {
