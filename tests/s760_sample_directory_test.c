@@ -93,6 +93,21 @@ static void test_failure_does_not_publish(void)
     for (i = 0u; i < sizeof out; ++i) assert(p[i] == 0xA5u);
 }
 
+static void test_declared_limits(void)
+{
+    s760_sample_directory_t out;
+    make_valid();
+    put16(fixture.bytes + 8u, (uint16_t)(S760_SAMPLE_DIRECTORY_MAX_SAMPLES + 1u));
+    assert(s760_sample_directory_parse(fixture.bytes, TEST_BYTES, &out) == S760_SAMPLE_DIRECTORY_ERR_LIMIT);
+    make_valid();
+    put32(fixture.bytes + 12u, S760_SAMPLE_DIRECTORY_MAX_PAGES + 1u);
+    assert(s760_sample_directory_parse(fixture.bytes, TEST_BYTES, &out) == S760_SAMPLE_DIRECTORY_ERR_LIMIT);
+    make_valid();
+    put32(fixture.bytes + 28u, 1u);
+    seal();
+    assert(s760_sample_directory_parse(fixture.bytes, TEST_BYTES, &out) == S760_SAMPLE_DIRECTORY_ERR_SAMPLE);
+}
+
 int main(void)
 {
     assert(s760_sample_directory_crc32("123456789", 9u) == UINT32_C(0xCBF43926));
