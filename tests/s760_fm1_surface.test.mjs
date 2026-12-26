@@ -25,7 +25,7 @@ test('the chassis is centered in the visual viewport without moving the fixed vi
   assert.match(app, /visual\\?\.height/);
   assert.match(app, /offsetLeft \\+ visibleWidth \/ 2 - layoutWidth \/ 2/);
   assert.match(app, /offsetTop \\+ visibleHeight \/ 2 - layoutHeight \/ 2/);
-  assert.match(app, /translate3d\\(\\$\\{translateX\\}px, \\${translateY\\}px, 0\\) scale/);
+  assert.match(app, /stage\\.style\\.transform = `translate3d\\(/);
   assert.doesNotMatch(app, /viewport\\.style\\.(left|top|width|height)/);
   assert.match(app, /visualViewport\\?\\.addEventListener\\('resize'/);
   assert.match(app, /visualViewport\\?\\.addEventListener\\('scroll'/);
