@@ -109,9 +109,9 @@ jobs:
           cat > "$RUNNER_TEMP/target-headers/string.h" <<'EOF'
           #ifndef S760_TARGET_STRING_H
           #define S760_TARGET_STRING_H
-          void *memset(void *destination, int value, __SIZE_TYPE__ count);
-          void *memcpy(void *destination, const void *source, __SIZE_TYPE__ count);
-          int memcmp(const void *left, const void *right, __SIZE_TYPE__ count);
+          void *memset(void *destination, int value, unsigned count);
+          void *memcpy(void *destination, const void *source, unsigned count);
+          int memcmp(const void *left, const void *right, unsigned count);
           #endif
           EOF
           cat > "$RUNNER_TEMP/dinghy-target-audit/s760_app_unity.c" <<EOF
