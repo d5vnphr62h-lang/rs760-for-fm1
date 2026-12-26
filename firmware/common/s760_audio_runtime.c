@@ -25,7 +25,10 @@ int s760_audio_runtime_init(s760_audio_runtime_t *r, uint32_t rate,
     s760_audio_cmd_queue_reset(&r->queue);
     s760_pcm_init(&r->engine, rate, release_ms);
     for (i = 0u; i < S760_AUDIO_RUNTIME_SLOTS; ++i) r->slots[i] = slots[i];
-    for (i = 0u; i < S760_AUDIO_RUNTIME_KEYS; ++i) r->key_handles[i] = S760_VOICE_HANDLE_INVALID;
+    for (i = 0u; i < S760_AUDIO_RUNTIME_KEYS; ++i) {
+        r->key_handles[i] = S760_VOICE_HANDLE_INVALID;
+        r->key_channels[i] = 0u;
+    }
     r->active_voice_snapshot = 0u;
     r->active_sample_mask_snapshot = 0u;
     r->initialized = 1u;
@@ -90,6 +93,7 @@ static void dispatch(s760_audio_runtime_t *r, const s760_audio_cmd_t *cmd)
         handle = s760_pcm_note_on_owned(&r->engine, r->slots[cmd->sample_slot],
                                         cmd->channel, cmd->note, cmd->velocity, cmd->pan);
         r->key_handles[cmd->key] = handle;
+        r->key_channels[cmd->key] = cmd->channel;
     } else if (cmd->type == S760_AUDIO_CMD_KEY_OFF) {
         if (cmd->key < S760_AUDIO_RUNTIME_KEYS) {
             handle = r->key_handles[cmd->key];
@@ -108,7 +112,8 @@ static void dispatch(s760_audio_runtime_t *r, const s760_audio_cmd_t *cmd)
         {
             uint32_t k;
             for (k = 0u; k < S760_AUDIO_RUNTIME_KEYS; ++k)
-                r->key_handles[k] = S760_VOICE_HANDLE_INVALID;
+                if (r->key_channels[k] == cmd->channel)
+                    r->key_handles[k] = S760_VOICE_HANDLE_INVALID;
         }
     } else if (cmd->type == S760_AUDIO_CMD_ALL_NOTES_OFF_CHANNEL) {
         (void)s760_pcm_all_notes_off_channel(&r->engine, cmd->channel);
