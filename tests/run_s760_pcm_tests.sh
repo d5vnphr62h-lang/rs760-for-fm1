@@ -9,11 +9,12 @@ APP_SILENT_OUT=${TMPDIR:-/tmp}/s760_app_key_test_silent
 PAGE_OUT=${TMPDIR:-/tmp}/s760_sample_page_test
 SLOT_OUT=${TMPDIR:-/tmp}/s760_sample_slot_test
 DIRECTORY_OUT=${TMPDIR:-/tmp}/s760_sample_directory_test
+CACHE_OUT=${TMPDIR:-/tmp}/s760_sample_page_cache_test
 QUEUE_OUT=${TMPDIR:-/tmp}/s760_pcm_queue_test
 BANK_OUT=${TMPDIR:-/tmp}/s760_sample_bank_test
 REQUEST_OUT=${TMPDIR:-/tmp}/s760_sample_load_request_test
 LOADER_OUT=${TMPDIR:-/tmp}/s760_dinghy_slot_loader_test
-trap 'rm -f "$OUT" "$KEY_OUT" "$APP_OUT" "$APP_SILENT_OUT" "$PAGE_OUT" "$SLOT_OUT" "$DIRECTORY_OUT" "$QUEUE_OUT" "$BANK_OUT" "$REQUEST_OUT" "$LOADER_OUT"' EXIT HUP INT TERM
+trap 'rm -f "$OUT" "$KEY_OUT" "$APP_OUT" "$APP_SILENT_OUT" "$PAGE_OUT" "$SLOT_OUT" "$DIRECTORY_OUT" "$CACHE_OUT" "$QUEUE_OUT" "$BANK_OUT" "$REQUEST_OUT" "$LOADER_OUT"' EXIT HUP INT TERM
 $CC $CFLAGS tests/s760_dinghy_slot_loader_test.c firmware/common/s760_sample_bank.c firmware/common/s760_sample_slot.c firmware/common/s760_pcm_queue.c firmware/common/s760_pcm.c firmware/common/s760_sample_load_request.c -o "$LOADER_OUT" -lm
 "$LOADER_OUT"
 $CC $CFLAGS tests/s760_sample_bank_test.c firmware/common/s760_sample_bank.c firmware/common/s760_sample_slot.c -o "$BANK_OUT"
@@ -34,6 +35,8 @@ $CC $CFLAGS tests/s760_sample_slot_test.c firmware/common/s760_sample_slot.c -o 
 "$SLOT_OUT"
 $CC $CFLAGS tests/s760_sample_directory_test.c firmware/common/s760_sample_directory.c -o "$DIRECTORY_OUT"
 "$DIRECTORY_OUT"
+$CC $CFLAGS tests/s760_sample_page_cache_test.c firmware/common/s760_sample_page_cache.c -o "$CACHE_OUT"
+"$CACHE_OUT"
 python3 tests/test_s760_sample_pack.py
 python3 tests/test_s760_pack_parser_parity.py
 python3 tests/test_s760_sample_directory_parity.py
