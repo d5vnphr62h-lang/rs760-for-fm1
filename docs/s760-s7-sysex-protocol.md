@@ -1,0 +1,105 @@
+# S7 SysEx slot-transfer protocol — design and implementation contract
+
+Date: 2026-12-21  
+Protocol: S7 SysEx v1  
+Status: protocol design checkpoint; platform adapter and hardware validation remain open.  
+Scope: offline transfer of complete 16 KiB S-760/FM-1 slot images to the eight approved sample slots only.
+
+## 1. Safety boundary
+
+The wire protocol carries a **logical slot number 0..7**, never a flash address. The firmware platform adapter maps that number to exactly four 4 KiB sectors in the approved range \`0x97000..0xB6FFF\`:
+
+\`slot_address = 0x97000 + slot_index * 0x4000\`
+
+No wire field can select settings (\`0xFC000\`), blobs (\`0xF4000\`), OTA staging (\`0xE0000..0xE4FFF\`), or the unallocated gap. The handler API intentionally exposes \`write_slot(slot, ...)\`, not \`write(address, ...)\`. The adapter must independently range-check \`slot < 8\` and perform readback verification.
+
+The protocol requires the voice engine to report silent before BEGIN and again immediately before COMMIT. The platform write callback must recheck silence before erase. The existing unconditional \`s760_voices_silent()\` placeholder is **not** an acceptable adapter. No flash call is permitted from the audio ISR.
+
+## 2. Wire envelope
+
+Each packet is one complete MIDI SysEx message:
+
+\`F0 7D 53 37 | version | command | session[3] | sequence[2] | slot | offset[3] | raw_length[2] | payload_7bit | crc16[3] | F7\`
+
+All bytes between F0 and F7 are 7-bit safe. Multi-byte integer fields are big-endian groups of 7-bit digits. \`payload_7bit\` uses groups of up to seven raw bytes: one high-bit map byte followed by the seven low-seven-bit bytes. CRC16 is CRC-16/CCITT-FALSE (poly \`0x1021\`, init \`0xFFFF\`, no reflection, xorout 0), calculated over \`version\` through the final encoded payload byte. The CRC itself is represented as three 7-bit digits.
+
+Constants:
+- Manufacturer placeholder: \`0x7D\` (educational/non-commercial SysEx ID; not a production/commercial manufacturer identity).
+- Protocol identifier: ASCII \`S7\` (\`0x53 0x37\`).
+- Version: \`1\`.
+- Session: non-zero 21-bit random identifier.
+- Sequence: 14-bit monotonically increasing per session; no wrap is required for a one-bank transfer.
+- Slot: \`0..7\`; HELLO may use \`0x7F\`.
+- Offset: 21-bit byte offset within one 16 KiB image.
+- Maximum DATA payload: 192 raw bytes (maximum complete packet remains below 256 bytes).
+
+## 3. Commands
+
+| Command | Code | Payload / rules |
+|---|---:|---|
+| HELLO | \`0x01\` | Empty. Checks protocol framing/version and returns ACK. |
+| BEGIN | \`0x02\` | Six raw bytes: image length \`uint16 LE\` (=16384), image CRC32 \`uint32 LE\`. Offset must be zero. Starts one slot transaction. |
+| DATA | \`0x03\` | 1..192 raw image bytes. Offset must equal the next expected byte. |
+| COMMIT | \`0x04\` | Empty; offset must be 16384. Validates image and asks the platform adapter to write/readback the selected slot. |
+| ABORT | \`0x05\` | Empty. Discards the in-RAM staging transaction. |
+| ACK | \`0x70\` | Four raw bytes: status \`uint8\`, accepted offset \`uint24\` big-endian. |
+| NAK | \`0x71\` | Same payload shape; status explains rejection. |
+
+ACK status \`0\` is success; \`1\` is an idempotent duplicate. Error statuses are defined in \`s760_s7_sysex.h\`.
+
+## 4. Transaction and recovery semantics
+
+1. Host validates the complete \`.s7bank\` archive before opening a MIDI port. It checks bank format/version, one-to-eight slots, exact 16 KiB image sizes, outer magic, payload length, payload CRC32, and erased (\`0xFF\`) padding.
+2. HELLO establishes protocol presence. BEGIN is accepted only when the engine is silent, slot is 0..7, the staging buffer is at least 16 KiB, and the declared image length is exactly 16 KiB.
+3. Firmware receives DATA strictly in increasing offset order into a 16 KiB RAM staging buffer. It does not erase flash while receiving. A repeated last DATA frame with the same sequence, offset, length, and bytes is ACKed as a duplicate. Conflicting duplicates, gaps, overlaps, stale sequence numbers, or out-of-range offsets are rejected.
+4. A repeated identical BEGIN is ACKed while the same transaction remains active. A repeated COMMIT after a successful commit is ACKed from a one-entry completed-transaction cache, making lost ACK recovery safe.
+5. COMMIT checks complete length, full-image CRC32, expected outer record magic, payload length, payload CRC32, and all-\`0xFF\` padding. It rechecks voice silence, then calls the slot-only platform callback.
+6. The platform callback must erase/write only the selected four sectors and verify the full image by readback before reporting success. The handler does not accept or calculate a flash address from host input.
+7. On disconnect/reset before COMMIT, no flash erase has occurred; the previous slot image remains intact. The incomplete RAM transaction is discarded on reset or by the platform inactivity timer calling \`s760_s7_abort()\`. Host restarts from BEGIN.
+8. On ABORT, the staging transaction is discarded and flash remains untouched.
+
+**Power-loss limitation:** once COMMIT begins, a power failure during sector erase/program may invalidate the selected slot. The eight-slot map has no spare journal sector in this design, so v1 does not promise preservation of the old contents across power loss during COMMIT. A future dual-bank/journal design would be needed for that stronger guarantee. A host retry can restore the slot after reboot.
+
+## 5. Slot image validation
+
+The transferred image is the existing 16 KiB slot image produced by \`tools/s760_sample_pack.py\`:
+- bytes 0..3: little-endian \`SLOT_MAGIC ^ STORE_MAGIC\` (\`0x64797B00\` for current constants);
+- bytes 4..7: payload length, little-endian, maximum 16,372;
+- bytes 8..11: CRC32 of payload, little-endian;
+- bytes 12..(12+length-1): payload (currently S7PG v1 draft);
+- remaining bytes: \`0xFF\`.
+
+CRC32 uses the same reflected IEEE/zlib algorithm (\`zlib.crc32\`). The host and firmware independently validate it. S7PG playback compatibility is not implied by successful slot transfer.
+
+## 6. Firmware integration contract
+
+The portable core (\`firmware/common/s760_s7_sysex.c\`) owns framing, 7-bit decoding, CRCs, session/sequence validation, staging, record validation, and command state. It has no Dinghy dependency and no direct flash calls.
+
+The target wrapper must provide:
+- a real \`is_silent()\` implementation that includes active voices and release tails;
+- a \`write_slot()\` adapter with a closed slot-index allow-list, sector boundary checks, no settings/blob access, safe IRQ/flash sequencing, and readback verification;
+- a static 16 KiB staging buffer placed in an approved RAM region;
+- MIDI SysEx receive routing outside the audio ISR;
+- timeout policy and a call to \`s760_s7_abort()\` on inactivity timeout/link loss;
+- explicit integration with backup-stop / voice mute before any storage write.
+
+Do not wire the current \`s760_voices_silent()\` placeholder to this API. Do not copy or link Dinghy's GPL-3.0-only \`kit_backup.h\`.
+
+## 7. Host uploader
+
+\`tools/s760_s7_upload.py\` validates \`.s7bank\` before connecting, emits protocol frames, waits for ACK/NAK, retries unacknowledged packets, checks accepted offsets, and transfers slots in bank order. It uses optional \`mido\` + \`python-rtmidi\` for a duplex MIDI port. The uploader is not an iOS browser uploader; the iPhone/WebMIDI limitation remains.
+
+## 8. Test gates
+
+Host tests cover 7-bit packing, frame round trips, CRC rejection, malformed slot images, padding, sequential bounded transfer, duplicate DATA handling, invalid slot rejection, offset rejection, non-silent rejection, corrupted image rejection, and no flash callback on rejected transactions.
+
+Still required before hardware use:
+- connect the firmware handler to the selected Dinghy/Felucca MIDI SysEx receive path;
+- implement and independently audit the slot-only flash adapter;
+- prove actual engine-silence accounting;
+- test timeout, disconnect, reset, and power-loss recovery on a hardware test unit;
+- verify real SysEx transport and MIDI packet limits on the chosen host/interface;
+- assign a production-appropriate SysEx manufacturer ID before non-commercial placeholder \`0x7D\` is replaced for a distributable product;
+- PI32v2 target build, RAM map, flash map and timing validation.
+
+No firmware was flashed, no flash region was allocated, and no GPL helper was copied by this protocol implementation.
