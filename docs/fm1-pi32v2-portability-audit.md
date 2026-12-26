@@ -349,3 +349,12 @@ The first CI attempt for the queue-pressure model failed in the app host test be
 - Exact-head push CI run: `51872832818` — success; strict C99 tests, deterministic benchmark, ASan/UBSan all passed.
 
 The queue-pressure regression now covers USB backpressure, TRS use of the reserved eight entries, one TRS drop at full capacity, LCD-idle draining, and successful retry of the held USB packet. It remains a host model based on the pinned upstream source, not a compiled target-platform integration test.
+
+
+### Follow-up: uint32_t queue-counter rollover regression (26 Dec 2026)
+
+Added `test_dinghy_queue_indices_wrap_uint32()` to the host app integration suite. The fixture starts with an empty ring whose read/write counters are both just below `UINT32_MAX`, enqueues 40 modeled TRS events across producer-counter rollover, verifies unsigned occupancy remains 40, drains through `s760_lcd_idle()`, then reuses wrapped slots with USB-model events and drains again.
+
+This checks the test model's unsigned counter-difference arithmetic and modulo-64 slot reuse across a `uint32_t` rollover. It does **not** establish the real Dinghy implementation's atomicity, ISR interleavings, memory ordering, or behaviour under physical USB/TRS traffic. No upstream GPL platform code is copied or compiled by this fixture.
+
+The exact-head CI result is pending at the time of this documentation update; record the run and result only after GitHub Actions completes.
