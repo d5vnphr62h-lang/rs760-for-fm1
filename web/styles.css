@@ -146,3 +146,19 @@ button{touch-action:manipulation}
   #rotate-banner{display:flex}
   #stage{display:none}
 }
+
+/* FM-1 hardware geometry: 6x2 function pad matrix and split 11/16 key rows. */
+.function-plate{grid-template-columns:repeat(6,1fr);grid-template-rows:repeat(2,38px);gap:8px 7px;padding:12px 10px}
+.keybed-well{padding:10px 12px 12px;gap:7px}
+.keyboard{display:flex;flex-direction:column;gap:5px;border:0;background:transparent;overflow:visible}
+.key-row{position:relative;display:block;flex:1;min-height:0;background:linear-gradient(180deg,#121519,#080a0c);border:1px solid #555d66;border-radius:8px;overflow:hidden}
+.key-row.black-row{flex:1.02}
+.key-row.white-row{flex:1}
+.key{position:absolute;top:3px;bottom:3px;display:flex;align-items:center;justify-content:center;
+  border-radius:9px;cursor:pointer;padding:0 2px;font-size:8px;font-weight:700;
+  letter-spacing:.03em;touch-action:none;user-select:none;-webkit-user-select:none}
+.key.white{height:auto;width:6.25%;background:linear-gradient(180deg,#424951,#252a30 45%,#15191d);
+  border:1px solid #707983;color:#f0f1f2;z-index:1;box-shadow:inset 0 1px #ffffff18,0 2px 3px #0009}
+.key.black{height:auto;width:3.35%;background:linear-gradient(180deg,#0b0d0f,#30363d 48%,#101316);
+  border:1px solid #737b84;color:#f0f1f2;z-index:2;box-shadow:inset 0 1px #ffffff20,0 2px 4px #000b}
+.key.active,.key.white.active,.key.black.active{background:#aeb6bf;color:#111419;box-shadow:inset 0 0 0 2px #f4f5f6}
