@@ -15,7 +15,7 @@ $CC $CFLAGS tests/s760_pcm_test.c firmware/common/s760_pcm.c -o "$OUT" -lm
 "$OUT"
 $CC $CFLAGS tests/s760_key_state_test.c -o "$KEY_OUT"
 "$KEY_OUT"
-$CC $CFLAGS -Wno-unused-function tests/s760_app_key_test.c -o "$APP_OUT"
+$CC $CFLAGS -Wno-unused-function -Ifirmware/common tests/s760_app_key_test.c firmware/common/s760_audio_runtime.c firmware/common/s760_audio_cmd.c firmware/common/s760_pcm.c -o "$APP_OUT"
 $CC $CFLAGS tests/s760_format_test.c -o "$FMT_OUT"
 "$FMT_OUT"
 $CC $CFLAGS -Ifirmware/common tests/s760_audio_cmd_test.c firmware/common/s760_audio_cmd.c -o "$CMD_OUT"
