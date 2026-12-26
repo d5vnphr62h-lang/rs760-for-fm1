@@ -577,6 +577,9 @@ static void app_main(void)
          * main loop until DONE/reboot and prevents UI/MIDI work during erase. */
         if (S760_BACKUP_POLL()) continue;
         platform_poll();
+        /* Execute queued slot-load requests in main-loop context only. No UI
+         * control submits requests until its mapping contract is approved. */
+        s760_service_sample_load_request();
         s760_poll_keys();
 
         buttons = fm1_input_edges(&released);
