@@ -15,9 +15,20 @@
  * settings_load, settings_save, fm1_ms.
  */
 #include <stdint.h>
-#include <stdio.h>
-#include <string.h>
+#include "s760_format.h"
 #include <stddef.h>
+#include "../common/s760_key_state.h"
+#include "../common/s760_audio_runtime.h"
+
+#ifdef S760_AUDIO_PROFILE
+extern void fm1_audio_profile_snapshot(uint32_t *blocks, uint32_t *last_ticks,
+                                       uint32_t *max_ticks, uint32_t *over_80,
+                                       uint32_t *deadline_misses);
+#endif
+
+#ifndef S760_BACKUP_POLL
+#define S760_BACKUP_POLL() 0
+#endif
 
 /* The platform header/source is supplied by the selected FM-1 base firmware.
  * In a Dinghy-style single-translation-unit build, include platform.c before
@@ -121,20 +132,39 @@ typedef struct {
 static s760_state_t s760;
 static uint8_t key_note[S760_KEYS];
 static uint8_t key_channel[S760_KEYS];
-static uint32_t key_prev;
+static s760_key_state_t key_state;
 static uint8_t last_rx_note = 0;
 static uint8_t last_rx_channel = 0;
 static uint8_t midi_rx_seen = 0;
 static uint8_t screen_dirty = 1;
+static uint8_t s760_drawing = 0u;
+
+/* Pinned Dinghy defines FS=44100u before this app is included. */
+#define S760_AUDIO_OUTPUT_RATE_HZ 44100u
+#if defined(FS) && FS != S760_AUDIO_OUTPUT_RATE_HZ
+#error "S-760 runtime bootstrap rate must match the pinned Dinghy audio rate"
+#endif
+static s760_audio_runtime_t s760_audio_runtime;
+static const s760_pcm_sample_t *const s760_boot_slots[S760_AUDIO_RUNTIME_SLOTS] = {
+    NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
+};
+static volatile uint8_t s760_runtime_boot_status;
 
 static const char *const mode_name[S760_MODE_COUNT] = {
     "PERFORMANCE", "PATCH", "PARTIAL", "SAMPLE", "DISK", "SYSTEM"
 };
 
+static void s760_zero(void *destination, size_t count)
+{
+    unsigned char *bytes = (unsigned char *)destination;
+    while (count--)
+        *bytes++ = 0u;
+}
+
 static void s760_defaults(void)
 {
     uint32_t i;
-    memset(&s760, 0, sizeof s760);
+    s760_zero(&s760, sizeof s760);
     s760.mode = S760_PERFORMANCE;
     s760.selected_part = 0;
     s760.selected_patch = 0;
@@ -201,11 +231,19 @@ static s760_partial_t *s760_active_partial_rw(void)
 static void s760_release_held_keys(void)
 {
     uint32_t k;
+    uint32_t active = s760_key_state_force_release(&key_state);
     for (k = 0; k < S760_KEYS; ++k) {
-        if ((key_prev >> k) & 1u)
+        if ((active >> k) & 1u)
             midi_send((uint8_t)(0x80u | key_channel[k]), key_note[k], 0u);
     }
-    key_prev = 0u;
+}
+
+/* Wired to Dinghy's BACKUP_STOP() by the integration wrapper. The current
+ * app_audio() is deliberately silent; stop/mute the real voice engine here
+ * before PCM playback is enabled. */
+static void s760_backup_stop(void)
+{
+    s760_release_held_keys();
 }
 
 /* Valid only while app_audio() is silent. Replace with voice + release-tail
@@ -213,6 +251,29 @@ static void s760_release_held_keys(void)
 static int s760_voices_silent(void)
 {
     return 1;
+}
+
+/* Shared MIDI queue drain for the main loop and Dinghy's LCD_IDLE callback.
+ * The callback is active only while this app owns a screen redraw. */
+static void s760_drain_midi(void)
+{
+    uint8_t st, d1, d2;
+    while (midi_get(&st, &d1, &d2)) {
+        if ((st & 0xF0u) == 0x90u && d2) {
+            last_rx_note = d1;
+            last_rx_channel = st & 0x0Fu;
+            midi_rx_seen = 1u;
+            screen_dirty = 1u;
+        } else if ((st & 0xF0u) == 0x80u ||
+                   ((st & 0xF0u) == 0x90u && d2 == 0u)) {
+            /* Note-off is consumed; no thru echo, to prevent MIDI loops. */
+        }
+    }
+}
+
+static void s760_lcd_idle(void)
+{
+    if (s760_drawing) s760_drain_midi();
 }
 
 static void s760_draw_line(uint32_t y, const char *text, uint16_t color)
@@ -223,6 +284,8 @@ static void s760_draw_line(uint32_t y, const char *text, uint16_t color)
 static void s760_draw(void)
 {
     char line[48];
+    screen_dirty = 0u;
+    s760_drawing = 1u;
     s760_part_t *p = &s760.parts[s760.selected_part];
 
     lcd_fill(0, 0, 240, 240, S760_BG);
@@ -237,22 +300,46 @@ static void s760_draw(void)
     s760_draw_line(32, "VOL 01 > PERF 01", S760_DIM);
     lcd_fill(6, 52, 228, 1, S760_GRID);
 
+#ifdef S760_AUDIO_PROFILE
+    {
+        uint32_t blocks, last_ticks, max_ticks, over_80, deadline_misses;
+        fm1_audio_profile_snapshot(&blocks, &last_ticks, &max_ticks,
+                                   &over_80, &deadline_misses);
+        s760_draw_line(60, "ALNK0 FULL PATH / PCM MUTED", S760_GREEN);
+        (void)s760_format(line, sizeof line, "BLOCKS %u", (unsigned)blocks);
+        s760_draw_line(84, line, S760_BRIGHT);
+        (void)s760_format(line, sizeof line, "LAST %u TICKS", (unsigned)last_ticks);
+        s760_draw_line(108, line, S760_GREEN);
+        (void)s760_format(line, sizeof line, "MAX %u TICKS", (unsigned)max_ticks);
+        s760_draw_line(132, line, S760_BRIGHT);
+        (void)s760_format(line, sizeof line, "OVER 80 PCT %u", (unsigned)over_80);
+        s760_draw_line(156, line, S760_AMBER);
+        (void)s760_format(line, sizeof line, "DEADLINE MISS %u", (unsigned)deadline_misses);
+        s760_draw_line(180, line, deadline_misses ? S760_RED : S760_GREEN);
+        lcd_fill(0, 204, 240, 36, S760_PANEL);
+        s760_draw_line(208, "PROFILE BUILD - NO PLAYBACK", S760_WHITE);
+        s760_draw_line(224, "TIMER4 24 MHz / 44.1 kHz", S760_DIM);
+        s760_drawing = 0u;
+        return;
+    }
+#endif
+
     if (s760.mode == S760_PERFORMANCE) {
         s760_draw_line(60, "PERFORMANCE PLAY", S760_GREEN);
-        (void)snprintf(line, sizeof line, "PART %02u / CH %02u",
+        (void)s760_format(line, sizeof line, "PART %02u / CH %02u",
                        (unsigned)(s760.selected_part + 1u),
                        (unsigned)(p->midi_channel + 1u));
         s760_draw_line(84, line, S760_BRIGHT);
-        (void)snprintf(line, sizeof line, "PATCH %03u", (unsigned)(p->patch_id + 1u));
+        (void)s760_format(line, sizeof line, "PATCH %03u", (unsigned)(p->patch_id + 1u));
         s760_draw_line(108, line, S760_GREEN);
-        (void)snprintf(line, sizeof line, "LEV %03u  PAN %+03d",
+        (void)s760_format(line, sizeof line, "LEV %03u  PAN %+03d",
                        (unsigned)p->level, (int)p->pan);
         s760_draw_line(132, line, S760_GREEN);
-        (void)snprintf(line, sizeof line, "OUT %c   OCT %+d",
+        (void)s760_format(line, sizeof line, "OUT %c   OCT %+d",
                        p->output ? 'B' : 'A', (int)s760.octave);
         s760_draw_line(156, line, S760_DIM);
         if (midi_rx_seen) {
-            (void)snprintf(line, sizeof line, "RX CH%02u NOTE%03u",
+            (void)s760_format(line, sizeof line, "RX CH%02u NOTE%03u",
                            (unsigned)(last_rx_channel + 1u), (unsigned)last_rx_note);
             s760_draw_line(180, line, S760_DIM);
         } else {
@@ -260,7 +347,7 @@ static void s760_draw(void)
         }
     } else if (s760.mode == S760_PATCH) {
         s760_draw_line(60, "PATCH EDIT / KEY ZONE", S760_GREEN);
-        (void)snprintf(line, sizeof line, "PATCH %03u", (unsigned)(s760.selected_patch + 1u));
+        (void)s760_format(line, sizeof line, "PATCH %03u", (unsigned)(s760.selected_patch + 1u));
         s760_draw_line(84, line, S760_BRIGHT);
         s760_draw_line(108, "KEY RANGE  000 - 127", S760_GREEN);
         s760_draw_line(132, "VEL RANGE  001 - 127", S760_GREEN);
@@ -269,21 +356,21 @@ static void s760_draw(void)
     } else if (s760.mode == S760_PARTIAL) {
         const s760_partial_t *q = s760_active_partial_ro();
         s760_draw_line(60, "PARTIAL / SMT", S760_GREEN);
-        (void)snprintf(line, sizeof line, "PARTIAL %03u FIELD %u",
+        (void)s760_format(line, sizeof line, "PARTIAL %03u FIELD %u",
                        (unsigned)(s760.selected_partial + 1u), (unsigned)s760.selected_field);
         s760_draw_line(84, line, S760_BRIGHT);
         if (!q) {
             s760_draw_line(108, "PARTIAL INDEX INVALID", S760_AMBER);
             s760_draw_line(132, "EDIT BLOCKED", S760_RED);
         } else if (q->sample_count > 4u) {
-            (void)snprintf(line, sizeof line, "SLOT COUNT ERR: %u", (unsigned)q->sample_count);
+            (void)s760_format(line, sizeof line, "SLOT COUNT ERR: %u", (unsigned)q->sample_count);
             s760_draw_line(108, line, S760_AMBER);
         } else {
-            (void)snprintf(line, sizeof line, "SAMPLE SLOTS %u / 4", (unsigned)q->sample_count);
+            (void)s760_format(line, sizeof line, "SAMPLE SLOTS %u / 4", (unsigned)q->sample_count);
             s760_draw_line(108, line, S760_GREEN);
-            (void)snprintf(line, sizeof line, "TVF %03u RES %03u", (unsigned)q->tvf_cutoff, (unsigned)q->tvf_resonance);
+            (void)s760_format(line, sizeof line, "TVF %03u RES %03u", (unsigned)q->tvf_cutoff, (unsigned)q->tvf_resonance);
             s760_draw_line(132, line, S760_GREEN);
-            (void)snprintf(line, sizeof line, "TVA %03u LFO %03u", (unsigned)q->tva_level, (unsigned)q->lfo_rate);
+            (void)s760_format(line, sizeof line, "TVA %03u LFO %03u", (unsigned)q->tva_level, (unsigned)q->lfo_rate);
             s760_draw_line(156, line, S760_GREEN);
         }
         if (s760.partial_range_err)
@@ -296,7 +383,7 @@ static void s760_draw(void)
             s760_draw_line(180, "DSP BACKEND: PENDING", S760_AMBER);
     } else if (s760.mode == S760_SAMPLE) {
         s760_draw_line(60, "SAMPLE EDIT", S760_GREEN);
-        (void)snprintf(line, sizeof line, "SAMPLE %03u", (unsigned)(s760.selected_sample + 1u));
+        (void)s760_format(line, sizeof line, "SAMPLE %03u", (unsigned)(s760.selected_sample + 1u));
         s760_draw_line(84, line, S760_BRIGHT);
         s760_draw_line(108, "START / END: PENDING", S760_DIM);
         s760_draw_line(132, "LOOP / ROOT / TUNE", S760_GREEN);
@@ -318,12 +405,23 @@ static void s760_draw(void)
     lcd_fill(0, 204, 240, 36, S760_PANEL);
     s760_draw_line(208, "SEL:NEXT  EDIT:MODE", S760_WHITE);
     s760_draw_line(224, "HOME:PLAY  SAVE:STORE", S760_DIM);
-    screen_dirty = 0;
+    s760_drawing = 0u;
 }
 
 /* This first slice intentionally produces no audio. The sampler renderer
  * will replace this function only after the PCM/sample storage path is tested.
  * The platform's output buffer is zeroed before this callback. */
+/* Called by the fork-specific platform hook before global IRQ enable.
+ * It initializes only the empty runtime; no sample memory or flash is touched. */
+__attribute__((used, noinline))
+static void s760_pre_irq_init(void)
+{
+    s760_runtime_boot_status =
+        (uint8_t)(s760_audio_runtime_init(&s760_audio_runtime, S760_AUDIO_OUTPUT_RATE_HZ,
+                                          S760_PCM_DEFAULT_RELEASE_MS,
+                                          s760_boot_slots) == 0 ? 1u : 0xFFu);
+}
+
 static void app_audio(int32_t *out, uint32_t frames)
 {
     (void)out;
@@ -347,15 +445,19 @@ static void s760_send_key(uint32_t key, uint8_t on)
 static void s760_poll_keys(void)
 {
     uint32_t held = fm1_in.notes;
-    uint32_t released = key_prev & ~held;
     uint32_t k;
+    s760_key_events_t events = s760_key_state_update(
+        &key_state, held, fm1_input_note_edges());
 
     for (k = 0; k < S760_KEYS; ++k) {
-        if ((held >> k) & 1u && !(key_prev >> k & 1u)) s760_send_key(k, 1u);
-        if ((released >> k) & 1u) s760_send_key(k, 0u);
+        /* Retire an earlier activation before retriggering the same key. */
+        if (((events.retriggered | (events.released & ~events.short_tap)) >> k) & 1u)
+            s760_send_key(k, 0u);
+        if ((events.pressed >> k) & 1u) s760_send_key(k, 1u);
+        /* A quick tap can be pressed and released between loop passes. */
+        if ((events.short_tap >> k) & 1u) s760_send_key(k, 0u);
         fm1_led_key(KEY_LED(k), (held >> k) & 1u);
     }
-    key_prev = held;
 }
 
 static void s760_adjust(uint32_t knob, int32_t delta)
@@ -394,10 +496,15 @@ static void app_main(void)
 {
     s760_settings_t saved;
     uint32_t released = 0, buttons, i;
-    uint8_t st, d1, d2;
     int32_t step;
+#ifdef S760_AUDIO_PROFILE
+    uint32_t profile_refresh_ticks;
+#endif
 
     s760_defaults();
+#ifdef S760_AUDIO_PROFILE
+    profile_refresh_ticks = fm1_ticks();
+#endif
     memset(&saved, 0, sizeof saved);
     if (settings_load(&saved, sizeof saved) == 0 &&
         saved.magic == S760_SETTINGS_MAGIC && saved.version == S760_SETTINGS_VERSION &&
@@ -409,6 +516,9 @@ static void app_main(void)
     s760_draw();
 
     for (;;) {
+        /* Optional offline sample-bank restore hook; when active it owns the
+         * main loop until DONE/reboot and prevents UI/MIDI work during erase. */
+        if (S760_BACKUP_POLL()) continue;
         platform_poll();
         s760_poll_keys();
 
@@ -486,17 +596,7 @@ static void app_main(void)
             if (step) s760_adjust(i, step);
         }
 
-        while (midi_get(&st, &d1, &d2)) {
-            if ((st & 0xF0u) == 0x90u && d2) {
-                last_rx_note = d1;
-                last_rx_channel = st & 0x0Fu;
-                midi_rx_seen = 1;
-                screen_dirty = 1;
-            } else if ((st & 0xF0u) == 0x80u ||
-                       ((st & 0xF0u) == 0x90u && d2 == 0u)) {
-                /* Note-off is consumed; no thru echo, to prevent MIDI loops. */
-            }
-        }
+        s760_drain_midi();
 
         if (s760.save_requested && s760_voices_silent()) {
             saved.magic = S760_SETTINGS_MAGIC;
@@ -517,6 +617,12 @@ static void app_main(void)
             }
             screen_dirty = 1u;
         }
+#ifdef S760_AUDIO_PROFILE
+        if ((uint32_t)(fm1_ticks() - profile_refresh_ticks) >= 6000000u) {
+            profile_refresh_ticks = fm1_ticks();
+            screen_dirty = 1u;
+        }
+#endif
         if (screen_dirty) s760_draw();
         /* Flash operations are never called from app_audio(). */
     }

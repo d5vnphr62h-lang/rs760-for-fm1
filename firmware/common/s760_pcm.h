@@ -79,6 +79,10 @@ s760_voice_handle_t s760_pcm_note_on_owned(s760_pcm_engine_t *engine,
                      uint8_t note,
                      uint8_t velocity,
                      int8_t pan);
+s760_voice_handle_t s760_pcm_note_on_owned_step(s760_pcm_engine_t *engine,
+                     const s760_pcm_sample_t *sample, uint8_t channel,
+                     uint8_t note, uint8_t velocity, int8_t pan,
+                     uint64_t step_q32);
 int s760_pcm_note_off_channel(s760_pcm_engine_t *engine,
                               uint8_t channel,
                               uint8_t note);
