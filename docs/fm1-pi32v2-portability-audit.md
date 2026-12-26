@@ -325,3 +325,16 @@ The app-level host test now fills its 64-entry **test fixture** receive queue an
 **Next evidence required before a platform-overflow test can be specified:** inspect the exact pinned Dinghy 0.6.1 queue implementation (USB producer, TRS producer, ring indices, capacity, full-queue branch and synchronization). Then mirror those semantics in a host fixture or compile the real queue code under a host shim. Until then, do not claim a real queue-overflow test or MIDI-through-redraw stress validation. Physical USB/TRS MIDI traffic during LCD DMA remains a separate hardware test.
 
 No platform source was copied or vendored, no queue implementation was changed, no licensing decision was made, and no firmware was flashed.
+
+
+## 19. Dinghy 0.6.1 MIDI queue pressure model and host regression (26 Dec 2026)
+
+Inspected the exact pinned upstream sources at zvenson/dinghy commit 14cda7a85d867d9fce7fdc1359b811866cad360e:
+- firmware/src/usb.c: shared MIDI ring MQ=64; USB EP1 packet admission requires at least EP1_ROOM=16+8=24 free entries. If fewer than 24 are free, the OUT packet remains pending and the host is NAKed for retry. This reserves eight entries for the TRS producer.
+- firmware/src/midi_uart.c: the TRS UART parser writes into the same ring while occupancy is below 64; when full, it increments um.drops (the incoming parsed message is dropped).
+- firmware/src/platform.c: midi_get() consumes one entry from the shared ring. USB/TRS source is encoded in the packet cable field.
+- docs/API.md: confirms USB-MIDI and TRS MIDI IN share the queue and app code should drain midi_get() until empty.
+
+Added a host-side producer model in tests/s760_app_key_test.c. It exercises the documented source semantics: at occupancy 40 a 16-event USB packet is accepted; a subsequent USB packet is held when fewer than 24 entries remain; the TRS producer can fill the reserved eight slots; the next TRS message is dropped at full capacity; s760_lcd_idle() drains the shared queue; and the held USB packet can then be accepted on retry.
+
+**Evidence boundary:** this is a host model transcribed from the pinned source, not a compilation of upstream platform.c / usb.c / midi_uart.c. It validates app callback behavior and the model's backpressure/drop expectations, but not target ISR interleavings, actual UART DMA timing, USB NAK timing, ring wraparound at uint32_t counter rollover, or physical MIDI traffic under LCD DMA. Upstream Dinghy source is GPL-3.0-only and was inspected only; no platform code was copied into the Roland repository. No licence decision, firmware flash or merge was made.
