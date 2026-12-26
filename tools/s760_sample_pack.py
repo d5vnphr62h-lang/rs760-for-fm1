@@ -74,15 +74,24 @@ def build_slot_image(sample_index: int, sample: dict, wav_bytes: bytes,
     if not 0 <= original_key <= 127 or not 0 <= loop_mode <= 255:
         raise PackError(f"sample {sample_index}: invalid key or loop mode")
 
+    loop_field_names = (
+        "start_point_24_8", "sustain_loop_start_24_8",
+        "sustain_loop_end_24_8", "release_loop_start_24_8",
+        "release_loop_end_24_8",
+    )
+    try:
+        loop_fields = tuple(int(sample.get(name, 0)) for name in loop_field_names)
+    except (TypeError, ValueError) as exc:
+        raise PackError(f"sample {sample_index}: invalid raw loop metadata") from exc
+    frame_limit_24_8 = frames << 8
+    if any(value < 0 or value > frame_limit_24_8 for value in loop_fields):
+        raise PackError(f"sample {sample_index}: raw loop metadata exceeds sample frames")
+
     flags = FLAG_RATE_ASSUMED | FLAG_LOOP_FIELDS_RAW
     fields = (
         PAGE_MAGIC, PAGE_VERSION, CODEC_PCM16_LE, sample_index,
         rate, frames, original_key, loop_mode, flags,
-        int(sample.get("start_point_24_8", 0)),
-        int(sample.get("sustain_loop_start_24_8", 0)),
-        int(sample.get("sustain_loop_end_24_8", 0)),
-        int(sample.get("release_loop_start_24_8", 0)),
-        int(sample.get("release_loop_end_24_8", 0)),
+        *loop_fields,
         len(pcm),
     )
     page_header = PAGE_HEADER.pack(*fields)
