@@ -10,6 +10,8 @@ on:
       - "firmware/common/s760_key_state.h"
       - "firmware/common/s760_audio_cmd.c"
       - "firmware/common/s760_audio_cmd.h"
+      - "firmware/common/s760_sample_page.c"
+      - "firmware/common/s760_sample_page.h"
       - "firmware/fm1/s760_fm1_app.c"
       - "tools/s760_sample_pack.py"
       - "tests/**"
