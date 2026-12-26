@@ -134,8 +134,9 @@ static uint8_t screen_dirty = 1;
 static uint8_t s760_drawing = 0u;
 
 /* Pinned Dinghy defines FS=44100u before this app is included. */
-#if !defined(FS) || FS != 44100u
-#error "S-760 runtime bootstrap requires the pinned Dinghy 44.1 kHz audio rate"
+#define S760_AUDIO_OUTPUT_RATE_HZ 44100u
+#if defined(FS) && FS != S760_AUDIO_OUTPUT_RATE_HZ
+#error "S-760 runtime bootstrap rate must match the pinned Dinghy audio rate"
 #endif
 static s760_audio_runtime_t s760_audio_runtime;
 static const s760_pcm_sample_t *const s760_boot_slots[S760_AUDIO_RUNTIME_SLOTS] = {
@@ -385,7 +386,7 @@ static void s760_draw(void)
 static void s760_pre_irq_init(void)
 {
     s760_runtime_boot_status =
-        (uint8_t)(s760_audio_runtime_init(&s760_audio_runtime, FS,
+        (uint8_t)(s760_audio_runtime_init(&s760_audio_runtime, S760_AUDIO_OUTPUT_RATE_HZ,
                                           S760_PCM_DEFAULT_RELEASE_MS,
                                           s760_boot_slots) == 0 ? 1u : 0xFFu);
 }
