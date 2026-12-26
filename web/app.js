@@ -422,25 +422,27 @@ document.querySelectorAll('[data-encoder]').forEach(knob => {
 });
 $('octaveDown').addEventListener('click', () => setOctave(octaveShift - 1));
 $('octaveUp').addEventListener('click', () => setOctave(octaveShift + 1));
-document.querySelectorAll('[data-function]').forEach(button => button.addEventListener('click', async () => {
+function stopAllNotes() {
+  heldKeys.clear();
+  engine.stopAll();
+  updateVoiceCount();
+  document.querySelectorAll('.key.active').forEach(key => key.classList.remove('active'));
+}
+document.querySelectorAll('[data-function]').forEach(button => button.addEventListener('click', () => {
   const action = button.dataset.function;
-  if (pageOrder.includes(action)) showPage(action);
-  else if (action === 'root-down') setRootKey(engine.rootKey - 12);
-  else if (action === 'root-up') setRootKey(engine.rootKey + 12);
-  else if (action === 'tune-reset') setFineTune(0);
-  else if (action === 'loop') { engine.loopEnabled = !engine.loopEnabled; $('loopToggle').checked = engine.loopEnabled; }
-  else if (action === 'stop') { heldKeys.clear(); engine.stopAll(); updateVoiceCount(); document.querySelectorAll('.key.active').forEach(key => key.classList.remove('active')); }
-  else if (action === 'audio') {
-    try { await engine.ensureAudio(); setAudioState(true); $('audioButton').textContent = 'AUDIO ENABLED'; }
-    catch (error) { setMessage(error.message); }
-  }
+  if (action === 'select') showPage(pageOrder[(pageOrder.indexOf(activePage) + 1) % pageOrder.length]);
+  else if (action === 'edit') showPage('patch');
+  else if (action === 'global') showPage('system');
+  else if (action === 'home') showPage('performance');
+  else if (action === 'play-stop') stopAllNotes();
+  else setMessage(`${button.textContent} IS NOT IMPLEMENTED IN THE S-760 ALPHA PLAYER`);
 }));
 
 $('audioButton').addEventListener('click', async () => {
   try { await engine.ensureAudio(); setAudioState(true); $('audioButton').textContent = 'AUDIO ENABLED'; }
   catch (error) { setMessage(error.message); }
 });
-$('stopButton').addEventListener('click', () => { heldKeys.clear(); engine.stopAll(); updateVoiceCount(); document.querySelectorAll('.key.active').forEach(key => key.classList.remove('active')); });
+$('stopButton').addEventListener('click', () => { stopAllNotes(); });
 $('rootKey').addEventListener('input', event => {
   setRootKey(Number(event.target.value));
 });
