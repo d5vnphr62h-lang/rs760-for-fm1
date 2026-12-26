@@ -4,8 +4,9 @@
 No sample audio is included in this repository. The tool consumes the user's
 extracted WAV ZIP and manifest, and emits up to eight 16 KiB slot images.
 The outer 12-byte record matches Dinghy's slot_store format when the S-760
-wrapper uses the selected STORE_MAGIC. The inner S7PG page record is a draft
-format and requires a matching firmware parser before it can be played.
+wrapper uses the S-760-specific STORE_MAGIC. The S7PG v1 payload now has a
+strict firmware-side parser; sample-slot loading, cache ownership and playback
+integration remain separate gates, and raw loop fields are not yet enabled.
 """
 from __future__ import annotations
 
@@ -155,7 +156,7 @@ def build_bank(manifest_path: Path, wav_zip_path: Path, sample_indices: list[int
     bank_manifest = {
         "format": "S760-FM1-S7BANK",
         "format_version": 1,
-        "inner_page_format": "S7PG v1 (draft; firmware parser not yet implemented)",
+        "inner_page_format": "S7PG v1 (draft; parser validation implemented, playback integration pending)",
         "store_magic": f"0x{store_magic & 0xFFFFFFFF:08x}",
         "slot_record_magic": f"0x{(SLOT_MAGIC ^ store_magic) & 0xFFFFFFFF:08x}",
         "backup_sysex_tag_candidate": "S7",
@@ -166,7 +167,8 @@ def build_bank(manifest_path: Path, wav_zip_path: Path, sample_indices: list[int
         "samples": entries,
         "warnings": [
             "This is a data-packaging prototype, not a firmware-compatible playback guarantee.",
-            "The 44.1 kHz source rate and loop semantics remain provisional/raw.",
+            "The source rate is carried from the WAV; raw loop fields are preserved but firmware loop playback remains disabled.",
+            "The firmware parser validates S7PG v1, but slot-load/cache ownership and playback integration remain pending.",
             "Only mono, uncompressed 16-bit PCM samples that fit one slot are accepted.",
             "No sample audio is embedded in the repository.",
         ],
