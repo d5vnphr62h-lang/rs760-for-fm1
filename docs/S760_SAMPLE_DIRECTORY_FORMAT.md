@@ -1,6 +1,6 @@
 # S-760 sample directory format — S7DR v1 (proposal)
 
-**Status:** Proposed contract; not implemented, not target-integrated, and not hardware-validated. This document does not change S7PG v1, the current slot loader, or playback behavior.
+**Status:** Proposed binary contract with a reference C parser and host tests. The parser is not integrated into sample loading or playback and is not hardware-validated. This document does not change S7PG v1, the current slot loader, or playback behavior.
 
 ## 1. Purpose and scope
 
@@ -71,7 +71,7 @@ A conforming parser must, in order:
 6. Confirm every page entry belongs to exactly one sample and every sample's page sequence covers exactly total_frames.
 7. Publish the parsed directory only after all checks pass.
 
-The parser must be allocation-free when used by firmware. The implementation must accept caller-provided bounded storage for parsed views or provide compile-time maxima. No storage I/O is performed by the parser.
+The parser must be allocation-free when used by firmware. The reference implementation is in `firmware/common/s760_sample_directory.c/.h`; it accepts caller-provided bounded output storage, uses fixed maxima of 64 samples and 512 pages, and performs no allocation or storage I/O. It validates in multiple passes and publishes to the output only after all checks succeed, avoiding a full-directory temporary on the target stack. The output structure is approximately 16 KiB and must therefore be placed in explicitly owned static/pool storage by a future runtime, not on a small task or interrupt stack.
 
 ## 6. Runtime contract (not part of the binary format)
 
@@ -91,13 +91,13 @@ No sample audio is included in this repository. No existing sample packer output
 
 ## 8. Required tests before implementation acceptance
 
-- Golden byte vectors for header, sample entry, page entry, and CRC.
+- Golden byte vectors for header, sample entry, page entry, and CRC (host Python/C parity test added).
 - Valid one-page and multi-page samples, including a short final page.
 - Exact boundary cases at 1 and 512 frames per page.
-- Rejection tests for bad magic/version/sizes/CRC, unknown flags, reserved bits, duplicate IDs, overlapping sample page ranges, gaps/overlaps in frame coverage, wrong sample ownership, invalid loops, wrong payload length, CRC mismatch, and all 32-bit arithmetic overflows.
+- Rejection tests for bad magic/version/sizes/CRC, unknown flags, reserved bits, duplicate IDs, overlapping sample page ranges, gaps/overlaps in frame coverage, wrong sample ownership, invalid loops, wrong payload length, CRC mismatch, and 32-bit storage arithmetic overflow (additional exhaustive/fuzz cases remain).
 - Fuzz/property tests proving failed parses do not modify the published output.
 - Host C/Python parity tests on the same golden vectors.
-- Target compile/link and measured memory/timing evidence before claiming PI32v2 integration.
+- PI32v2 toolchain compile probe for the parser is added; full runtime integration and measured memory/timing evidence are still required before claiming PI32v2 playback integration.
 
 ## 9. Explicit non-goals
 
