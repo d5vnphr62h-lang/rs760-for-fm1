@@ -8,7 +8,7 @@ int main(void)
     char small[5];
     char empty[1];
 
-    assert(s760_format(line, sizeof line, "PART %02u / CH %02u", 3u, 16u) == 16);
+    assert(s760_format(line, sizeof line, "PART %02u / CH %02u", 3u, 16u) == 15);
     assert(strcmp(line, "PART 03 / CH 16") == 0);
 
     s760_format(line, sizeof line, "LEV %03u  PAN %+03d", 100u, -7);
