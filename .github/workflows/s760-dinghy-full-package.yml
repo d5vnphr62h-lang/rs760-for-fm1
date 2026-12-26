@@ -9,6 +9,8 @@ on:
       - "firmware/fm1/**"
       - "firmware/common/**"
       - ".github/workflows/s760-dinghy-full-package.yml"
+      - ".github/workflows/s760-pcm-host-tests.yml"
+      - ".github/workflows/s760-pcm-host-tests.yml"
   pull_request:
     branches:
       - work/s760-fm1-platform-p0-p1-patch
