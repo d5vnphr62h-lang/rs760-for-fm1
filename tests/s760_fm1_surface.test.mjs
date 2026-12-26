@@ -22,9 +22,13 @@ test('the chassis uses the proven FM1UNE rotate-and-scale viewport transform', a
   assert.match(app, /const availableWidth = portrait \? height : width/);
   assert.match(app, /const availableHeight = portrait \? width : height/);
   assert.match(app, /rotate\(90deg\)/);
-  assert.match(app, /stage\.style\.marginLeft = '-600px'/);
-  assert.match(css, /#stage\{position:absolute;left:50%;top:50%;width:1200px;height:675px;margin:-337\.5px 0 0 -600px/);
-  assert.doesNotMatch(html, /id="viewport"|id="rotate-banner"/);
+  assert.match(app, /const viewport = \$\('viewport'\)/);
+  assert.match(app, /visual\?\.width/);
+  assert.match(app, /viewport\.dataset\.orientation/);
+  assert.match(css, /#viewport\{position:fixed;inset:0/);
+  assert.match(css, /#stage\{position:relative;left:auto;top:auto;width:1200px;height:675px;margin:0/);
+  assert.match(html, /id="viewport"/);
+  assert.doesNotMatch(html, /id="rotate-banner"/);
 });
 
 test('all six S-760 pages remain reachable inside the display', () => {
