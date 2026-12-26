@@ -54,14 +54,15 @@ test('captures selected files and resets input so the same file can be selected 
   assert.deepEqual(takeSelectedFiles(input), []);
 });
 
-test('single WAV selection decodes, updates the engine buffer and emits a ready state', async () => {
+test('single WAV selection always enters direct audition mode, including a CD-ROM filename match', async () => {
   const f = makeDeps();
-  const file = makeFile('voice.wav');
-  const result = await importWavFiles([file], f.deps);
+  const file = makeFile('001_Test_Sample.wav');
+  const result = await importWavFiles([file], { ...f.deps, objectGraph: graph });
   assert.equal(result.status, 'audition-ready');
   assert.equal(f.engine.buffer, result.buffer);
   assert.equal(f.engine.audioReadyCalls, 1);
   assert.equal(result.info.frames, 55125);
+  assert.equal(f.sampleBank.get(0), file, 'filename match remains available for later bank/graph use');
   assert.deepEqual(f.events.map(x => x.status), ['reading', 'decoding', 'audition-ready']);
 });
 
