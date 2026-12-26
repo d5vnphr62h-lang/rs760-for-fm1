@@ -36,6 +36,8 @@ int main(void)
     int32_t out[512];
     assert(s760_audio_runtime_init(&runtime, 48000u, 20u, slots) == 0);
     assert(s760_audio_runtime_key_on(&runtime, 2u, 0u, 60u, 100u, 0, 0u) == 1);
+    assert(runtime.queue.slots[0].step_q32 ==
+           s760_pcm_pitch_step(48000u, 48000u, 60u, 60u, 0));
     assert(s760_audio_runtime_render(&runtime, out, 32u) == 0);
     assert(s760_audio_runtime_active_voices(&runtime) == 1u);
     assert(s760_audio_runtime_active_sample_mask(&runtime) == 1u);

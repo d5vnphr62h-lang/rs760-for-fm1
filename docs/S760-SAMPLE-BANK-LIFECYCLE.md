@@ -195,3 +195,22 @@ SUCCESS. The final follow-up commits only refined the platform patch and
 workflow wrapper; they did not change host-tested runtime/app C code.
 
 These remain compile/link and host-test results, not physical FM-1 execution.
+
+
+## ISR pitch-step precomputation — 26 Dec 2026
+
+The 256-frame Dinghy ALNK0 callback has a 5.805 ms block interval at 44.1 kHz.
+A source audit found that the previous runtime dispatched Note On inside the
+audio ISR by calling `s760_pcm_note_on_owned()`, which computed pitch step
+using two 64-iteration restoring 64/32 division loops. This expensive,
+input-dependent calculation is now performed by the single main-loop producer
+when it enqueues Key On or MIDI Note On. The queue record carries the validated
+Q32.32 step; the ISR dispatch uses `s760_pcm_note_on_owned_step()` and does
+not call the pitch calculator.
+
+The queue record is larger as a result. The PI32v2 pool audit must be rerun
+against the new record size before accepting the memory budget. This change
+does not establish total render WCET: the active-voice sample loop, interpolation,
+envelope scaling, mixing and platform post-processing still require target
+cycle measurements or a conservative instruction-level budget, followed by
+physical FM-1 validation.

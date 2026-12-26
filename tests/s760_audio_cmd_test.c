@@ -13,6 +13,7 @@ static s760_audio_cmd_t command(uint8_t type, uint8_t key, uint8_t note)
     value.velocity = 100u;
     value.pan = -7;
     value.sample_slot = 3u;
+    value.step_q32 = UINT64_C(0x123456789ABCDEF0);
     return value;
 }
 
@@ -31,6 +32,7 @@ static void test_fifo_and_payload(void)
     assert(out.type == S760_AUDIO_CMD_KEY_ON);
     assert(out.key == 4u && out.note == 60u && out.channel == 2u);
     assert(out.velocity == 100u && out.pan == -7 && out.sample_slot == 3u);
+    assert(out.step_q32 == UINT64_C(0x123456789ABCDEF0));
     assert(s760_audio_cmd_pop(&queue, &out) == 1);
     assert(out.type == S760_AUDIO_CMD_MIDI_NOTE_OFF && out.note == 64u);
     assert(s760_audio_cmd_pop(&queue, &out) == 0);

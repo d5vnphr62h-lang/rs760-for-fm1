@@ -28,6 +28,7 @@ typedef struct {
     uint8_t velocity;
     int8_t pan;
     uint16_t sample_slot;
+    uint64_t step_q32; /* computed by main-loop producer, consumed by ISR */
 } s760_audio_cmd_t;
 
 /*

@@ -4,12 +4,12 @@
 
 static int enqueue(s760_audio_runtime_t *r, uint8_t type, uint8_t key,
                    uint8_t channel, uint8_t note, uint8_t velocity,
-                   int8_t pan, uint16_t slot)
+                   int8_t pan, uint16_t slot, uint64_t step_q32)
 {
     s760_audio_cmd_t cmd;
     if (r == NULL || !r->initialized) return -1;
     cmd.type = type; cmd.key = key; cmd.channel = channel; cmd.note = note;
-    cmd.velocity = velocity; cmd.pan = pan; cmd.sample_slot = slot;
+    cmd.velocity = velocity; cmd.pan = pan; cmd.sample_slot = slot; cmd.step_q32 = step_q32;
     return s760_audio_cmd_push(&r->queue, &cmd);
 }
 
@@ -39,46 +39,59 @@ int s760_audio_runtime_key_on(s760_audio_runtime_t *r, uint8_t key,
                               uint8_t channel, uint8_t note, uint8_t velocity,
                               int8_t pan, uint16_t slot)
 {
+    const s760_pcm_sample_t *sample;
+    uint64_t step;
     if (key >= S760_AUDIO_RUNTIME_KEYS || channel > 15u || note > 127u ||
         velocity == 0u || pan < -64 || pan > 63 || slot >= S760_AUDIO_RUNTIME_SLOTS ||
-        r == NULL || r->slots[slot] == NULL) return -1;
-    return enqueue(r, S760_AUDIO_CMD_KEY_ON, key, channel, note, velocity, pan, slot);
+        r == NULL || !r->initialized || r->slots[slot] == NULL) return -1;
+    sample = r->slots[slot];
+    step = s760_pcm_pitch_step(sample->sample_rate_hz, r->engine.output_rate_hz,
+                               note, sample->root_key, sample->fine_tune_cents);
+    if (step == 0u) return -1;
+    return enqueue(r, S760_AUDIO_CMD_KEY_ON, key, channel, note, velocity, pan, slot, step);
 }
 
 int s760_audio_runtime_key_off(s760_audio_runtime_t *r, uint8_t key)
 {
     if (key >= S760_AUDIO_RUNTIME_KEYS) return -1;
-    return enqueue(r, S760_AUDIO_CMD_KEY_OFF, key, 0u, 0u, 0u, 0, 0u);
+    return enqueue(r, S760_AUDIO_CMD_KEY_OFF, key, 0u, 0u, 0u, 0, 0u, 0u);
 }
 
 int s760_audio_runtime_midi_on(s760_audio_runtime_t *r, uint8_t channel,
                                uint8_t note, uint8_t velocity, int8_t pan,
                                uint16_t slot)
 {
+    const s760_pcm_sample_t *sample;
+    uint64_t step;
     if (channel > 15u || note > 127u || velocity == 0u || pan < -64 || pan > 63 ||
-        slot >= S760_AUDIO_RUNTIME_SLOTS || r == NULL || r->slots[slot] == NULL) return -1;
+        slot >= S760_AUDIO_RUNTIME_SLOTS || r == NULL || !r->initialized ||
+        r->slots[slot] == NULL) return -1;
+    sample = r->slots[slot];
+    step = s760_pcm_pitch_step(sample->sample_rate_hz, r->engine.output_rate_hz,
+                               note, sample->root_key, sample->fine_tune_cents);
+    if (step == 0u) return -1;
     return enqueue(r, S760_AUDIO_CMD_MIDI_NOTE_ON, S760_AUDIO_CMD_NO_KEY,
-                   channel, note, velocity, pan, slot);
+                   channel, note, velocity, pan, slot, step);
 }
 
 int s760_audio_runtime_midi_off(s760_audio_runtime_t *r, uint8_t channel, uint8_t note)
 {
     if (channel > 15u || note > 127u) return -1;
     return enqueue(r, S760_AUDIO_CMD_MIDI_NOTE_OFF, S760_AUDIO_CMD_NO_KEY,
-                   channel, note, 0u, 0, 0u);
+                   channel, note, 0u, 0, 0u, 0u);
 }
 
 int s760_audio_runtime_all_off(s760_audio_runtime_t *r)
 {
     return enqueue(r, S760_AUDIO_CMD_ALL_NOTES_OFF, S760_AUDIO_CMD_NO_KEY,
-                   0u, 0u, 0u, 0, 0u);
+                   0u, 0u, 0u, 0, 0u, 0u);
 }
 
 int s760_audio_runtime_all_off_channel(s760_audio_runtime_t *r, uint8_t channel)
 {
     if (channel > 15u) return -1;
     return enqueue(r, S760_AUDIO_CMD_ALL_NOTES_OFF_CHANNEL, S760_AUDIO_CMD_NO_KEY,
-                   channel, 0u, 0u, 0, 0u);
+                   channel, 0u, 0u, 0, 0u, 0u);
 }
 
 static void dispatch(s760_audio_runtime_t *r, const s760_audio_cmd_t *cmd)
@@ -90,8 +103,9 @@ static void dispatch(s760_audio_runtime_t *r, const s760_audio_cmd_t *cmd)
         handle = r->key_handles[cmd->key];
         if (handle != S760_VOICE_HANDLE_INVALID)
             (void)s760_pcm_note_off_handle(&r->engine, handle);
-        handle = s760_pcm_note_on_owned(&r->engine, r->slots[cmd->sample_slot],
-                                        cmd->channel, cmd->note, cmd->velocity, cmd->pan);
+        handle = s760_pcm_note_on_owned_step(&r->engine, r->slots[cmd->sample_slot],
+                                             cmd->channel, cmd->note, cmd->velocity,
+                                             cmd->pan, cmd->step_q32);
         r->key_handles[cmd->key] = handle;
         r->key_channels[cmd->key] = cmd->channel;
     } else if (cmd->type == S760_AUDIO_CMD_KEY_OFF) {
@@ -103,8 +117,9 @@ static void dispatch(s760_audio_runtime_t *r, const s760_audio_cmd_t *cmd)
         }
     } else if (cmd->type == S760_AUDIO_CMD_MIDI_NOTE_ON) {
         if (cmd->sample_slot < S760_AUDIO_RUNTIME_SLOTS)
-            (void)s760_pcm_note_on_owned(&r->engine, r->slots[cmd->sample_slot],
-                                         cmd->channel, cmd->note, cmd->velocity, cmd->pan);
+            (void)s760_pcm_note_on_owned_step(&r->engine, r->slots[cmd->sample_slot],
+                                              cmd->channel, cmd->note, cmd->velocity,
+                                              cmd->pan, cmd->step_q32);
     } else if (cmd->type == S760_AUDIO_CMD_MIDI_NOTE_OFF) {
         (void)s760_pcm_note_off_channel(&r->engine, cmd->channel, cmd->note);
     } else if (cmd->type == S760_AUDIO_CMD_ALL_NOTES_OFF) {

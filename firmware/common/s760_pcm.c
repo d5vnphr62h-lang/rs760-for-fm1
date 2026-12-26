@@ -194,16 +194,18 @@ static int note_on_internal(s760_pcm_engine_t *e,
                      uint8_t channel,
                      uint8_t note,
                      uint8_t velocity,
-                     int8_t pan)
+                     int8_t pan,
+                     uint64_t supplied_step)
 {
     uint32_t i, chosen = S760_PCM_MAX_VOICES;
     uint32_t oldest_release_age = 0u;
-    uint64_t step;
+    uint64_t step = supplied_step;
     s760_pcm_voice_t *v;
     if (e == NULL || e->output_rate_hz == 0u || !s760_pcm_sample_valid(s) ||
         velocity == 0u || pan < -64 || pan > 63) return -1;
-    step = s760_pcm_pitch_step(s->sample_rate_hz, e->output_rate_hz,
-                               note, s->root_key, s->fine_tune_cents);
+    if (step == 0u)
+        step = s760_pcm_pitch_step(s->sample_rate_hz, e->output_rate_hz,
+                                   note, s->root_key, s->fine_tune_cents);
     if (step == 0u) return -1;
     for (i = 0u; i < S760_PCM_MAX_VOICES; ++i) {
         if (!e->voices[i].active) { chosen = i; break; }
@@ -244,7 +246,7 @@ int s760_pcm_note_on(s760_pcm_engine_t *e,
                      uint8_t velocity,
                      int8_t pan)
 {
-    return note_on_internal(e, s, 0u, note, velocity, pan);
+    return note_on_internal(e, s, 0u, note, velocity, pan, 0u);
 }
 
 s760_voice_handle_t s760_pcm_note_on_owned(s760_pcm_engine_t *e,
@@ -256,7 +258,19 @@ s760_voice_handle_t s760_pcm_note_on_owned(s760_pcm_engine_t *e,
 {
     int slot;
     if (channel > 15u) return S760_VOICE_HANDLE_INVALID;
-    slot = note_on_internal(e, s, channel, note, velocity, pan);
+    slot = note_on_internal(e, s, channel, note, velocity, pan, 0u);
+    if (slot < 0) return S760_VOICE_HANDLE_INVALID;
+    return make_handle((uint32_t)slot, e->voices[slot].generation);
+}
+
+s760_voice_handle_t s760_pcm_note_on_owned_step(s760_pcm_engine_t *e,
+                     const s760_pcm_sample_t *s, uint8_t channel,
+                     uint8_t note, uint8_t velocity, int8_t pan,
+                     uint64_t step_q32)
+{
+    int slot;
+    if (channel > 15u || step_q32 == 0u) return S760_VOICE_HANDLE_INVALID;
+    slot = note_on_internal(e, s, channel, note, velocity, pan, step_q32);
     if (slot < 0) return S760_VOICE_HANDLE_INVALID;
     return make_handle((uint32_t)slot, e->voices[slot].generation);
 }
