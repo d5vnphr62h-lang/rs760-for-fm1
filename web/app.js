@@ -150,6 +150,10 @@ function resolveKeyboardSample(note) {
 }
 function renderKeyboard() {
   keyboard.replaceChildren();
+  const blackRow = document.createElement('div');
+  const whiteRow = document.createElement('div');
+  blackRow.className = 'key-row black-row';
+  whiteRow.className = 'key-row white-row';
   for (const item of keyboardNotes()) {
     const key = document.createElement('button');
     key.type = 'button';
@@ -168,7 +172,7 @@ function renderKeyboard() {
       key.classList.add('active');
       const press = Symbol();
       heldKeys.set(heldMidiNote, press);
-      const released = () => heldKeys.get(item.note) !== press;
+      const released = () => heldKeys.get(heldMidiNote) !== press;
       try {
         await engine.ensureAudio();
         setAudioState(true);
@@ -217,8 +221,9 @@ function renderKeyboard() {
     key.addEventListener('pointerup', release);
     key.addEventListener('pointercancel', release);
     key.addEventListener('lostpointercapture', () => { key.classList.remove('active'); heldKeys.delete(heldMidiNote); engine.noteOff(heldMidiNote); });
-    keyboard.append(key);
+    (item.black ? blackRow : whiteRow).append(key);
   }
+  keyboard.append(blackRow, whiteRow);
 }
 function showPage(mode) {
   activePage = mode;
@@ -330,6 +335,16 @@ function chooseVolume(index) {
   auditionMode = false;
   renderGraphSelectors();
 }
+function choosePerformance(offset) {
+  if (!objectGraph) return;
+  const performances = objectGraph.volumes[selectedVolume]?.performances ?? [];
+  if (!performances.length) return;
+  const current = Math.max(0, performances.indexOf(selectedPerformance));
+  selectedPerformance = performances[(current + offset + performances.length) % performances.length];
+  selectedPart = objectGraph.performances[selectedPerformance]?.parts[0]?.[0] ?? 1;
+  auditionMode = false;
+  renderGraphSelectors();
+}
 function choosePart(offset) {
   if (!objectGraph) return;
   const parts = objectGraph.performances[selectedPerformance]?.parts ?? [];
@@ -367,8 +382,8 @@ function adjustEncoder(name, direction) {
   if (!direction) return;
   if (name === 'master') setMaster(Number($('master').value) + direction * 2);
   else if (name === 'select') showPage(pageOrder[(pageOrder.indexOf(activePage) + direction + pageOrder.length) % pageOrder.length]);
-  else if (name === 'bank') chooseVolume(selectedVolume + direction);
-  else if (name === 'part') choosePart(direction);
+  else if (name === 'presets') choosePerformance(direction);
+  else if (name === 'algorithm') choosePart(direction);
   else if (name === 'root') setRootKey(engine.rootKey + direction);
   else if (name === 'tune') setFineTune(engine.fineTuneCents + direction * 2);
   else if (name === 'velocity') setVelocity(keyVelocity + direction * 2);
