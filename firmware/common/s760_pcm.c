@@ -1,7 +1,12 @@
 #include "s760_pcm.h"
 
 #include <limits.h>
-#include <string.h>
+
+static void s760_pcm_zero(void *destination, size_t count)
+{
+    unsigned char *bytes = (unsigned char *)destination;
+    while (count-- != 0u) *bytes++ = 0u;
+}
 
 #define Q16_MAX UINT32_C(65535)
 #define PAN_FULL 64
@@ -179,7 +184,7 @@ uint64_t s760_pcm_pitch_step(uint32_t source_rate_hz,
 void s760_pcm_init(s760_pcm_engine_t *e, uint32_t output_rate_hz, uint32_t release_ms)
 {
     if (e == NULL) return;
-    memset(e, 0, sizeof *e);
+    s760_pcm_zero(e, sizeof *e);
     e->output_rate_hz = output_rate_hz;
     e->release_ms = release_ms == 0u ? S760_PCM_DEFAULT_RELEASE_MS : release_ms;
 }
@@ -218,7 +223,7 @@ static int note_on_internal(s760_pcm_engine_t *e,
     {
         uint32_t generation = (v->generation + 1u) & HANDLE_GENERATION_MASK;
         if (generation == 0u) generation = 1u;
-        memset(v, 0, sizeof *v);
+        s760_pcm_zero(v, sizeof *v);
         v->generation = generation;
     }
     v->sample = s;
@@ -341,7 +346,7 @@ int s760_pcm_render(s760_pcm_engine_t *e, int32_t *out, uint32_t frames)
 {
     uint32_t f, i;
     if (out == NULL || frames > S760_PCM_MAX_RENDER_FRAMES) return -1;
-    memset(out, 0, (size_t)frames * 2u * sizeof *out);
+    s760_pcm_zero(out, (size_t)frames * 2u * sizeof *out);
     if (e == NULL) return 0;
     for (f = 0u; f < frames; ++f) {
         int64_t left = 0, right = 0;
