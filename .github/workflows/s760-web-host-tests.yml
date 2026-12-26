@@ -8,6 +8,7 @@ on:
   pull_request:
     branches:
       - work/s7-pr6-followup-2026-12-22
+      - work/s760-virtual-instrument-alpha-0.1
 
 permissions:
   contents: read
