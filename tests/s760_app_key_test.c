@@ -298,6 +298,40 @@ static void test_dinghy_queue_pressure_usb_backpressure_and_trs_drop(void)
     assert(midi_queue_used() == 16u);
 }
 
+static void test_dinghy_queue_indices_wrap_uint32(void)
+{
+    uint32_t i;
+    reset_fixture();
+
+    /* Start empty just below UINT32_MAX and cross producer-counter rollover. */
+    midi_in_read = UINT32_MAX - 15u;
+    midi_in_write = UINT32_MAX - 15u;
+    assert(midi_queue_used() == 0u);
+
+    for (i = 0u; i < 40u; ++i)
+        assert(dinghy_mock_trs_push(0x90u, (uint8_t)(50u + (i % 40u))));
+    assert(midi_in_write < midi_in_read);
+    assert(midi_queue_used() == 40u);
+
+    s760_drawing = 1u;
+    s760_lcd_idle();
+    s760_drawing = 0u;
+    assert(midi_queue_used() == 0u);
+    assert(midi_in_read == midi_in_write);
+    assert(midi_rx_seen == 1u);
+    assert(last_rx_note == (uint8_t)(50u + (39u % 40u)));
+
+    /* Reuse the wrapped ring slots after the consumer catches up. */
+    for (i = 0u; i < 16u; ++i)
+        assert(dinghy_mock_usb_ep1_take(1u));
+    assert(midi_queue_used() == 16u);
+    s760_drawing = 1u;
+    s760_lcd_idle();
+    s760_drawing = 0u;
+    assert(midi_queue_used() == 0u);
+    assert(midi_in_read == midi_in_write);
+}
+
 int main(void)
 {
     test_normal_press_and_release();
