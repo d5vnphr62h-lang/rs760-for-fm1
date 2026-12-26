@@ -8,6 +8,7 @@ const keyboard = $('keyboard');
 const wavFile = $('wavFile');
 const graphFile = $('wavBank');
 let sampleInfo = null;
+let auditionMode = false;
 let activePage = 'performance';
 let objectGraph = null;
 let selectedVolume = 0;
@@ -148,14 +149,21 @@ function renderKeyboard() {
     const left = item.black ? item.whiteIndex * 6.25 - 1.7 : item.whiteIndex * 6.25;
     key.style.left = `${left}%`;
     key.setAttribute('aria-label', `${item.label}, MIDI ${item.note}`);
+    let keyHeld = false;
+    let pressGeneration = 0;
     key.addEventListener('pointerdown', async event => {
       event.preventDefault();
       key.setPointerCapture?.(event.pointerId);
       key.classList.add('active');
+      keyHeld = true;
+      const generation = ++pressGeneration;
       try {
         await engine.ensureAudio();
+        if (!keyHeld || generation !== pressGeneration) return;
         setAudioState(true);
-        if (objectGraph) {
+        if (auditionMode && engine.buffer) {
+          engine.noteOn(item.note, 100);
+        } else if (objectGraph) {
           const resolved = resolveKeyboardSample(item.note);
           if (!resolved?.sample) {
             setMessage(resolved?.partial ? `NO SAMPLE ASSIGNED · ${resolved.partial.name}` : 'NO PARTIAL ASSIGNED FOR THIS KEY');
@@ -168,6 +176,7 @@ function renderKeyboard() {
             buffer = await engine.decodeSample(await sampleFile.arrayBuffer());
             cacheDecodedSample(resolved.sampleIndex, buffer);
           }
+          if (!keyHeld || generation !== pressGeneration) return;
           if (!buffer) {
             setMessage(`IMPORT ${sampleWavFilename(resolved.sample, resolved.sampleIndex)}`);
             return;
@@ -181,9 +190,11 @@ function renderKeyboard() {
           return;
         }
         updateVoiceCount();
-      } catch (error) { setMessage(error.message); }
+      } catch (error) { if (keyHeld && generation === pressGeneration) setMessage(error.message); }
     });
     const release = event => {
+      keyHeld = false;
+      pressGeneration++;
       if (key.hasPointerCapture?.(event.pointerId)) key.releasePointerCapture(event.pointerId);
       key.classList.remove('active');
       engine.noteOff(item.note);
@@ -191,7 +202,12 @@ function renderKeyboard() {
     };
     key.addEventListener('pointerup', release);
     key.addEventListener('pointercancel', release);
-    key.addEventListener('lostpointercapture', () => { key.classList.remove('active'); engine.noteOff(item.note); });
+    key.addEventListener('lostpointercapture', () => {
+      keyHeld = false;
+      pressGeneration++;
+      key.classList.remove('active');
+      engine.noteOff(item.note);
+    });
     keyboard.append(key);
   }
 }
@@ -212,6 +228,7 @@ function renderWavImportState(state) {
   if (state.status === 'reading' || state.status === 'decoding') {
     $('sampleStatus').textContent = 'WAV IMPORT IN PROGRESS';
   } else if (state.status === 'audition-ready') {
+    auditionMode = true;
     sampleInfo = state.info;
     $('sampleName').textContent = state.info.name.toUpperCase().slice(0, 28);
     $('sampleChannels').textContent = String(state.info.channels);
@@ -227,6 +244,7 @@ function renderWavImportState(state) {
     setAudioState(true);
     showPage('performance');
   } else if (state.status === 'bank-ready') {
+    auditionMode = false;
     $('sampleStatus').textContent = 'SAMPLE BANK · ' + state.mappedTotal + ' / ' + (objectGraph?.samples.length || '?') + ' FILES MAPPED';
     $('sampleName').textContent = 'BANK FILES INDEXED';
     $('sampleChannels').textContent = 'LAZY';
