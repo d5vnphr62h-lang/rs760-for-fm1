@@ -155,6 +155,22 @@ jobs:
           test -s "$RUNNER_TEMP/s760_sample_bank.pi32v2.disasm"
           echo "S-760 sample-bank lifecycle compiled for PI32v2."
 
+      - name: Audit S-760 sample-bank and runtime pool reservation
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -std=c99 -Os -ffreestanding \
+            -Wall -Wextra -Werror -Ifirmware/common \
+            -c tests/s760_sample_bank_pool_probe.c \
+            -o "$RUNNER_TEMP/s760_sample_bank_pool_probe.pi32v2.o"
+          "$PI32V2_BIN/llvm-size" -A "$RUNNER_TEMP/s760_sample_bank_pool_probe.pi32v2.o" \
+            | tee "$RUNNER_TEMP/s760_sample_bank_pool_probe.size.txt"
+          pool_bytes="$(awk '$1 == ".pool" { total += $2 } END { print total + 0 }' \
+            "$RUNNER_TEMP/s760_sample_bank_pool_probe.size.txt")"
+          test "$pool_bytes" -gt 140000
+          test "$pool_bytes" -lt 160000
+          echo "Bank + runtime pool reservation: $pool_bytes bytes (audit object only)."
+
       - name: Compile pinned Dinghy 0.6.1 platform translation unit
         shell: bash
         run: |
