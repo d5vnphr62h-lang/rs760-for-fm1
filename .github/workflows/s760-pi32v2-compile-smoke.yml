@@ -98,6 +98,39 @@ jobs:
           echo "Pinned Dinghy ISR wrapper disassembly:"
           cat "$RUNNER_TEMP/dinghy-target-audit/fm1_isr.pi32v2.disasm"
           echo "Compiled exact pinned Dinghy source and ISR wrappers; no full link or hardware claim."
+          # Compile the actual S-760 app against the pinned upstream platform in a generated unity wrapper.
+          # Minimal headers declare only standard-library calls; this remains compile-only, not a libc link.
+          cat > "$RUNNER_TEMP/target-headers/stdio.h" <<'EOF'
+          #ifndef S760_TARGET_STDIO_H
+          #define S760_TARGET_STDIO_H
+          int snprintf(char *buffer, __SIZE_TYPE__ size, const char *format, ...);
+          #endif
+          EOF
+          cat > "$RUNNER_TEMP/target-headers/string.h" <<'EOF'
+          #ifndef S760_TARGET_STRING_H
+          #define S760_TARGET_STRING_H
+          void *memset(void *destination, int value, __SIZE_TYPE__ count);
+          void *memcpy(void *destination, const void *source, __SIZE_TYPE__ count);
+          int memcmp(const void *left, const void *right, __SIZE_TYPE__ count);
+          #endif
+          EOF
+          cat > "$RUNNER_TEMP/dinghy-target-audit/s760_app_unity.c" <<EOF
+          static void s760_lcd_idle(void);
+          #define LCD_IDLE() s760_lcd_idle()
+          #include "$upstream/firmware/src/platform.c"
+          #include "$GITHUB_WORKSPACE/firmware/fm1/s760_fm1_app.c"
+          EOF
+          "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -std=gnu99 -Os -ffunction-sections -fno-builtin \
+            -Wall -Wno-unused-function -I"$RUNNER_TEMP/target-headers" \
+            -I"$upstream/firmware/hal" -I"$upstream/firmware/src" -I"$upstream/firmware/gen" \
+            -c "$RUNNER_TEMP/dinghy-target-audit/s760_app_unity.c" \
+            -o "$RUNNER_TEMP/dinghy-target-audit/s760-app-platform.pi32v2.o"
+          "$PI32V2_BIN/llvm-nm" -u "$RUNNER_TEMP/dinghy-target-audit/s760-app-platform.pi32v2.o" \
+            > "$RUNNER_TEMP/dinghy-target-audit/s760-app-undefined-symbols.txt"
+          "$PI32V2_BIN/pi32v2-objdump" -dr "$RUNNER_TEMP/dinghy-target-audit/s760-app-platform.pi32v2.o" \
+            > "$RUNNER_TEMP/dinghy-target-audit/s760-app-platform.pi32v2.disasm"
+          test -s "$RUNNER_TEMP/dinghy-target-audit/s760-app-platform.pi32v2.disasm"
+          echo "Compiled S-760 app against pinned Dinghy platform; unresolved symbols are reported separately, no full link claim."
       - name: Upload object audit evidence
         if: always()
         uses: actions/upload-artifact@v4
