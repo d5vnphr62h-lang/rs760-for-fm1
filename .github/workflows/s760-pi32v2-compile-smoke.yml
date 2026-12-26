@@ -228,7 +228,7 @@ jobs:
           # Compile the actual S-760 app against a temporary copy of pinned Dinghy.
           # Inject a fork-specific hook immediately before global IRQ enable. The upstream
           # repository is not modified or vendored; this is a CI-only integration probe.
-          python3 - "$upstream/firmware/src/platform.c" "$RUNNER_TEMP/dinghy-target-audit/platform-s760-preirq.c" <<'PY'
+          python3 - "$upstream/firmware/src/platform.c" "$RUNNER_TEMP/dinghy-target-audit/platform-s760-preirq.c" "$upstream/firmware/hal/fm1_audio.h" <<'PY'
           import pathlib, sys
           source = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
           needle = "    fm1_irq_enable_all();" 
@@ -247,6 +247,18 @@ jobs:
               raise SystemExit(f"unexpected Dinghy startup order around S-760 pre-IRQ hook: {positions}")
           if source.count("S760_PRE_IRQ_INIT();") != 1:
               raise SystemExit("S-760 pre-IRQ hook must be injected exactly once")
+          audio = pathlib.Path(sys.argv[3]).read_text(encoding="utf-8")
+          stop_body = "FM1_INLINE void fm1_audio_stop(void) { FM1_ALNK_CON0 &= ~0x800u; }"
+          if stop_body not in audio:
+              raise SystemExit("pinned fm1_audio_stop contract changed; re-audit DMA stop semantics")
+          if "fm1_audio_resume" in audio:
+              raise SystemExit("unexpected fm1_audio_resume helper; re-audit restart semantics")
+          init_start = audio.find("FM1_INLINE void fm1_audio_init(")
+          init_end = audio.find("\n}", init_start)
+          init_body = audio[init_start:init_end] if init_start >= 0 and init_end >= 0 else ""
+          for token in ("FM1_ALNK_CON0 = 0;", "FM1_ALNK_CON2 = 0;", "fm1_irq_attach(", "FM1_ALNK_CON0 |= 0x800u;"):
+              if token not in init_body:
+                  raise SystemExit(f"pinned fm1_audio_init contract changed: missing {token}")
           pathlib.Path(sys.argv[2]).write_text(source, encoding="utf-8")
           PY
           cat > "$RUNNER_TEMP/dinghy-target-audit/s760_app_unity.c" <<EOF

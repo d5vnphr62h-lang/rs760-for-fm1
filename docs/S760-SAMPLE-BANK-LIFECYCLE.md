@@ -137,3 +137,19 @@ The next workflow hardening adds a source-order assertion over the exact
 pinned platform source: audio init, TIMER5 start, S-760 pre-IRQ hook, global
 IRQ enable, then `app_main()`. This is a compile-time/source-order gate only;
 it does not execute the hook or prove DMA quiescence on hardware.
+
+### HAL stop/restart contract guard
+
+The PI32v2 workflow now also checks the pinned `firmware/hal/fm1_audio.h`
+implementation before compiling the hook probe. It asserts that
+`fm1_audio_stop()` only clears ALNK0 DMA-enable bit `0x800`, that no
+`fm1_audio_resume()` helper exists, and that `fm1_audio_init()` resets
+ALNK0/CON2 state, reattaches the interrupt wrapper, and re-enables DMA.
+If these pinned HAL semantics change, CI stops and requires a fresh lifecycle
+audit rather than silently accepting the old assumptions.
+
+This guard does not establish a DMA-idle handshake or prove codec restart
+behavior. `fm1_irq_off()`/`fm1_irq_on()` are global CPU interrupt controls;
+the latter executes `csync; sti` and does not restore an arbitrary prior ICFG
+state. A production quiesce/restart adapter therefore still needs an explicit
+single-core critical-section contract and a hardware-verified idle condition.
