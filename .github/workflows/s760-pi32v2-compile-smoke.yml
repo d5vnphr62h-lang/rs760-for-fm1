@@ -38,7 +38,7 @@ jobs:
           echo "PI32V2_BIN=$(dirname "$compiler")" >> "$GITHUB_ENV"
           "$compiler" --version
 
-      - name: Compile PCM production translation unit for AC791N
+      - name: Compile PCM production translation unit and capture disassembly
         shell: bash
         run: |
           set -euo pipefail
@@ -55,16 +55,13 @@ jobs:
           "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -std=c99 -Os -ffreestanding -Wall -Wextra -Werror \
             -I"$RUNNER_TEMP/target-headers" -Ifirmware/common \
             -c firmware/common/s760_pcm.c -o "$RUNNER_TEMP/s760_pcm.pi32v2.o"
-          "$PI32V2_BIN/llvm-nm" -u "$RUNNER_TEMP/s760_pcm.pi32v2.o" | tee "$RUNNER_TEMP/undefined-symbols.txt"
-          if grep -E '__u?divdi3|__u?moddi3|__divdi3|__moddi3' "$RUNNER_TEMP/undefined-symbols.txt"; then
-            echo "Unexpected 64-bit division/modulo helper reference in PCM object" >&2
-            exit 1
-          fi
+          "$PI32V2_BIN/llvm-nm" -u "$RUNNER_TEMP/s760_pcm.pi32v2.o" > "$RUNNER_TEMP/undefined-symbols.txt"
           "$PI32V2_BIN/pi32v2-objdump" -dr "$RUNNER_TEMP/s760_pcm.pi32v2.o" > "$RUNNER_TEMP/s760_pcm.pi32v2.disasm"
           test -s "$RUNNER_TEMP/s760_pcm.pi32v2.disasm"
-          echo "PI32v2 PCM object compile passed; full firmware link and target runtime validation remain separate."
+          echo "Object compiled. Helper-symbol validation follows after evidence upload."
 
       - name: Upload object audit evidence
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: s760-pi32v2-pcm-object-audit
@@ -74,3 +71,14 @@ jobs:
             ${{ runner.temp }}/s760_pcm.pi32v2.disasm
           if-no-files-found: error
           retention-days: 14
+
+      - name: Reject 64-bit division or modulo helper references
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat "$RUNNER_TEMP/undefined-symbols.txt"
+          if grep -E '__u?divdi3|__u?moddi3|__divdi3|__moddi3' "$RUNNER_TEMP/undefined-symbols.txt"; then
+            echo "Unexpected 64-bit division/modulo helper reference in PCM object" >&2
+            exit 1
+          fi
+          echo "No 64-bit division/modulo helper references in PCM object."
