@@ -458,3 +458,23 @@ On exact code/test HEAD `707ec016bf32ca6830db74cb87e14d9a4c20de6e`:
 **Evidence boundary:** this is a target-architecture compile of one production translation unit plus object-level helper-symbol inspection. It is not a full Dinghy/Felucca firmware build, target link, linker map, RAM/pool/image budget check, runtime execution, ISR timing measurement or hardware test. The compile-only `memset` declaration remains unresolved by design. Queue index/interrupt disassembly has not yet been audited from the actual Dinghy platform translation unit.
 
 No Dinghy source was copied or vendored. No licence decision, firmware flash or merge was made. PR #2 remains Draft/open/unmerged.
+
+
+### Follow-up: PI32v2 MIDI queue access compiler-lowering probe (26 Dec 2026)
+
+A non-vendored probe was added at `tests/s760_midi_queue_target_probe.c`. It models only the access idiom found in pinned Dinghy 0.6.1 (`volatile uint32_t` read/write indices, a 64-entry `uint32_t` ring, the slot write before `RING_PUBLISH()`, and the consumer's slot read/index increment). It is deliberately not copied platform source and is not a substitute for compiling the complete Dinghy translation unit.
+
+Workflow run [51881231609](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51881231609) completed **SUCCESS** using the pinned `pi32v2-23.1.7-2` AC791N compiler. The PCM production object also compiled and retained its no-64-bit-divide/modulo-helper result. The queue probe compiled with no undefined symbols and no `__atomic` / `__sync` runtime helpers.
+
+The emitted queue-probe assembly shows:
+- 32-bit loads of the producer and consumer indices;
+- the 64-slot index reduced to a `& 0x3F` mask;
+- one 32-bit packet store before the producer index increment;
+- a single 32-bit memory read-modify-write for the producer index increment;
+- a 32-bit packet load before the consumer index increment;
+- a single 32-bit memory read-modify-write for the consumer index increment;
+- no emitted instruction for `RING_PUBLISH()`, consistent with its definition as an empty inline-assembly compiler memory clobber.
+
+This is evidence of how the pinned compiler lowers this isolated access pattern. It does **not** establish that the real Dinghy translation unit has identical code generation, that aligned 32-bit accesses are single-copy atomic on the silicon, that same-priority TIMER5 cannot re-enter, or that the empty compiler barrier is a hardware memory fence. The source-level SPSC topology and the TIMER5-over-ALNK0 nesting design remain as previously documented; exact hardware priority semantics and actual platform-object disassembly remain open.
+
+No Dinghy source was copied or vendored. No licence decision, firmware flash or merge was made.
