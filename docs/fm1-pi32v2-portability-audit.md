@@ -509,3 +509,21 @@ This confirms the actual code-generation shape for the pinned upstream translati
 The pinned Dinghy HAL assigns ALNK0 priority 3 and TIMER5 priority 4. JieLi's AC79 SDK documentation states that interrupt priorities 1–7 are ordered with larger values having higher priority, and repeats that rule in the `request_irq` API reference. Thus TIMER5 > ALNK0 is consistent with the platform's stated nesting design: TIMER5 can preempt the audio render. The open RTICX PI32v2 runtime documentation independently describes the controller as deferring equal/lower-priority interrupts while higher-priority interrupts may nest.
 
 **Evidence boundary:** the official SDK documentation establishes priority ordering; the pinned source establishes the configured values; the target object establishes the emitted C/ISR-wrapper code. This is not a full firmware link, not proof of every silicon corner case under interrupt load, and not a measurement of worst-case nested ISR latency. The compiler barrier emits no hardware instruction; do not describe it as a hardware memory fence. A silicon timing/atomicity test remains separate.
+
+
+### S-760 app/platform integration compile and freestanding formatting
+
+The actual `firmware/fm1/s760_fm1_app.c` was next compiled in a generated unity wrapper that includes the exact pinned Dinghy `platform.c` first and the S-760 app second, with the app's `LCD_IDLE` callback wired. The first compile exposed a real link dependency: `snprintf` was unresolved because the Dinghy base intentionally supplies no libc. The initial attempt also caught a prototype mismatch between a generic `size_t` string-header stub and Dinghy's freestanding `unsigned` memory routines; the final app no longer depends on that header.
+
+Correction:
+- Added `firmware/fm1/s760_format.h`, a bounded formatter for only the app's required `%u`, `%d`, `%c`, `%%`, `+` and zero-padding/width formats.
+- Replaced all app `snprintf` calls with `s760_format` and removed `stdio.h`.
+- Removed the app's `string.h` dependency and replaced its one `memset` use with a small local zeroing loop.
+- Added `tests/s760_format_test.c` for field widths, signs, character output, literal percent and destination truncation; included it in `tests/run_s760_pcm_tests.sh`.
+
+Exact validation at workflow head `598435a7700e191489522c9847949963a00a13e8):
+- PI32v2 target app/platform compile and undefined-symbol gate: [run 51883589342](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51883589342) **SUCCESS**.
+- Host strict C99, benchmark, ASan/UBSan and formatter regression: [run 51883589417](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51883589417) **SUCCESS**.
+- Retained target evidence: artifact [17886319866](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51883589342/artifacts/17886319866).
+
+The S-760 app/platform object now has no unresolved `snprintf`, 64-bit divide/modulo or atomic runtime helper. Remaining undefined names are only the expected linker/startup symbols (`_bss_*`, `_data_*`, `_pool_*`, `_rt_*`, stack bounds, `fm1_fatal_stubs`, `isr_alnk0`, `isr_timer5`). This is still compile-only: it does not prove a full link, RAM/pool fit, firmware image size or target runtime.
