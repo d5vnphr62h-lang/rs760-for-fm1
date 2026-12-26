@@ -28,6 +28,7 @@ on:
       - "firmware/fm1/s760_fm1_app.c"
       - "firmware/fm1/patches/dinghy-0.6.1-pre-irq-init.patch"
       - "firmware/fm1/s760_format.h"
+      - "docs/s760-audio-isr-timing-plan.md"
       - ".github/workflows/s760-pi32v2-compile-smoke.yml"
   pull_request:
     branches:
@@ -233,6 +234,103 @@ jobs:
           python3 - "$upstream/firmware/src/platform.c" "$RUNNER_TEMP/dinghy-target-audit/platform-s760-preirq.c" "$upstream/firmware/hal/fm1_audio.h" <<'PY'
           import pathlib, sys
           source = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
+          isr_old = """void fm1_alnk0_irq(void)                       /* via isr_alnk0 (hal/fm1_isr.S) */
+          {
+              uint8_t p;
+              in_audio = 1;
+              p = fm1_audio_pending();
+              fm1_audio_ack_aux(p);
+              if (p & FM1_AUDIO_HALF) {
+                  int32_t *o = &abuf[fm1_audio_free_half() * HALF_WORDS];
+                  uint32_t i, b;
+                  for (i = 0; i < HALF_WORDS; i++)
+                      o[i] = 0;
+                  UAC_ONLY(uac_render_start());
+                  app_audio(o, HALF_FRAMES);
+                  for (i = 0; i < HALF_WORDS; i++) {
+                      int32_t v = (o[i] * master_q12) >> 12;
+                      o[i] = v > 32767 ? 32767 : v < -32767 ? -32767 : v;
+                  }
+                  for (b = 0; b < HALF_FRAMES; b += 32u)
+                      UAC_ONLY(uac_tap(o + 2u * b, 32u));   /* the computer records what the speaker plays */
+                  for (i = 0; i < HALF_WORDS; i++)
+                      o[i] <<= 7;
+                  fm1_audio_ack_half();
+              }
+              in_audio = 0;
+          }"""
+          isr_new = """#ifdef S760_AUDIO_PROFILE
+          typedef struct {
+              volatile uint32_t sequence;
+              volatile uint32_t blocks;
+              volatile uint32_t last_ticks;
+              volatile uint32_t max_ticks;
+              volatile uint32_t over_80;
+              volatile uint32_t deadline_misses;
+          } s760_audio_profile_counters_t;
+          static s760_audio_profile_counters_t s760_audio_profile;
+          void fm1_audio_profile_snapshot(uint32_t *blocks, uint32_t *last_ticks,
+                                          uint32_t *max_ticks, uint32_t *over_80,
+                                          uint32_t *deadline_misses)
+          {
+              uint32_t before, after;
+              for (;;) {
+                  before = s760_audio_profile.sequence;
+                  if (before & 1u) continue;
+                  *blocks = s760_audio_profile.blocks;
+                  *last_ticks = s760_audio_profile.last_ticks;
+                  *max_ticks = s760_audio_profile.max_ticks;
+                  *over_80 = s760_audio_profile.over_80;
+                  *deadline_misses = s760_audio_profile.deadline_misses;
+                  after = s760_audio_profile.sequence;
+                  if (before == after) break;
+              }
+          }
+          #endif
+          void fm1_alnk0_irq(void)                       /* via isr_alnk0 (hal/fm1_isr.S) */
+          {
+              uint8_t p;
+          #ifdef S760_AUDIO_PROFILE
+              uint32_t profile_start = fm1_ticks();
+          #endif
+              in_audio = 1;
+              p = fm1_audio_pending();
+              fm1_audio_ack_aux(p);
+              if (p & FM1_AUDIO_HALF) {
+                  int32_t *o = &abuf[fm1_audio_free_half() * HALF_WORDS];
+                  uint32_t i, b;
+                  for (i = 0; i < HALF_WORDS; i++)
+                      o[i] = 0;
+                  UAC_ONLY(uac_render_start());
+                  app_audio(o, HALF_FRAMES);
+                  for (i = 0; i < HALF_WORDS; i++) {
+                      int32_t v = (o[i] * master_q12) >> 12;
+                      o[i] = v > 32767 ? 32767 : v < -32767 ? -32767 : v;
+                  }
+                  for (b = 0; b < HALF_FRAMES; b += 32u)
+                      UAC_ONLY(uac_tap(o + 2u * b, 32u));   /* the computer records what the speaker plays */
+                  for (i = 0; i < HALF_WORDS; i++)
+                      o[i] <<= 7;
+                  fm1_audio_ack_half();
+              }
+              in_audio = 0;
+          #ifdef S760_AUDIO_PROFILE
+              if (p & FM1_AUDIO_HALF) {
+                  uint32_t elapsed = (uint32_t)(fm1_ticks() - profile_start);
+                  ++s760_audio_profile.sequence;
+                  s760_audio_profile.blocks++;
+                  s760_audio_profile.last_ticks = elapsed;
+                  if (elapsed > s760_audio_profile.max_ticks)
+                      s760_audio_profile.max_ticks = elapsed;
+                  if (elapsed > 111456u) s760_audio_profile.over_80++;
+                  if (elapsed >= 139320u) s760_audio_profile.deadline_misses++;
+                  ++s760_audio_profile.sequence;
+              }
+          #endif
+          }"""
+          if source.count(isr_old) != 1:
+              raise SystemExit("pinned ALNK0 ISR body changed; profiling patch needs re-audit")
+          source = source.replace(isr_old, isr_new, 1)
           ordered = [
               "fm1_audio_init(abuf, HALF_WORDS, isr_alnk0, 3);",
               "fm1_timer5_start(isr_timer5, 4);",
@@ -261,6 +359,7 @@ jobs:
           PY
           cat > "$RUNNER_TEMP/dinghy-target-audit/s760_app_unity.c" <<EOF
           #include <stdint.h>
+          #define S760_AUDIO_PROFILE 1
           #define STORE_MAGIC 0x30363753u /* S760: match tools/s760_sample_pack.py */
           static void s760_lcd_idle(void);
           static void s760_pre_irq_init(void);

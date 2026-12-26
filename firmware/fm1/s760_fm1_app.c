@@ -20,6 +20,12 @@
 #include "../common/s760_key_state.h"
 #include "../common/s760_audio_runtime.h"
 
+#ifdef S760_AUDIO_PROFILE
+extern void fm1_audio_profile_snapshot(uint32_t *blocks, uint32_t *last_ticks,
+                                       uint32_t *max_ticks, uint32_t *over_80,
+                                       uint32_t *deadline_misses);
+#endif
+
 #ifndef S760_BACKUP_POLL
 #define S760_BACKUP_POLL() 0
 #endif
@@ -294,6 +300,30 @@ static void s760_draw(void)
     s760_draw_line(32, "VOL 01 > PERF 01", S760_DIM);
     lcd_fill(6, 52, 228, 1, S760_GRID);
 
+#ifdef S760_AUDIO_PROFILE
+    {
+        uint32_t blocks, last_ticks, max_ticks, over_80, deadline_misses;
+        fm1_audio_profile_snapshot(&blocks, &last_ticks, &max_ticks,
+                                   &over_80, &deadline_misses);
+        s760_draw_line(60, "ALNK0 FULL PATH / PCM MUTED", S760_GREEN);
+        (void)s760_format(line, sizeof line, "BLOCKS %u", (unsigned)blocks);
+        s760_draw_line(84, line, S760_BRIGHT);
+        (void)s760_format(line, sizeof line, "LAST %u TICKS", (unsigned)last_ticks);
+        s760_draw_line(108, line, S760_GREEN);
+        (void)s760_format(line, sizeof line, "MAX %u TICKS", (unsigned)max_ticks);
+        s760_draw_line(132, line, S760_BRIGHT);
+        (void)s760_format(line, sizeof line, "OVER 80 PCT %u", (unsigned)over_80);
+        s760_draw_line(156, line, S760_AMBER);
+        (void)s760_format(line, sizeof line, "DEADLINE MISS %u", (unsigned)deadline_misses);
+        s760_draw_line(180, line, deadline_misses ? S760_RED : S760_GREEN);
+        lcd_fill(0, 204, 240, 36, S760_PANEL);
+        s760_draw_line(208, "PROFILE BUILD - NO PLAYBACK", S760_WHITE);
+        s760_draw_line(224, "TIMER4 24 MHz / 44.1 kHz", S760_DIM);
+        s760_drawing = 0u;
+        return;
+    }
+#endif
+
     if (s760.mode == S760_PERFORMANCE) {
         s760_draw_line(60, "PERFORMANCE PLAY", S760_GREEN);
         (void)s760_format(line, sizeof line, "PART %02u / CH %02u",
@@ -467,8 +497,14 @@ static void app_main(void)
     s760_settings_t saved;
     uint32_t released = 0, buttons, i;
     int32_t step;
+#ifdef S760_AUDIO_PROFILE
+    uint32_t profile_refresh_ticks;
+#endif
 
     s760_defaults();
+#ifdef S760_AUDIO_PROFILE
+    profile_refresh_ticks = fm1_ticks();
+#endif
     memset(&saved, 0, sizeof saved);
     if (settings_load(&saved, sizeof saved) == 0 &&
         saved.magic == S760_SETTINGS_MAGIC && saved.version == S760_SETTINGS_VERSION &&
@@ -581,6 +617,12 @@ static void app_main(void)
             }
             screen_dirty = 1u;
         }
+#ifdef S760_AUDIO_PROFILE
+        if ((uint32_t)(fm1_ticks() - profile_refresh_ticks) >= 6000000u) {
+            profile_refresh_ticks = fm1_ticks();
+            screen_dirty = 1u;
+        }
+#endif
         if (screen_dirty) s760_draw();
         /* Flash operations are never called from app_audio(). */
     }

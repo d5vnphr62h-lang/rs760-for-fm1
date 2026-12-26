@@ -86,3 +86,19 @@ The 80% target is a proposed engineering margin, not a result or a vendor-specif
 Already available: successful host tests/sanitizers, PI32v2 compilation and object/link audits, bounded command-dispatch logic, and target disassembly. The target PCM renderer supports up to four voices and 256 frames per render call.
 
 Not available: physical PI32v2 cycle measurements, measured full-path worst-case execution time, DMA deadline confirmation, audible playback, and hardware stress results. The app callback remains intentionally silent. Do not connect the PCM renderer to `app_audio()`, enable sample playback, or enable flash staging on the strength of static disassembly or host timings alone.
+
+
+## Dedicated profiling-build implementation — 26 Dec 2026
+
+The PI32v2 compile-smoke workflow now generates a **CI-only profiling variant** of the exact pinned Dinghy platform source. It does not modify or vendor the upstream source and does not create an installable firmware package.
+
+Instrumentation contract:
+
+- TIMER4 is read at ALNK0 C-handler entry, before pending-state read and auxiliary acknowledgement.
+- The end timestamp is read after the complete half-buffer path and after the in-audio flag is cleared; the measured interval therefore includes buffer zeroing, callback, optional USB-audio work, master gain/clipping, Q15-to-24-bit conversion and DMA-half acknowledgement.
+- Unsigned 32-bit subtraction handles TIMER4 wrap.
+- ISR-only writes update aligned 32-bit counters: block count, last duration, maximum duration, count above 80% (111,456 ticks), and deadline misses (>=139,320 ticks).
+- A 32-bit sequence counter provides a retrying coherent snapshot to the main loop. No LCD, logging, allocation, USB call or formatting occurs inside the ISR.
+- The diagnostic screen refreshes at 4 Hz from the main loop and labels the build **PCM MUTED**. The app_audio callback remains silent.
+
+Evidence boundary: this profiling variant can validate compilation, linking, counter access and the no-playback diagnostic UI. Since app_audio remains silent and no physical FM-1 execution has occurred, its timing values will be an **empty-callback/full-platform baseline**, not a PCM-render worst-case measurement. The C ISR boundary also excludes the assembly wrapper's entry/exit instructions. The profiling build must not be flashed until separately reviewed and explicitly authorized.
