@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - work/s760-audit-remediation-2026-12-23
+      - work/s760-sample-directory-contract
   pull_request:
     branches:
       - work/s760-fm1-platform-p0-p1-patch
@@ -94,6 +95,8 @@ jobs:
           (cd firmware/src && "$clang" "${flags[@]}" -c "$repo/firmware/fm1/s760_dinghy_entry.c" -o "$out/s760_entry.o")
           "$clang" "${flags[@]}" -c "$repo/firmware/common/s760_pcm.c" -o "$out/s760_pcm.o"
           "$clang" "${flags[@]}" -c "$repo/firmware/common/s760_pcm_queue.c" -o "$out/s760_pcm_queue.o"
+          "$clang" "${flags[@]}" -c "$repo/firmware/common/s760_sample_directory.c" -o "$out/s760_sample_directory.o"
+          "$JIELI_TOOLCHAIN/common/bin/objdump" -t "$out/s760_sample_directory.o" > "$out/s760_sample_directory_symbols.txt"
           "$clang" "${flags[@]}" -c "$repo/firmware/common/s760_sample_slot.c" -o "$out/s760_sample_slot.o"
           "$clang" "${flags[@]}" -c "$repo/firmware/common/s760_sample_bank.c" -o "$out/s760_sample_bank.o"
           "$clang" "${flags[@]}" -c "$repo/firmware/common/s760_sample_load_request.c" -o "$out/s760_sample_load_request.o"
