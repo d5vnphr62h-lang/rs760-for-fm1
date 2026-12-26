@@ -2,13 +2,13 @@
 
 Date: 2026-12-21  
 Scope: Roland S-760 PCM engine and candidate Dinghy platform only.  
-Status: source audit; **not** a target build, hardware test, or authorization to flash.
+Status: host-tested and PI32v2 app-ELF-linked with the open LLVM toolchain; **not** a vendor-toolchain firmware package, hardware test, or authorization to flash.
 
 ## Executive result
 
-The portable PCM engine passes its current host CI, but it is **not yet demonstrated to be PI32v2-linkable**. The most important source-level blocker is variable 64-bit division/modulo in production code. Dinghy's target rules explicitly state that PI32v2 has no usable 64-bit division helper (`__udivdi3`); the target link fails when such operations are emitted.
+The portable PCM engine passes host CI and its production translation unit now compiles for PI32v2 without unresolved 64-bit divide/modulo helpers. The earlier signed Q32 interpolation `__divdi3` blocker was corrected and regression-tested. The PCM engine is **not yet integrated into the linked S-760 app ELF**; audio remains deliberately silent.
 
-The current FM-1 app source also targets an older Dinghy 0.3 snapshot. The newer upstream Dinghy 0.6.1 contains material platform fixes and a larger storage API. We should evaluate and pin that newer base rather than silently mixing the old fork and current upstream APIs.
+The initial app source inherited assumptions from an older Dinghy 0.3 snapshot. It has since been compiled and linked in a generated unity wrapper against the exact pinned Dinghy 0.6.1 platform source; this does not yet include the separate sample engine or storage/prefetch implementation.
 
 ## 1. Candidate platform revisions
 
@@ -121,7 +121,7 @@ Runs:
 
 The new divider helper uses 32-bit remainder/divisor operations and 64-bit shifts; checked multiplication uses 64-bit multiplication and overflow checks. A deterministic arithmetic cross-check was also performed against exact integer division/multiplication over boundary values and 5,000 generated cases, with no mismatches.
 
-**Remaining target caveat:** the renderer still contains constant-divisor 64-bit expressions (for example Q32 interpolation and fixed normalization/pan divisors). PI32v2 `-Os` assembly must confirm these are strength-reduced and that no `__udivdi3`/related helper remains in the final image. No target compiler was available in this environment, so this is not yet a target-link result. The Dinghy base revision, SDK/toolchain checksums, linker map, ISR timing and flash behavior remain open gates.
+**Updated target caveat:** the signed Q32 interpolation helper finding has been resolved. The PCM production object, pinned Dinghy platform object and S-760 app object now compile without unresolved 64-bit divide/modulo helpers. The S-760 UI/MIDI app also links against the pinned Dinghy startup/vector objects and `app.ld`; its linker map and memory-region report are recorded below. The portable PCM engine is still not linked into that app ELF. Runtime render timing, stack high-water, physical flash behavior and the vendor-toolchain `.fwsc` packaging remain open.
 
 
 ## 8. Dinghy 0.3 → 0.6.1 application API compatibility check
@@ -214,7 +214,7 @@ A newer `pi32v2-23.1.8-1` release is also visible in current release indexes, bu
 
 ### Current execution environment
 
-The available container is Linux x86-64 and has host Clang 17.0.0, but no `pi32v2` compiler, no `~/.jieli` installation and no checked-out AC79 SDK. Therefore no target compile, target link, linker map or target disassembly has been produced in this execution. Host CI is not evidence of target compatibility.
+This paragraph records the initial 2026-12-21 environment snapshot and is superseded by the later GitHub Actions target work: the pinned open PI32v2 compiler now produces the Dinghy and S-760 app objects and a linked app ELF with linker-map/section evidence. The proprietary JieLi toolchain and AC79 SDK are still not installed in this execution path, so the official `build.py` packaging route and installable `.fwsc` output remain unverified.
 
 Sources:
 - https://fm1-dev.github.io/wiki/Getting-Started.html
@@ -432,7 +432,7 @@ No platform source was copied or vendored. No licence decision, firmware flash o
 
 ## 21. PI32v2 PCM object compile and signed interpolation helper correction (26 Dec 2026)
 
-A pinned PI32v2 LLVM object-compile workflow was added at `.github/workflows/s760-pi32v2-compile-smoke.yml`. It downloads release `pi32v2-23.1.7-2`, verifies SHA-256 `cf889baf870ab959609343ba42bb5141dca731ed4fde96a24d8e8a97258a4257`, compiles the production `firmware/common/s760_pcm.c` for `-mcpu=ac791n -Os`, captures the object and disassembly, and rejects unresolved 64-bit divide/modulo helper references. Because this open toolchain package intentionally has no C library, the compile-only job supplies only a minimal `string.h` declaration for `memset`; this is not a firmware link or a libc implementation.
+A pinned PI32v2 LLVM target workflow at `.github/workflows/s760-pi32v2-compile-smoke.yml` downloads release `pi32v2-23.1.7-2` and verifies SHA-256 `cf889baf870ab959609343ba42bb5141dca731ed4fde96a24d8e8a97258a4257`. It compiles the production PCM translation unit, the exact pinned Dinghy 0.6.1 unity platform translation unit, the actual ISR wrappers, and the S-760 app/platform unity wrapper; it then links the S-760 UI/MIDI app with upstream `crt0.S`, `fm1_vec.S`, `fm1_isr.S` and `app.ld`, and audits the linked section ranges. The PCM-only compile step supplies a minimal `string.h` declaration for its `memset` prototype; the S-760 app itself no longer depends on stdio/string libc.
 
 ### First target-object result: real blocker found
 
@@ -455,7 +455,7 @@ On exact code/test HEAD `707ec016bf32ca6830db74cb87e14d9a4c20de6e`:
 - Host validation run [51876899920](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51876899920): **SUCCESS** — strict C99 tests, deterministic benchmark, ASan and UBSan.
 - The equivalent push-triggered host run [51876897451](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51876897451) also completed successfully.
 
-**Evidence boundary:** this is a target-architecture compile of one production translation unit plus object-level helper-symbol inspection. It is not a full Dinghy/Felucca firmware build, target link, linker map, RAM/pool/image budget check, runtime execution, ISR timing measurement or hardware test. The compile-only `memset` declaration remains unresolved by design. Queue index/interrupt disassembly has not yet been audited from the actual Dinghy platform translation unit.
+**Historical evidence boundary:** this particular run audited only the PCM production object. Subsequent runs compiled the exact Dinghy platform translation unit and ISR wrappers, audited the real MIDI queue code-generation, and linked the S-760 UI/MIDI app ELF with the upstream memory map; those later results are recorded below. No target runtime execution, ISR timing measurement or hardware test is claimed.
 
 No Dinghy source was copied or vendored. No licence decision, firmware flash or merge was made. PR #2 remains Draft/open/unmerged.
 
@@ -508,7 +508,7 @@ This confirms the actual code-generation shape for the pinned upstream translati
 
 The pinned Dinghy HAL assigns ALNK0 priority 3 and TIMER5 priority 4. JieLi's AC79 SDK documentation states that interrupt priorities 1–7 are ordered with larger values having higher priority, and repeats that rule in the `request_irq` API reference. Thus TIMER5 > ALNK0 is consistent with the platform's stated nesting design: TIMER5 can preempt the audio render. The open RTICX PI32v2 runtime documentation independently describes the controller as deferring equal/lower-priority interrupts while higher-priority interrupts may nest.
 
-**Evidence boundary:** the official SDK documentation establishes priority ordering; the pinned source establishes the configured values; the target object establishes the emitted C/ISR-wrapper code. This is not a full firmware link, not proof of every silicon corner case under interrupt load, and not a measurement of worst-case nested ISR latency. The compiler barrier emits no hardware instruction; do not describe it as a hardware memory fence. A silicon timing/atomicity test remains separate.
+**Evidence boundary:** the official SDK documentation establishes priority ordering; the pinned source establishes the configured values; the target object establishes the emitted C/ISR-wrapper code. The app ELF link is now separately documented below. This is not proof of every silicon corner case under interrupt load, nor a measurement of worst-case nested ISR latency. The compiler barrier emits no hardware instruction; do not describe it as a hardware memory fence. A silicon timing/atomicity test remains separate.
 
 
 ### S-760 app/platform integration compile and freestanding formatting
@@ -521,12 +521,12 @@ Correction:
 - Removed the app's `string.h` dependency and replaced its one `memset` use with a small local zeroing loop.
 - Added `tests/s760_format_test.c` for field widths, signs, character output, literal percent and destination truncation; included it in `tests/run_s760_pcm_tests.sh`.
 
-Exact validation at workflow head `598435a7700e191489522c9847949963a00a13e8):
+Exact validation at workflow head `598435a7700e191489522c9847949963a00a13e8`:
 - PI32v2 target app/platform compile and undefined-symbol gate: [run 51883589342](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51883589342) **SUCCESS**.
 - Host strict C99, benchmark, ASan/UBSan and formatter regression: [run 51883589417](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51883589417) **SUCCESS**.
 - Retained target evidence: artifact [17886319866](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51883589342/artifacts/17886319866).
 
-The S-760 app/platform object now has no unresolved `snprintf`, 64-bit divide/modulo or atomic runtime helper. Remaining undefined names are only the expected linker/startup symbols (`_bss_*`, `_data_*`, `_pool_*`, `_rt_*`, stack bounds, `fm1_fatal_stubs`, `isr_alnk0`, `isr_timer5`). This is still compile-only: it does not prove a full link, RAM/pool fit, firmware image size or target runtime.
+The S-760 app/platform object has no unresolved `snprintf`, 64-bit divide/modulo or atomic runtime helper. Before linking, its remaining undefined names were only expected linker/startup symbols (`_bss_*`, `_data_*`, `_pool_*`, `_rt_*`, stack bounds, `fm1_fatal_stubs`, `isr_alnk0`, `isr_timer5`). The following section supersedes this compile-only milestone with the linked ELF and memory-region audit.
 
 
 ### S-760 app ELF link and first linker-region budget — 26 Dec 2026
