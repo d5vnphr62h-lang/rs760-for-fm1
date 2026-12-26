@@ -47,18 +47,18 @@ static int32_t fm1_enc_take(uint32_t encoder) { (void)encoder; return 0; }
 static int midi_get(uint8_t *status, uint8_t *d1, uint8_t *d2)
 {
     if (midi_in_read == midi_in_write) return 0;
-    *status = midi_in_events[midi_in_read].status;
-    *d1 = midi_in_events[midi_in_read].d1;
-    *d2 = midi_in_events[midi_in_read].d2;
+    *status = midi_in_events[midi_in_read % DINGHY_MIDI_MQ].status;
+    *d1 = midi_in_events[midi_in_read % DINGHY_MIDI_MQ].d1;
+    *d2 = midi_in_events[midi_in_read % DINGHY_MIDI_MQ].d2;
     ++midi_in_read;
     return 1;
 }
 static void midi_queue_push(uint8_t status, uint8_t d1, uint8_t d2)
 {
-    assert(midi_in_write < sizeof midi_in_events / sizeof midi_in_events[0]);
-    midi_in_events[midi_in_write].status = status;
-    midi_in_events[midi_in_write].d1 = d1;
-    midi_in_events[midi_in_write].d2 = d2;
+    assert(midi_in_write - midi_in_read < DINGHY_MIDI_MQ);
+    midi_in_events[midi_in_write % DINGHY_MIDI_MQ].status = status;
+    midi_in_events[midi_in_write % DINGHY_MIDI_MQ].d1 = d1;
+    midi_in_events[midi_in_write % DINGHY_MIDI_MQ].d2 = d2;
     ++midi_in_write;
 }
 static void midi_send(uint8_t status, uint8_t d1, uint8_t d2)
