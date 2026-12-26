@@ -60,6 +60,16 @@ try:
         page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2 - 30, steps=4)
         page.mouse.up()
         assert int(page.locator("#master").input_value()) > 80, "master encoder drag must increase master gain"
+        for name in ['select','presets','algorithm','root','tune','velocity','loop']:
+            control = page.locator(f"[data-encoder='{name}']")
+            box = control.bounding_box()
+            page.mouse.move(box['x'] + box['width']/2, box['y'] + box['height']/2)
+            page.mouse.down()
+            page.mouse.move(box['x'] + box['width']/2, box['y'] + box['height']/2 - 12, steps=3)
+            page.mouse.up()
+        plate = page.locator('.function-plate')
+        assert plate.evaluate("el => getComputedStyle(el).display") == 'grid'
+        assert plate.evaluate("el => getComputedStyle(el).gridTemplateColumns.split(' ').length") == 6
         page.locator("[data-function='edit']").click()
         assert page.locator("[data-page='patch']").evaluate("el => el.classList.contains('active')")
         page.locator("#octaveUp").click()
