@@ -65,3 +65,21 @@ test('all app-required controls and status nodes exist in the FM-1 display', () 
     'masterValue','master','loopToggle','audioButton','stopButton','loadButton','wavFile','wavBank','footerStatus','keyboard'];
   for (const id of required) assert.match(html, new RegExp('id="' + id + '"'), 'missing #' + id);
 });
+
+test('physical FM-1 encoders and function keys are actual interactive controls', () => {
+  for (const encoder of ['master','select','bank','part','root','tune','velocity','loop']) {
+    assert.match(html, new RegExp('data-encoder="' + encoder + '"'));
+  }
+  assert.equal((html.match(/data-function="/g) || []).length, 12);
+  assert.match(html, /id="octaveDown"/);
+  assert.match(html, /id="octaveUp"/);
+  assert.doesNotMatch(html, /<div class="knob-cap"/);
+  assert.doesNotMatch(html, /<span>F(?:1[0-2]|[1-9])<\/span>/);
+});
+
+test('portrait mode replaces the miniature chassis with a landscape instruction', () => {
+  assert.match(html, /ROTATE TO LANDSCAPE/);
+  assert.match(html, /Turn your phone sideways/);
+  assert.match(css, /#viewport\.portrait-mode #stage\{display:none\}/);
+  assert.match(css, /#viewport\.portrait-mode #rotate-banner\{display:flex\}/);
+});
