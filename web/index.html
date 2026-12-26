@@ -21,12 +21,12 @@
         <section class="top-deck" aria-label="FM-1 control surface">
           <aside class="left-bank" aria-label="Left encoder bank">
             <div class="knob-grid">
-              <div class="knob-unit"><span class="knob-label">MASTER</span><div class="knob-cap"><i></i></div></div>
-              <div class="knob-unit"><span class="knob-label">SELECT</span><div class="knob-cap"><i></i></div></div>
-              <div class="knob-unit"><span class="knob-label">BANK</span><div class="knob-cap"><i></i></div></div>
-              <div class="knob-unit"><span class="knob-label">PART</span><div class="knob-cap"><i></i></div></div>
+              <div class="knob-unit"><span class="knob-label">MASTER</span><button class="knob-cap" type="button" data-encoder="master" aria-label="Master volume, turn to adjust"><i></i></button></div>
+              <div class="knob-unit"><span class="knob-label">SELECT</span><button class="knob-cap" type="button" data-encoder="select" aria-label="Select display page, turn to change"><i></i></button></div>
+              <div class="knob-unit"><span class="knob-label">BANK</span><button class="knob-cap" type="button" data-encoder="bank" aria-label="Select sample volume, turn to change"><i></i></button></div>
+              <div class="knob-unit"><span class="knob-label">PART</span><button class="knob-cap" type="button" data-encoder="part" aria-label="Select performance part, turn to change"><i></i></button></div>
             </div>
-            <div class="oct-row"><span>OCTAVE</span><button type="button" aria-label="Octave down">−</button><button type="button" aria-label="Octave up">+</button></div>
+            <div class="oct-row"><span>OCTAVE</span><button id="octaveDown" type="button" aria-label="Octave down">−</button><output id="octaveValue">0</output><button id="octaveUp" type="button" aria-label="Octave up">+</button></div>
             <div class="side-caption">S-760 CONTROL</div>
           </aside>
 
@@ -85,15 +85,15 @@
 
           <aside class="right-bank" aria-label="Right encoder and function bank">
             <div class="right-knobs">
-              <div class="knob-unit"><span class="knob-label">KNOB 1</span><div class="knob-cap"><i></i></div></div>
-              <div class="knob-unit"><span class="knob-label">KNOB 2</span><div class="knob-cap"><i></i></div></div>
-              <div class="knob-unit"><span class="knob-label">KNOB 3</span><div class="knob-cap"><i></i></div></div>
-              <div class="knob-unit"><span class="knob-label">KNOB 4</span><div class="knob-cap"><i></i></div></div>
+              <div class="knob-unit"><span class="knob-label">KNOB 1 · ROOT</span><button class="knob-cap" type="button" data-encoder="root" aria-label="Sample root key, turn to adjust"><i></i></button></div>
+              <div class="knob-unit"><span class="knob-label">KNOB 2 · TUNE</span><button class="knob-cap" type="button" data-encoder="tune" aria-label="Fine tune, turn to adjust"><i></i></button></div>
+              <div class="knob-unit"><span class="knob-label">KNOB 3 · VELOCITY</span><button class="knob-cap" type="button" data-encoder="velocity" aria-label="Key velocity, turn to adjust"><i></i></button></div>
+              <div class="knob-unit"><span class="knob-label">KNOB 4 · LOOP</span><button class="knob-cap" type="button" data-encoder="loop" aria-label="Sample loop, turn to toggle"><i></i></button></div>
             </div>
             <div class="function-plate" aria-label="FM-1 function key layout">
-              <span>F1</span><span>F2</span><span>F3</span><span>F4</span>
-              <span>F5</span><span>F6</span><span>F7</span><span>F8</span>
-              <span>F9</span><span>F10</span><span>F11</span><span>F12</span>
+              <button type="button" data-function="performance">F1</button><button type="button" data-function="patch">F2</button><button type="button" data-function="partial">F3</button><button type="button" data-function="sample">F4</button>
+              <button type="button" data-function="disk">F5</button><button type="button" data-function="system">F6</button><button type="button" data-function="root-down">F7</button><button type="button" data-function="root-up">F8</button>
+              <button type="button" data-function="tune-reset">F9</button><button type="button" data-function="loop">F10</button><button type="button" data-function="stop">F11</button><button type="button" data-function="audio">F12</button>
             </div>
             <div class="side-caption">FUNCTION / ENCODERS</div>
           </aside>
