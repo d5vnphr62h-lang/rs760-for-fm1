@@ -32,7 +32,10 @@ $CC $CFLAGS tests/s760_sample_page_test.c firmware/common/s760_sample_page.c -o 
 "$PAGE_OUT"
 $CC $CFLAGS tests/s760_sample_slot_test.c firmware/common/s760_sample_slot.c -o "$SLOT_OUT"
 "$SLOT_OUT"
+$CC $CFLAGS tests/s760_sample_directory_test.c firmware/common/s760_sample_directory.c -o "$DIRECTORY_OUT"
+"$DIRECTORY_OUT"
 python3 tests/test_s760_sample_pack.py
 python3 tests/test_s760_pack_parser_parity.py
+python3 tests/test_s760_sample_directory_parity.py
 "$APP_OUT"
 "$APP_SILENT_OUT"
