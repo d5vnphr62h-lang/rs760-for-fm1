@@ -527,3 +527,29 @@ Exact validation at workflow head `598435a7700e191489522c9847949963a00a13e8):
 - Retained target evidence: artifact [17886319866](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51883589342/artifacts/17886319866).
 
 The S-760 app/platform object now has no unresolved `snprintf`, 64-bit divide/modulo or atomic runtime helper. Remaining undefined names are only the expected linker/startup symbols (`_bss_*`, `_data_*`, `_pool_*`, `_rt_*`, stack bounds, `fm1_fatal_stubs`, `isr_alnk0`, `isr_timer5`). This is still compile-only: it does not prove a full link, RAM/pool fit, firmware image size or target runtime.
+
+
+### S-760 app ELF link and first linker-region budget — 26 Dec 2026
+
+The compile-only app object was advanced to a real application ELF link using the pinned Dinghy 0.6.1 startup and linker inputs:
+- upstream `firmware/crt0.S`, `firmware/hal/fm1_vec.S`, and `firmware/hal/fm1_isr.S`;
+- the generated unity translation unit containing pinned `platform.c` followed by the S-760 app;
+- upstream `firmware/app.ld`;
+- open PI32v2 LLVM 23.1.7-2, AC791N target.
+
+Push workflow run [51883820362](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51883820362) and PR validation [51883824869](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51883824869) completed **SUCCESS**. The final linked ELF has no undefined symbols. A linker map, section table, ELF, symbols and disassembly are retained in artifact [17886322828](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51883820362/artifacts/17886322828).
+
+The new CI memory-region gate parses the linked section table and rejects any region overflow. Measured current S-760 UI/MIDI app image:
+
+| Region | Used | Budget | Utilization |
+|---|---:|---:|---:|
+| XIP image extent | 32,708 B | 581,564 B | 5.62% |
+| RAM (.data + alignment + .bss) | 16,900 B | 98,304 B | 17.19% |
+| RAMTEXT | 2,948 B | 24,576 B | 12.00% |
+| POOL | 30,720 B | 344,064 B | 8.93% |
+
+Sections: `.text` 29,752 B; `.ram_text` 2,948 B; `.data` 8 B; `.bss` 16,868 B; `.pool` 30,720 B; `.noinit` 76 B. Linker-reserved stacks are 24,320 B user stack and 7,936 B supervisor stack, each preceded by a 256-byte guard band.
+
+**Scope boundary:** this is a successful link of the current S-760 UI/MIDI app slice against the pinned Dinghy platform and memory map. Its `app_audio()` remains deliberately silent; the separately compiled portable PCM engine is not yet integrated into this linked app, and the sample storage/prefetch layer is not present. The link uses the open PI32v2 LLVM package, not the proprietary JieLi toolchain used by upstream `build.py`; it does not produce the installable `.fwsc` package (which also needs the vendor SDK/boot assets). No firmware was flashed. Stack high-water, nested ISR worst-case latency and physical hardware behavior remain unmeasured.
+
+Host validation at the same linked-image HEAD: [run 51883824846](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51883824846) **SUCCESS** (strict C99, deterministic benchmark, ASan/UBSan and formatter regression).
