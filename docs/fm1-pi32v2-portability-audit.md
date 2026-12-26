@@ -381,3 +381,26 @@ Upstream source inspected (GPL-3.0-only; not copied):
 - `docs/API.md`: application drain and LCD_IDLE contract.
 
 No platform code was copied or vendored, no licence decision was made, and no firmware was flashed.
+
+
+### Follow-up: producer execution context confirmed from pinned source (26 Dec 2026)
+
+Inspected the call sites in the exact Dinghy 0.6.1 source revision listed above:
+
+- `usb.c` states that all USB SIE traffic is handled by `usb_poll()`, called from the TIMER5 ISR at 2 kHz; no separate USB IRQ is used for this path.
+- `platform.c:fm1_timer5_irq()` calls `usb_poll()` and, when `FELUCCA_UART` is enabled, `uart_midi_poll()` sequentially in the same TIMER5 ISR context.
+- `midi_uart.c` explicitly describes `uart_midi_poll()` as running in the same context as `usb_poll()`.
+- The app consumes the queue through `midi_get()` from its main-loop drain; `LCD_IDLE` calls the same app drain during the platform's synchronous LCD DMA wait.
+
+This establishes that the two source-level enqueue paths are serialized by their common TIMER5 ISR in the inspected implementation; they are not independent concurrently executing producer ISRs. The app/main-loop drain is the consumer. This is the intended single-producer/single-consumer topology, subject to confirming the exact interrupt nesting and compiler-generated accesses on the selected target.
+
+The source still uses volatile 32-bit queue indices and an empty inline-assembly compiler memory clobber for `RING_PUBLISH()`. The barrier orders compiler-visible memory operations; it is not itself a hardware fence or a mutual-exclusion primitive. The remaining target-level questions are whether aligned 32-bit index loads/stores are single-copy atomic on the selected PI32v2 core, whether TIMER5 can ever be re-entered or nested in a way that violates the SPSC assumption, and whether the compiler emits the expected ordering around slot writes and index publication.
+
+**Next validation:** inspect the TIMER5/audio interrupt priority and nesting path (including the `in_audio` / `owed` handling), inspect the actual PI32v2 assembly for queue producer/consumer operations when a toolchain is available, and then decide whether a host fixture that compiles the real queue implementation is practical. Do not add a generic multi-producer test: it would test a topology that this pinned source does not appear to use.
+
+References:
+- https://github.com/zvenson/dinghy/blob/14cda7a85d867d9fce7fdc1359b811866cad360e/firmware/src/platform.c
+- https://github.com/zvenson/dinghy/blob/14cda7a85d867d9fce7fdc1359b811866cad360e/firmware/src/usb.c
+- https://github.com/zvenson/dinghy/blob/14cda7a85d867d9fce7fdc1359b811866cad360e/firmware/src/midi_uart.c
+
+No platform source was copied or vendored. No licence decision, firmware flash or merge was made.
