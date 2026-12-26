@@ -13,6 +13,8 @@ let auditionMode = false;
 const heldKeys = new Map();
 let wavImportGeneration = 0;
 let activePage = 'performance';
+let octaveShift = 0;
+let keyVelocity = 100;
 let objectGraph = null;
 let selectedVolume = 0;
 let selectedPerformance = 0;
@@ -38,7 +40,11 @@ function cacheDecodedSample(index, buffer) {
 }
 function fitStage() {
   const stage = $('stage');
-  if (!stage) return;
+  const viewport = $('viewport');
+  if (!stage || !viewport) return;
+  const portrait = window.matchMedia('(orientation: portrait)').matches;
+  viewport.classList.toggle('portrait-mode', portrait);
+  if (portrait) return;
 
   // Position the fixed-size chassis explicitly in the visible viewport.
   // Do not rely on grid centering: an oversized grid item can fall back to
@@ -153,19 +159,22 @@ function renderKeyboard() {
     const left = item.black ? item.whiteIndex * 6.25 - 1.7 : item.whiteIndex * 6.25;
     key.style.left = `${left}%`;
     key.setAttribute('aria-label', `${item.label}, MIDI ${item.note}`);
+    let heldMidiNote = item.note;
     key.addEventListener('pointerdown', async event => {
       event.preventDefault();
+      heldMidiNote = item.note + octaveShift;
+      if (heldMidiNote < 0 || heldMidiNote > 127) return;
       key.setPointerCapture?.(event.pointerId);
       key.classList.add('active');
       const press = Symbol();
-      heldKeys.set(item.note, press);
+      heldKeys.set(heldMidiNote, press);
       const released = () => heldKeys.get(item.note) !== press;
       try {
         await engine.ensureAudio();
         setAudioState(true);
         if (released()) return;
         if (objectGraph && !auditionMode) {
-          const resolved = resolveKeyboardSample(item.note);
+          const resolved = resolveKeyboardSample(heldMidiNote);
           if (!resolved?.sample) {
             setMessage(resolved?.partial ? `NO SAMPLE ASSIGNED · ${resolved.partial.name}` : 'NO PARTIAL ASSIGNED FOR THIS KEY');
             return;
@@ -178,14 +187,19 @@ function renderKeyboard() {
             cacheDecodedSample(resolved.sampleIndex, buffer);
           }
           if (!buffer) {
-            setMessage(`IMPORT ${sampleWavFilename(resolved.sample, resolved.sampleIndex)}`);
+            const requiredFile = sampleWavFilename(resolved.sample, resolved.sampleIndex);
+            const slot = resolved.partial.sample_slots.indexOf(resolved.sampleIndex) + 1;
+            $('partialMessage').textContent = `${resolved.partial.name} → ${resolved.sample.name} · SMT SLOT ${slot}`;
+            $('sampleName').textContent = resolved.sample.name.toUpperCase().slice(0, 28);
+            $('samplePageMessage').textContent = `WAV REQUIRED · ${requiredFile}`;
+            setMessage(`WAV REQUIRED · ${requiredFile}`);
             return;
           }
           if (released()) return;
-          engine.noteOn(item.note, 100, buffer, engine.rootKey);
+          engine.noteOn(heldMidiNote, keyVelocity, buffer, engine.rootKey);
           $('partialMessage').textContent = `${resolved.partial.name} · ${resolved.sample.name}`;
         } else if (engine.buffer) {
-          engine.noteOn(item.note, 100);
+          engine.noteOn(heldMidiNote, keyVelocity);
         } else {
           setMessage('LOAD A WAV SAMPLE OR WAIT FOR THE CD-ROM GRAPH');
           return;
@@ -196,13 +210,13 @@ function renderKeyboard() {
     const release = event => {
       if (key.hasPointerCapture?.(event.pointerId)) key.releasePointerCapture(event.pointerId);
       key.classList.remove('active');
-      heldKeys.delete(item.note);
-      engine.noteOff(item.note);
+      heldKeys.delete(heldMidiNote);
+      engine.noteOff(heldMidiNote);
       window.setTimeout(updateVoiceCount, 120);
     };
     key.addEventListener('pointerup', release);
     key.addEventListener('pointercancel', release);
-    key.addEventListener('lostpointercapture', () => { key.classList.remove('active'); heldKeys.delete(item.note); engine.noteOff(item.note); });
+    key.addEventListener('lostpointercapture', () => { key.classList.remove('active'); heldKeys.delete(heldMidiNote); engine.noteOff(heldMidiNote); });
     keyboard.append(key);
   }
 }
@@ -306,27 +320,125 @@ $('performanceSelect').addEventListener('change', event => {
   renderGraphSelectors();
 });
 $('partSelect').addEventListener('change', event => { auditionMode = false; selectedPart = Number(event.target.value); renderGraphSelectors(); });
+
+function chooseVolume(index) {
+  if (!objectGraph) return;
+  const count = objectGraph.volumes.length;
+  selectedVolume = (index + count) % count;
+  selectedPerformance = objectGraph.volumes[selectedVolume].performances[0] ?? 0;
+  selectedPart = objectGraph.performances[selectedPerformance]?.parts[0]?.[0] ?? 1;
+  auditionMode = false;
+  renderGraphSelectors();
+}
+function choosePart(offset) {
+  if (!objectGraph) return;
+  const parts = objectGraph.performances[selectedPerformance]?.parts ?? [];
+  if (!parts.length) return;
+  const current = Math.max(0, parts.findIndex(([part]) => part === selectedPart));
+  selectedPart = parts[(current + offset + parts.length) % parts.length][0];
+  auditionMode = false;
+  renderGraphSelectors();
+}
+function setRootKey(value) {
+  engine.rootKey = Math.max(0, Math.min(127, Math.round(value)));
+  $('rootKey').value = String(engine.rootKey);
+  $('rootValue').textContent = noteName(engine.rootKey);
+}
+function setFineTune(value) {
+  engine.fineTuneCents = Math.max(-100, Math.min(100, Math.round(value)));
+  $('fineTune').value = String(engine.fineTuneCents);
+  $('tuneValue').textContent = `${engine.fineTuneCents > 0 ? '+' : ''}${engine.fineTuneCents} ct`;
+}
+function setMaster(value) {
+  const numeric = Math.max(0, Math.min(100, Math.round(value)));
+  engine.setMasterGain(numeric / 100);
+  $('master').value = String(numeric);
+  $('masterValue').textContent = `${numeric}%`;
+}
+function setVelocity(value) {
+  keyVelocity = Math.max(1, Math.min(127, Math.round(value)));
+}
+function setOctave(value) {
+  octaveShift = Math.max(-5, Math.min(3, Math.round(value)));
+  $('octaveValue').textContent = octaveShift > 0 ? `+${octaveShift}` : String(octaveShift);
+}
+const pageOrder = ['performance','patch','partial','sample','disk','system'];
+function adjustEncoder(name, direction) {
+  if (!direction) return;
+  if (name === 'master') setMaster(Number($('master').value) + direction * 2);
+  else if (name === 'select') showPage(pageOrder[(pageOrder.indexOf(activePage) + direction + pageOrder.length) % pageOrder.length]);
+  else if (name === 'bank') chooseVolume(selectedVolume + direction);
+  else if (name === 'part') choosePart(direction);
+  else if (name === 'root') setRootKey(engine.rootKey + direction);
+  else if (name === 'tune') setFineTune(engine.fineTuneCents + direction * 2);
+  else if (name === 'velocity') setVelocity(keyVelocity + direction * 2);
+  else if (name === 'loop') { engine.loopEnabled = !engine.loopEnabled; $('loopToggle').checked = engine.loopEnabled; }
+}
+document.querySelectorAll('[data-encoder]').forEach(knob => {
+  let lastY = 0;
+  let remainder = 0;
+  knob.addEventListener('pointerdown', event => {
+    event.preventDefault();
+    lastY = event.clientY;
+    remainder = 0;
+    knob.setPointerCapture?.(event.pointerId);
+    knob.dataset.active = 'true';
+  });
+  knob.addEventListener('pointermove', event => {
+    if (!knob.hasPointerCapture?.(event.pointerId)) return;
+    remainder += lastY - event.clientY;
+    lastY = event.clientY;
+    const steps = Math.trunc(remainder / 5);
+    if (steps) {
+      remainder -= steps * 5;
+      adjustEncoder(knob.dataset.encoder, steps);
+    }
+  });
+  const finish = event => {
+    if (knob.hasPointerCapture?.(event.pointerId)) knob.releasePointerCapture(event.pointerId);
+    delete knob.dataset.active;
+  };
+  knob.addEventListener('pointerup', finish);
+  knob.addEventListener('pointercancel', finish);
+  knob.addEventListener('keydown', event => {
+    if (['ArrowUp','ArrowRight'].includes(event.key)) { event.preventDefault(); adjustEncoder(knob.dataset.encoder, 1); }
+    if (['ArrowDown','ArrowLeft'].includes(event.key)) { event.preventDefault(); adjustEncoder(knob.dataset.encoder, -1); }
+  });
+});
+$('octaveDown').addEventListener('click', () => setOctave(octaveShift - 1));
+$('octaveUp').addEventListener('click', () => setOctave(octaveShift + 1));
+document.querySelectorAll('[data-function]').forEach(button => button.addEventListener('click', async () => {
+  const action = button.dataset.function;
+  if (pageOrder.includes(action)) showPage(action);
+  else if (action === 'root-down') setRootKey(engine.rootKey - 12);
+  else if (action === 'root-up') setRootKey(engine.rootKey + 12);
+  else if (action === 'tune-reset') setFineTune(0);
+  else if (action === 'loop') { engine.loopEnabled = !engine.loopEnabled; $('loopToggle').checked = engine.loopEnabled; }
+  else if (action === 'stop') { heldKeys.clear(); engine.stopAll(); updateVoiceCount(); document.querySelectorAll('.key.active').forEach(key => key.classList.remove('active')); }
+  else if (action === 'audio') {
+    try { await engine.ensureAudio(); setAudioState(true); $('audioButton').textContent = 'AUDIO ENABLED'; }
+    catch (error) { setMessage(error.message); }
+  }
+}));
+
 $('audioButton').addEventListener('click', async () => {
   try { await engine.ensureAudio(); setAudioState(true); $('audioButton').textContent = 'AUDIO ENABLED'; }
   catch (error) { setMessage(error.message); }
 });
 $('stopButton').addEventListener('click', () => { heldKeys.clear(); engine.stopAll(); updateVoiceCount(); document.querySelectorAll('.key.active').forEach(key => key.classList.remove('active')); });
 $('rootKey').addEventListener('input', event => {
-  engine.rootKey = Number(event.target.value);
-  $('rootValue').textContent = noteName(engine.rootKey);
+  setRootKey(Number(event.target.value));
 });
 $('fineTune').addEventListener('input', event => {
-  engine.fineTuneCents = Number(event.target.value);
-  $('tuneValue').textContent = `${engine.fineTuneCents > 0 ? '+' : ''}${engine.fineTuneCents} ct`;
+  setFineTune(Number(event.target.value));
 });
 $('master').addEventListener('input', event => {
-  const value = Number(event.target.value);
-  engine.setMasterGain(value / 100);
-  $('masterValue').textContent = `${value}%`;
+  setMaster(Number(event.target.value));
 });
 $('loopToggle').addEventListener('change', event => { engine.loopEnabled = event.target.checked; });
 document.querySelectorAll('.mode-button').forEach(button => button.addEventListener('click', () => showPage(button.dataset.mode)));
 showPage(activePage);
+setOctave(0);
 setAudioState(false);
 setMessage('LOADING ORIGINAL S-760 CD-ROM OBJECT GRAPH');
 initializeObjectGraph();
