@@ -1,0 +1,213 @@
+name: S-760 full Dinghy firmware package (non-flashing)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - work/s760-audit-remediation-2026-12-23
+    paths:
+      - "firmware/fm1/**"
+      - "firmware/common/**"
+      - ".github/workflows/s760-dinghy-full-package.yml"
+  pull_request:
+    branches:
+      - work/s760-fm1-platform-p0-p1-patch
+    paths:
+      - "firmware/fm1/**"
+      - "firmware/common/**"
+      - ".github/workflows/s760-dinghy-full-package.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  full-package:
+    name: Full PI32v2 + Dinghy .fwsc package (non-flashing)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      DINGHY_COMMIT: 14cda7a85d867d9fce7fdc1359b811866cad360e
+      SDK_TAG: AC79NN_SDK_V1.2.1_2023-12-13
+      S760_PACKAGE_ID: S760_CI_ONLY
+    steps:
+      - name: Checkout S-760 source
+        uses: actions/checkout@v4
+
+      - name: Checkout pinned Dinghy 0.6.1 package builder and loader
+        uses: actions/checkout@v4
+        with:
+          repository: zvenson/dinghy
+          ref: 14cda7a85d867d9fce7fdc1359b811866cad360e
+          path: .build-deps/dinghy
+
+      - name: Verify pinned Dinghy source identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C .build-deps/dinghy rev-parse HEAD)" = "$DINGHY_COMMIT"
+          test -f .build-deps/dinghy/build.sh
+          test -f .build-deps/dinghy/tools/build.py
+          test -f .build-deps/dinghy/tools/fm1pkg_make.py
+          grep -F 'AC79NN_SDK_V1.2.1_2023-12-13' .build-deps/dinghy/tools/build.py >/dev/null
+          echo "Dinghy package builder pinned: $DINGHY_COMMIT"
+
+      - name: Install Python build dependency
+        run: |
+          python3 -m pip install --disable-pip-version-check Pillow
+
+      - name: Install pinned JieLi PI32v2 toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/jieli"
+          archive="$RUNNER_TEMP/jieli/toolchain.tar.xz"
+          curl -fL --retry 3 https://pkgman.jieliapp.com/s/linux-toolchain -o "$archive"
+          expected="a1545cddbc451a06bac43eb5cd96d831470c42a97c5c0b1f98879a20fc7647bd"
+          echo "$expected  $archive" | sha256sum --check
+          tar -xJf "$archive" -C "$RUNNER_TEMP/jieli"
+          tc_dir="$(find "$RUNNER_TEMP/jieli" -maxdepth 1 -type d -name 'jieli-linux-toolchains-*' -print -quit)"
+          test -n "$tc_dir"
+          test -x "$tc_dir/pi32v2/bin/clang"
+          echo "JIELI_TOOLCHAIN=$tc_dir" >> "$GITHUB_ENV"
+          {
+            echo "Toolchain archive SHA-256: $expected"
+            echo "Compiler:"
+            "$tc_dir/pi32v2/bin/clang" --version
+            echo "Toolchain directory: $(basename "$tc_dir")"
+          } > "$RUNNER_TEMP/jieli/toolchain-provenance.txt"
+
+      - name: Fetch pinned AC79 SDK with bounded retries
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="$RUNNER_TEMP/fw-AC79_AIoT_SDK"
+          for attempt in 1 2 3 4 5; do
+            rm -rf "$sdk"
+            if git clone --depth 1 --branch "$SDK_TAG" https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git "$sdk"; then
+              break
+            fi
+            if [ "$attempt" -eq 5 ]; then
+              echo "AC79 SDK checkout failed after five attempts" >&2
+              exit 1
+            fi
+            sleep "$((attempt * 15))"
+          done
+          test "$(git -C "$sdk" describe --tags --exact-match)" = "$SDK_TAG"
+          echo "AC79_SDK=$sdk" >> "$GITHUB_ENV"
+          echo "AC79_SDK_COMMIT=$(git -C "$sdk" rev-parse HEAD)" >> "$GITHUB_ENV"
+
+      - name: Validate exact SDK package inputs by SHA-256
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$AC79_SDK/cpu/wl82/tools"
+          printf '%s  %s\n' \
+            "4e3b4c220dc96641cb5a723f41e68ce41d5261ae9434bb33fbd7f2c59976ded4" "$root/uboot.boot" \
+            "276579954f076886a6a7694f65dc71c034a63a2c204b76749065c0ac7b010d1b" "$root/cfg_tool.bin" \
+            "41167491bffed4651750719c973d2758adeb9021a5670d02d6a53c85ed80ea7d" "$root/cfg/eq_cfg_hw.bin" \
+            | sha256sum --check --strict
+          {
+            echo "SDK tag: $SDK_TAG"
+            echo "SDK commit: $AC79_SDK_COMMIT"
+            echo "uboot.boot SHA-256: 4e3b4c220dc96641cb5a723f41e68ce41d5261ae9434bb33fbd7f2c59976ded4"
+            echo "cfg_tool.bin SHA-256: 276579954f076886a6a7694f65dc71c034a63a2c204b76749065c0ac7b010d1b"
+            echo "cfg/eq_cfg_hw.bin SHA-256: 41167491bffed4651750719c973d2758adeb9021a5670d02d6a53c85ed80ea7d"
+          } > "$RUNNER_TEMP/jieli/sdk-provenance.txt"
+
+      - name: Integrate S-760 application and portable modules into the temporary Dinghy build tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > .build-deps/dinghy/firmware/src/dinghy.c <<EOF
+          /* Generated only inside the ephemeral CI checkout; no upstream or project file is overwritten. */
+          #include "$GITHUB_WORKSPACE/firmware/common/s760_pcm.c"
+          #include "$GITHUB_WORKSPACE/firmware/common/s760_pcm_queue.c"
+          #include "$GITHUB_WORKSPACE/firmware/common/s760_sample_slot.c"
+          #include "$GITHUB_WORKSPACE/firmware/common/s760_sample_bank.c"
+          #include "$GITHUB_WORKSPACE/firmware/common/s760_sample_load_request.c"
+          #define S760_DINGHY_PLATFORM_SOURCE "platform.c"
+          #include "$GITHUB_WORKSPACE/firmware/fm1/s760_dinghy_entry.c"
+          EOF
+          test -s .build-deps/dinghy/firmware/src/dinghy.c
+
+      - name: Add CI-only identity and linker-map outputs to the temporary package builder
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path(".build-deps/dinghy/tools/build.py")
+          s = p.read_text()
+          old = 'PRODUCT = "FM-1_990"'
+          assert s.count(old) == 1, "unexpected pinned builder identity declaration"
+          s = s.replace(old, 'PRODUCT = "S760_CI_ONLY"')
+          old_loader = 'tc("pi32v2/bin/ld", "--gc-sections", "-e", "_start", "-T", src / "loader.ld",'
+          new_loader = 'tc("pi32v2/bin/ld", "--gc-sections", "-e", "_start", "-T", src / "loader.ld", "-Map", LDR / "loader.map",'
+          assert s.count(old_loader) == 1, "unexpected pinned loader link command"
+          s = s.replace(old_loader, new_loader)
+          old_app = 'tc("pi32v2/bin/ld", "--gc-sections", "-e", "_start", "-T", ld,'
+          new_app = 'tc("pi32v2/bin/ld", "--gc-sections", "-e", "_start", "-T", ld, "-Map", OUT / "dinghy.map",'
+          assert s.count(old_app) == 1, "unexpected pinned app link command"
+          s = s.replace(old_app, new_app)
+          p.write_text(s)
+          PY
+
+      - name: Build full Dinghy loader, app image and .fwsc package
+        working-directory: .build-deps/dinghy
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./build.sh
+          test -s build/dinghy.elf
+          test -s build/dinghy.bin
+          test -s build/loader/loader.elf
+          test -s build/loader/loader.bin
+          test -s build/loader/ota.bin
+          test -s build/dinghy.fwsc
+          test -s build/dinghy.map
+          test -s build/loader/loader.map
+          cp build/dinghy.fwsc build/s760-ci-only.fwsc
+          sha256sum build/s760-ci-only.fwsc > build/package-sha256.txt
+          {
+            echo "Project HEAD: $(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)"
+            echo "Dinghy commit: $DINGHY_COMMIT"
+            echo "Package identity: $S760_PACKAGE_ID (CI ONLY; not a release/install candidate)"
+            echo "SDK tag: $SDK_TAG"
+            echo "SDK commit: $AC79_SDK_COMMIT"
+            echo "Toolchain SHA-256: a1545cddbc451a06bac43eb5cd96d831470c42a97c5c0b1f98879a20fc7647bd"
+            echo "Compiler: $("$JIELI_TOOLCHAIN/pi32v2/bin/clang" --version | head -n 1)"
+            echo "Package SHA-256:"
+            cat build/package-sha256.txt
+            echo
+            echo "App sections:"
+            "$JIELI_TOOLCHAIN/common/bin/objdump" -h build/dinghy.elf
+            echo
+            echo "Loader sections:"
+            "$JIELI_TOOLCHAIN/common/bin/objdump" -h build/loader/loader.elf
+          } > build/s760-package-provenance.txt
+          cp "$RUNNER_TEMP/jieli/toolchain-provenance.txt" build/
+          cp "$RUNNER_TEMP/jieli/sdk-provenance.txt" build/
+
+      - name: Upload non-flashing package and inspectable build evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: s760-full-dinghy-fwsc-ci-only
+          path: |
+            .build-deps/dinghy/build/s760-ci-only.fwsc
+            .build-deps/dinghy/build/s760-package-provenance.txt
+            .build-deps/dinghy/build/package-sha256.txt
+            .build-deps/dinghy/build/toolchain-provenance.txt
+            .build-deps/dinghy/build/sdk-provenance.txt
+            .build-deps/dinghy/build/dinghy.elf
+            .build-deps/dinghy/build/dinghy.bin
+            .build-deps/dinghy/build/dinghy.map
+            .build-deps/dinghy/build/dinghy.dis
+            .build-deps/dinghy/build/loader/loader.elf
+            .build-deps/dinghy/build/loader/loader.bin
+            .build-deps/dinghy/build/loader/loader.map
+            .build-deps/dinghy/build/loader/loader.dis
+            .build-deps/dinghy/build/loader/ota.bin
+            .build-deps/dinghy/build/sections.txt
+          if-no-files-found: warn
+          retention-days: 30
