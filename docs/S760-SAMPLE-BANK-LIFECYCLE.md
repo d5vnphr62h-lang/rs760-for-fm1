@@ -250,3 +250,25 @@ This bounds command-dispatch count, not total ISR execution time. PCM rendering
 still processes up to four voices across 256 frames, and the platform then
 performs its own gain, USB-audio tap and output conversion. PI32v2 instruction
 inspection and eventual physical timing measurement remain necessary.
+
+
+### Exact-head bounded-ISR verification — 26 Dec 2026
+
+At commit `d4bf0c451b06074ae5a4c6f4bdf49fe014254739`, the bounded command
+drain and backlog regression passed on host, including ASan/UBSan and the
+four-voice 256-frame benchmark:
+[run 51952693358](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51952693358)
+SUCCESS. The PI32v2 target compile, app ELF link, undefined-symbol check and
+memory audit passed:
+[run 51952700449](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51952700449)
+SUCCESS.
+
+The target disassembly confirms that `s760_audio_runtime_render()` dispatches
+through `s760_pcm_note_on_owned_step()`, and its command loop stops after
+16 records per block. The release-overflow panic is checked only once the
+queue indices match. The PCM renderer has no external 64-bit divide/modulo
+helper calls in the inspected target disassembly. This is static code evidence,
+not a cycle count or proof that the ISR fits within 5.805 ms on hardware.
+
+The CI-host four-voice benchmark reports a maximum of 0.023 ms per 256-frame
+block; it is not representative of PI32v2 timing.
