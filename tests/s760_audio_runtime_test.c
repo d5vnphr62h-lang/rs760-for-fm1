@@ -19,7 +19,7 @@ int main(void)
     s760_pcm_sample_t sample = { pcm, 64u, 48000u, 0u, 0u, 60u, 0, 0u };
     const s760_pcm_sample_t *slots[S760_AUDIO_RUNTIME_SLOTS] = { &sample, NULL, NULL, NULL, NULL, NULL, NULL, NULL };
     s760_audio_runtime_t runtime;
-    int32_t out[128];
+    int32_t out[512];
     assert(s760_audio_runtime_init(&runtime, 48000u, 20u, slots) == 0);
     assert(s760_audio_runtime_key_on(&runtime, 2u, 0u, 60u, 100u, 0, 0u) == 1);
     assert(s760_audio_runtime_render(&runtime, out, 32u) == 0);
