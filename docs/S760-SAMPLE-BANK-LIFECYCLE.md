@@ -42,10 +42,10 @@ producer or invoke it from an ISR.
 
 ## Memory estimate
 
-The PI32v2 compile-only pool probe reports 148,520 bytes for the bank plus
+The PI32v2 compile-only pool probe reports 149,032 bytes for the bank plus
 runtime objects. Dinghy's existing POOL baseline is 30,720 bytes. The projected
-combined reservation is therefore 179,240 bytes of the 344,064-byte POOL
-region (about 52.1%), leaving 164,824 bytes.
+combined reservation is therefore 179,752 bytes of the 344,064-byte POOL
+region (about 52.2%), leaving 164,312 bytes.
 
 This is a budget estimate from separate compile/link evidence, not a final
 integrated application ELF measurement. The live app does not yet allocate or
@@ -58,7 +58,7 @@ initialize the bank/runtime objects.
 - PI32v2 sample-bank object compile: pass.
 - PI32v2 Dinghy slot-loader adapter compile against pinned Dinghy 0.6.1:
   pass.
-- PI32v2 bank/runtime pool reservation probe: 148,520 bytes.
+- PI32v2 bank/runtime pool reservation probe: 149,032 bytes.
 - No sample was read from physical flash and no hardware audio test was run.
 
 ## Remaining integration gates
@@ -214,3 +214,23 @@ does not establish total render WCET: the active-voice sample loop, interpolatio
 envelope scaling, mixing and platform post-processing still require target
 cycle measurements or a conservative instruction-level budget, followed by
 physical FM-1 validation.
+
+
+### Exact-head ISR-precomputation verification — 26 Dec 2026
+
+At commit `c7edf5547643b1b72f6e874dbd68e5e81072c176`, host tests and PI32v2
+compile/link both passed:
+- Host, benchmark and sanitizers: [run 51952321213](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51952321213) SUCCESS.
+- PI32v2 compile, app ELF link, target symbol and memory audits:
+  [run 51952315851](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51952315851) SUCCESS.
+
+The runtime command queue grows by 512 bytes because each 8-byte command
+record now carries a Q32.32 pitch step. The app ELF RAM audit is
+18,340 / 98,304 B (up from 17,828 B); POOL remains 30,720 / 344,064 B.
+The separate bank+runtime pool reservation is 149,032 B, giving a projected
+combined POOL use of 179,752 / 344,064 B (52.2%) and 164,312 B free.
+
+The host benchmark's four-voice maximum case reports 0.022 ms maximum per
+256-frame block on the CI host. This is a host-only regression indicator and
+must not be extrapolated to PI32v2 timing. The 5.805 ms hardware block interval
+still needs target cycle instrumentation and physical FM-1 validation.
