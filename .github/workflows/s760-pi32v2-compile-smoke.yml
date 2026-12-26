@@ -16,6 +16,7 @@ on:
       - "firmware/common/s760_audio_cmd.h"
       - "firmware/common/s760_audio_runtime.c"
       - "firmware/common/s760_audio_runtime.h"
+      - "firmware/fm1/s760_fm1_irq_critical.h"
       - "firmware/common/s760_sample_page.c"
       - "firmware/common/s760_sample_page.h"
       - "tests/s760_sample_page_test.c"
