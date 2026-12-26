@@ -1,0 +1,107 @@
+#include "../firmware/common/s760_sample_directory.h"
+
+#include <assert.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#define TEST_BYTES (24u + 32u + 2u * 28u)
+static union { uint32_t align; uint8_t bytes[TEST_BYTES]; } fixture;
+
+static void put16(uint8_t *p, uint16_t v)
+{ p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
+static void put32(uint8_t *p, uint32_t v)
+{ p[0]=(uint8_t)v; p[1]=(uint8_t)(v>>8); p[2]=(uint8_t)(v>>16); p[3]=(uint8_t)(v>>24); }
+static uint32_t get32(const uint8_t *p)
+{ return (uint32_t)p[0] | ((uint32_t)p[1]<<8) | ((uint32_t)p[2]<<16) | ((uint32_t)p[3]<<24); }
+
+static void seal(void)
+{ put32(fixture.bytes + 20u, s760_sample_directory_crc32(fixture.bytes + 24u, TEST_BYTES - 24u)); }
+
+static void make_valid(void)
+{
+    uint8_t *p = fixture.bytes;
+    memset(p, 0, sizeof fixture.bytes);
+    memcpy(p, "S7DR", 4u);
+    put16(p + 4u, 1u); put16(p + 6u, 24u);
+    put16(p + 8u, 1u); put16(p + 10u, 32u);
+    put32(p + 12u, 2u); put32(p + 16u, TEST_BYTES);
+    /* One sample: 513 frames, two pages (512 + 1). */
+    put32(p + 24u, 42u); put32(p + 28u, 0u); put32(p + 32u, 2u);
+    put32(p + 36u, 513u); put32(p + 40u, 44100u);
+    put32(p + 44u, 100u); put32(p + 48u, 500u);
+    p[52] = 60u; p[53] = 0u; put16(p + 54u, 1u);
+    /* Page 0 */
+    put32(p + 56u, 42u); put32(p + 60u, 0u); put32(p + 64u, 0u);
+    put32(p + 68u, 0u); put16(p + 72u, 512u); put16(p + 74u, 0u);
+    put32(p + 76u, 1024u); put32(p + 80u, 0x11111111u);
+    /* Page 1 */
+    put32(p + 84u, 42u); put32(p + 88u, 1u); put32(p + 92u, 512u);
+    put32(p + 96u, 1024u); put16(p + 100u, 1u); put16(p + 102u, 0u);
+    put32(p + 104u, 2u); put32(p + 108u, 0x22222222u);
+    seal();
+}
+
+static void test_valid_multi_page(void)
+{
+    s760_sample_directory_t out;
+    make_valid();
+    assert(s760_sample_directory_parse(fixture.bytes, TEST_BYTES, &out) == S760_SAMPLE_DIRECTORY_OK);
+    assert(out.sample_count == 1u && out.page_count == 2u);
+    assert(out.samples[0].sample_id == 42u && out.samples[0].total_frames == 513u);
+    assert(out.pages[0].frame_count == 512u && out.pages[1].first_frame == 512u);
+}
+
+static void test_header_crc_and_length_rejection(void)
+{
+    s760_sample_directory_t out;
+    make_valid(); fixture.bytes[0] = 'X';
+    assert(s760_sample_directory_parse(fixture.bytes, TEST_BYTES, &out) == S760_SAMPLE_DIRECTORY_ERR_HEADER);
+    make_valid(); fixture.bytes[4] = 2u;
+    assert(s760_sample_directory_parse(fixture.bytes, TEST_BYTES, &out) == S760_SAMPLE_DIRECTORY_ERR_VERSION);
+    make_valid(); fixture.bytes[30] ^= 1u;
+    assert(s760_sample_directory_parse(fixture.bytes, TEST_BYTES, &out) == S760_SAMPLE_DIRECTORY_ERR_CRC);
+    make_valid();
+    assert(s760_sample_directory_parse(fixture.bytes, TEST_BYTES - 1u, &out) == S760_SAMPLE_DIRECTORY_ERR_LENGTH);
+    assert(s760_sample_directory_parse(NULL, TEST_BYTES, &out) == S760_SAMPLE_DIRECTORY_ERR_ARGUMENT);
+}
+
+static void test_structural_rejection(void)
+{
+    s760_sample_directory_t out;
+    make_valid(); put32(fixture.bytes + 60u, 1u); seal();
+    assert(s760_sample_directory_parse(fixture.bytes, TEST_BYTES, &out) == S760_SAMPLE_DIRECTORY_ERR_PAGE);
+    make_valid(); put16(fixture.bytes + 74u, 1u); seal();
+    assert(s760_sample_directory_parse(fixture.bytes, TEST_BYTES, &out) == S760_SAMPLE_DIRECTORY_ERR_PAGE);
+    make_valid(); put32(fixture.bytes + 68u, UINT32_MAX); seal();
+    assert(s760_sample_directory_parse(fixture.bytes, TEST_BYTES, &out) == S760_SAMPLE_DIRECTORY_ERR_PAGE);
+    make_valid(); put32(fixture.bytes + 96u, 1023u); seal();
+    assert(s760_sample_directory_parse(fixture.bytes, TEST_BYTES, &out) == S760_SAMPLE_DIRECTORY_ERR_STORAGE);
+    make_valid(); put16(fixture.bytes + 54u, 2u); seal();
+    assert(s760_sample_directory_parse(fixture.bytes, TEST_BYTES, &out) == S760_SAMPLE_DIRECTORY_ERR_SAMPLE);
+    make_valid(); put32(fixture.bytes + 44u, 513u); put32(fixture.bytes + 48u, 10u); seal();
+    assert(s760_sample_directory_parse(fixture.bytes, TEST_BYTES, &out) == S760_SAMPLE_DIRECTORY_ERR_SAMPLE);
+}
+
+static void test_failure_does_not_publish(void)
+{
+    s760_sample_directory_t out;
+    const uint8_t *p;
+    size_t i;
+    memset(&out, 0xA5, sizeof out);
+    make_valid(); fixture.bytes[0] = 'Q';
+    assert(s760_sample_directory_parse(fixture.bytes, TEST_BYTES, &out) == S760_SAMPLE_DIRECTORY_ERR_HEADER);
+    p = (const uint8_t *)&out;
+    for (i = 0u; i < sizeof out; ++i) assert(p[i] == 0xA5u);
+}
+
+int main(void)
+{
+    assert(s760_sample_directory_crc32("123456789", 9u) == UINT32_C(0xCBF43926));
+    test_valid_multi_page();
+    test_header_crc_and_length_rejection();
+    test_structural_rejection();
+    test_failure_does_not_publish();
+    puts("S-760 sample directory parser tests: PASS");
+    return 0;
+}
