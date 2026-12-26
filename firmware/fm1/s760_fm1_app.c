@@ -383,6 +383,7 @@ static void s760_draw(void)
  * The platform's output buffer is zeroed before this callback. */
 /* Called by the fork-specific platform hook before global IRQ enable.
  * It initializes only the empty runtime; no sample memory or flash is touched. */
+__attribute__((used, noinline))
 static void s760_pre_irq_init(void)
 {
     s760_runtime_boot_status =
