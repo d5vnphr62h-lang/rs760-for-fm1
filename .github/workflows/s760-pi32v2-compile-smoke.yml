@@ -126,6 +126,30 @@ jobs:
             -o "$RUNNER_TEMP/dinghy-target-audit/s760-app-platform.pi32v2.o"
           "$PI32V2_BIN/llvm-nm" -u "$RUNNER_TEMP/dinghy-target-audit/s760-app-platform.pi32v2.o" \
             > "$RUNNER_TEMP/dinghy-target-audit/s760-app-undefined-symbols.txt"
+          cat > "$RUNNER_TEMP/dinghy-target-audit/s760_app_link_probe_unity.c" <<EOF
+          #define STORE_MAGIC 0x30363753u /* S760: match the sample packer */
+          static void s760_lcd_idle(void);
+          #define LCD_IDLE() s760_lcd_idle()
+          #include "$upstream/firmware/src/platform.c"
+          #include "$GITHUB_WORKSPACE/firmware/common/s760_sample_page.h"
+          extern uint8_t s760_sample_slot_payload_buffers[8][S760_SAMPLE_PAGE_MAX_PAYLOAD_BYTES];
+          __attribute__((used, noinline))
+          int s760_slot_load_link_probe(uint32_t slot, uint32_t payload_length, uint16_t expected_index)
+          {
+              s760_pcm_sample_t sample;
+              if (slot >= NSLOT || payload_length > SLOT_MAX ||
+                  payload_length > S760_SAMPLE_PAGE_MAX_PAYLOAD_BYTES) return -1;
+              if (slot_load(slot, s760_sample_slot_payload_buffers[slot], payload_length) != 0) return -2;
+              return s760_sample_page_parse(s760_sample_slot_payload_buffers[slot], payload_length,
+                                            expected_index, &sample, 0);
+          }
+          #include "$GITHUB_WORKSPACE/firmware/fm1/s760_fm1_app.c"
+          EOF
+          "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -std=gnu99 -Os -ffunction-sections -fno-builtin \
+            -Wall -Wno-unused-function -I"$RUNNER_TEMP/target-headers" \
+            -I"$upstream/firmware/hal" -I"$upstream/firmware/src" -I"$upstream/firmware/gen" \
+            -c "$RUNNER_TEMP/dinghy-target-audit/s760_app_link_probe_unity.c" \
+            -o "$RUNNER_TEMP/dinghy-target-audit/s760-app-platform-link-probe.pi32v2.o"
           "$PI32V2_BIN/pi32v2-objdump" -dr "$RUNNER_TEMP/dinghy-target-audit/s760-app-platform.pi32v2.o" \
             > "$RUNNER_TEMP/dinghy-target-audit/s760-app-platform.pi32v2.disasm"
           test -s "$RUNNER_TEMP/dinghy-target-audit/s760-app-platform.pi32v2.disasm"
@@ -229,13 +253,13 @@ jobs:
           "$PI32V2_BIN/pi32v2-objdump" -dr "$RUNNER_TEMP/dinghy-target-audit/s760-audio-cmd.pi32v2.o" \
             > "$RUNNER_TEMP/dinghy-target-audit/s760-audio-cmd.pi32v2.disasm"
           "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -nostdlib \
-            -Wl,--gc-sections -Wl,-u,s760_pcm_link_probe -Wl,-u,s760_audio_cmd_link_probe -Wl,-u,s760_sample_slot_payload_buffers -Wl,-e,_start \
+            -Wl,--gc-sections -Wl,-u,s760_pcm_link_probe -Wl,-u,s760_audio_cmd_link_probe -Wl,-u,s760_sample_slot_payload_buffers -Wl,-u,s760_slot_load_link_probe -Wl,-e,_start \
             -Wl,-T,"$upstream/firmware/app.ld" \
             -Wl,-Map,"$RUNNER_TEMP/dinghy-target-audit/s760-pcm-link-probe.map" \
             "$RUNNER_TEMP/dinghy-target-audit/crt0.pi32v2.o" \
             "$RUNNER_TEMP/dinghy-target-audit/fm1_vec.pi32v2.o" \
             "$RUNNER_TEMP/dinghy-target-audit/fm1_isr.pi32v2.o" \
-            "$RUNNER_TEMP/dinghy-target-audit/s760-app-platform.pi32v2.o" \
+            "$RUNNER_TEMP/dinghy-target-audit/s760-app-platform-link-probe.pi32v2.o" \
             "$RUNNER_TEMP/s760_pcm.pi32v2.o" \
             "$RUNNER_TEMP/dinghy-target-audit/s760-sample-page.pi32v2.o" \
             "$RUNNER_TEMP/dinghy-target-audit/s760-pcm-link-probe.pi32v2.o" \
@@ -251,7 +275,7 @@ jobs:
           fi
           "$PI32V2_BIN/llvm-nm" -n "$RUNNER_TEMP/dinghy-target-audit/s760-pcm-link-probe.pi32v2.elf" \
             > "$RUNNER_TEMP/dinghy-target-audit/s760-pcm-link-probe-symbols.txt"
-          grep -E "s760_pcm_(init|note_on_owned|render|note_off_handle|active_voices)|s760_pcm_link_probe|s760_sample_page_parse|s760_audio_cmd_(queue_reset|push|pop|take_panic)|s760_audio_cmd_link_probe|s760_sample_slot_payload_buffers" \
+          grep -E "s760_pcm_(init|note_on_owned|render|note_off_handle|active_voices)|s760_pcm_link_probe|s760_sample_page_parse|s760_audio_cmd_(queue_reset|push|pop|take_panic)|s760_audio_cmd_link_probe|s760_sample_slot_payload_buffers|s760_slot_load_link_probe" \
             "$RUNNER_TEMP/dinghy-target-audit/s760-pcm-link-probe-symbols.txt"
           "$PI32V2_BIN/pi32v2-objdump" -h "$RUNNER_TEMP/dinghy-target-audit/s760-pcm-link-probe.pi32v2.elf" \
             > "$RUNNER_TEMP/dinghy-target-audit/s760-pcm-link-probe-sections.txt"
