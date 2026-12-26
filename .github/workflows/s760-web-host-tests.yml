@@ -4,7 +4,7 @@ on:
   push:
     branches:
       - work/s760-virtual-instrument-alpha-0.1
-      - fix/s760-wav-import-library-loading-2026-12-26
+      - 'fix/s760-wav-import-library-loading-*'
   pull_request:
     branches:
       - work/s7-pr6-followup-2026-12-22
@@ -31,6 +31,7 @@ jobs:
           node --check web/app.js
           node --check web/s760-web-engine.js
           node --check web/s760-object-graph.js
+          node --check web/s760-wav-import.js
       - name: Verify committed runtime graph integrity
         run: node tests/diagnose_s760_runtime_graph.mjs
       - name: Run browser-engine and object-graph tests
