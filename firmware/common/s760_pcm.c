@@ -24,7 +24,10 @@ static const uint64_t semitone_down_q32[12] = {
 /* Wrap-safe ordering for live voice ages. Live ages must never span >= 2^31 activations. */
 static int age_before(uint32_t a, uint32_t b)
 {
-    return (int32_t)(a - b) < 0;
+    /* The high bit of the modular difference identifies the older age.
+     * This avoids an implementation-defined uint32_t-to-int32_t conversion.
+     * Live ages must remain less than 2^31 activations apart. */
+    return ((a - b) & UINT32_C(0x80000000)) != 0u;
 }
 
 #define HANDLE_SLOT_BITS 2u
@@ -41,6 +44,64 @@ static int32_t saturate_q15(int64_t value)
     if (value > INT16_MAX) return INT16_MAX;
     if (value < INT16_MIN) return INT16_MIN;
     return (int32_t)value;
+}
+
+/* Q32 interpolation with C's signed-division truncation toward zero.
+ * The product is bounded by the difference of two int16 samples times
+ * UINT32_MAX, so its magnitude cannot approach INT64_MIN. */
+static int32_t scale_delta_q32(int32_t delta, uint32_t fraction)
+{
+    int64_t product = (int64_t)delta * fraction;
+    if (product < 0) {
+        uint64_t magnitude = (uint64_t)(-(product + 1)) + 1u;
+        return -(int32_t)(magnitude >> 32);
+    }
+    return (int32_t)((uint64_t)product >> 32);
+}
+
+/* PI32v2 has no 64-bit divide helper. Divide a 64-bit numerator by a
+ * 32-bit denominator using a 32-bit restoring loop. 64-bit shifts and
+ * multiplies remain supported by the target compiler. */
+static uint64_t div_u64_u32(uint64_t numerator,
+                            uint32_t denominator,
+                            uint32_t *remainder_out)
+{
+    uint64_t quotient = 0u;
+    uint32_t remainder = 0u;
+    uint32_t i;
+    if (denominator == 0u) {
+        if (remainder_out != NULL) *remainder_out = 0u;
+        return 0u;
+    }
+    for (i = 64u; i > 0u; --i) {
+        uint32_t carry = remainder >> 31;
+        uint32_t bit = (uint32_t)((numerator >> (i - 1u)) & UINT64_C(1));
+        remainder = (remainder << 1) | bit;
+        quotient <<= 1;
+        if (carry != 0u || remainder >= denominator) {
+            remainder -= denominator;
+            quotient |= UINT64_C(1);
+        }
+    }
+    if (remainder_out != NULL) *remainder_out = remainder;
+    return quotient;
+}
+
+/* Checked 64 x 32 -> 64 multiplication without division or compiler
+ * overflow builtins (the PI32v2 target is C99). */
+static int mul_u64_u32_checked(uint64_t value, uint32_t factor, uint64_t *out)
+{
+    uint64_t low_product, high_product;
+    uint32_t carry, high_word;
+    if (out == NULL) return 0;
+    low_product = (uint64_t)(uint32_t)value * factor;
+    high_product = (uint64_t)(uint32_t)(value >> 32) * factor;
+    carry = (uint32_t)(low_product >> 32);
+    high_word = (uint32_t)high_product;
+    if ((high_product >> 32) != 0u || high_word > UINT32_MAX - carry)
+        return 0;
+    *out = ((uint64_t)(high_word + carry) << 32) | (uint32_t)low_product;
+    return 1;
 }
 
 int s760_pcm_sample_valid(const s760_pcm_sample_t *s)
@@ -88,13 +149,30 @@ uint64_t s760_pcm_pitch_step(uint32_t source_rate_hz,
     {
         const int64_t q30 = INT64_C(1073741824);
         const int64_t x_q30 = (int64_t)fine_tune_cents * INT64_C(619633);
-        const int64_t factor_q30 = q30 + x_q30 + (x_q30 * x_q30) / (2 * q30);
+        const int64_t factor_q30 = q30 + x_q30 + ((x_q30 * x_q30) >> 31);
         const uint64_t factor = (uint64_t)factor_q30;
         ratio = (ratio >> 30) * factor +
                 (((ratio & ((UINT64_C(1) << 30) - 1u)) * factor) >> 30);
     }
-    if (ratio == 0u || ratio > UINT64_MAX / source_rate_hz) return 0u;
-    step = (ratio * source_rate_hz) / output_rate_hz;
+    /*
+     * Compute floor(ratio * source_rate / output_rate) without requiring
+     * the intermediate product to fit in uint64_t. Since remainder is
+     * strictly below output_rate (uint32_t), remainder*source_rate fits
+     * in uint64_t. Check the whole and fractional terms before adding.
+     */
+    if (ratio == 0u) return 0u;
+    {
+        uint32_t remainder = 0u;
+        const uint64_t whole_ratio =
+            div_u64_u32(ratio, output_rate_hz, &remainder);
+        const uint64_t fractional =
+            div_u64_u32((uint64_t)remainder * source_rate_hz,
+                        output_rate_hz, NULL);
+        if (!mul_u64_u32_checked(whole_ratio, source_rate_hz, &step))
+            return 0u;
+        if (step > UINT64_MAX - fractional) return 0u;
+        step += fractional;
+    }
     return step;
 }
 
@@ -182,11 +260,20 @@ static void begin_release(s760_pcm_engine_t *e, s760_pcm_voice_t *v)
 {
     uint64_t total_frames;
     if (v == NULL || !v->active || v->releasing) return;
-    total_frames = ((uint64_t)e->output_rate_hz * e->release_ms) / 1000u;
+    total_frames = div_u64_u32((uint64_t)e->output_rate_hz * e->release_ms,
+                               1000u, NULL);
     if (total_frames == 0u) total_frames = 1u;
     v->releasing = 1u;
-    v->envelope_step_q16 = (uint32_t)(((uint64_t)v->envelope_q16 + total_frames - 1u) / total_frames);
-    if (v->envelope_step_q16 == 0u) v->envelope_step_q16 = 1u;
+    /* The envelope is at most 65535. If the requested duration is longer,
+     * a one-unit decrement is the smallest representable Q16 step. */
+    if (v->envelope_q16 == 0u || total_frames >= v->envelope_q16) {
+        v->envelope_step_q16 = 1u;
+    } else {
+        uint32_t frames = (uint32_t)total_frames;
+        v->envelope_step_q16 =
+            (v->envelope_q16 + frames - 1u) / frames;
+        if (v->envelope_step_q16 == 0u) v->envelope_step_q16 = 1u;
+    }
 }
 
 int s760_pcm_note_off_channel(s760_pcm_engine_t *e, uint8_t channel, uint8_t note)
@@ -283,7 +370,7 @@ int s760_pcm_render(s760_pcm_engine_t *e, int32_t *out, uint32_t frames)
             frac = (uint32_t)v->phase_q32;
             a = s->pcm[index];
             b = s->pcm[next];
-            interpolated = a + (int32_t)(((int64_t)(b - a) * frac) / INT64_C(4294967296));
+            interpolated = a + scale_delta_q32(b - a, frac);
             scaled = (int64_t)interpolated * v->velocity;
             scaled = (scaled * v->envelope_q16) / (127 * (int64_t)Q16_MAX);
             left_gain = PAN_FULL - (v->pan > 0 ? v->pan : 0);

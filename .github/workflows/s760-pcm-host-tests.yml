@@ -7,8 +7,18 @@ on:
     paths:
       - "firmware/common/s760_pcm.c"
       - "firmware/common/s760_pcm.h"
+      - "firmware/common/s760_key_state.h"
+      - "firmware/common/s760_audio_cmd.c"
+      - "firmware/common/s760_audio_cmd.h"
+      - "firmware/common/s760_sample_page.c"
+      - "firmware/common/s760_sample_page.h"
+      - "firmware/fm1/s760_fm1_app.c"
+      - "tools/s760_sample_pack.py"
       - "tests/**"
       - ".github/workflows/s760-pcm-host-tests.yml"
+  pull_request:
+    branches:
+      - ci/s760-p1-baseline-30086922
   workflow_dispatch:
 
 permissions:
@@ -22,6 +32,8 @@ jobs:
         uses: actions/checkout@v4
       - name: Compile and run strict C99 tests
         run: sh tests/run_s760_pcm_tests.sh
+      - name: Compile and run deterministic host benchmark
+        run: sh tests/run_pcm_benchmark.sh
       - name: Compile and run AddressSanitizer / UndefinedBehaviorSanitizer
         run: |
           cc -std=c99 -Wall -Wextra -Werror -pedantic -O1 \
@@ -29,3 +41,11 @@ jobs:
             tests/s760_pcm_test.c firmware/common/s760_pcm.c \
             -o /tmp/s760_pcm_test_sanitized -lm
           /tmp/s760_pcm_test_sanitized
+          cc -std=c99 -Wall -Wextra -Werror -pedantic -O1 \
+            -fsanitize=address,undefined -fno-omit-frame-pointer \
+            tests/s760_key_state_test.c -o /tmp/s760_key_state_test_sanitized
+          /tmp/s760_key_state_test_sanitized
+          cc -std=c99 -Wall -Wextra -Werror -pedantic -O1 -Wno-unused-function \
+            -fsanitize=address,undefined -fno-omit-frame-pointer \
+            tests/s760_app_key_test.c -o /tmp/s760_app_key_test_sanitized
+          /tmp/s760_app_key_test_sanitized

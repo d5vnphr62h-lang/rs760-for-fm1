@@ -1,0 +1,378 @@
+name: S-760 PI32v2 PCM compile smoke
+
+on:
+  push:
+    branches:
+      - work/s760-fm1-platform-p0-p1-patch
+    paths:
+      - "firmware/common/s760_pcm.c"
+      - "firmware/common/s760_pcm.h"
+      - "tests/s760_midi_queue_target_probe.c"
+      - "tests/s760_pcm_link_probe.c"
+      - "tests/s760_audio_cmd_link_probe.c"
+      - "tests/s760_audio_cmd_test.c"
+      - "firmware/common/s760_audio_cmd.c"
+      - "firmware/common/s760_audio_cmd.h"
+      - "firmware/common/s760_sample_page.c"
+      - "firmware/common/s760_sample_page.h"
+      - "tests/s760_sample_page_test.c"
+      - "tests/s760_format_test.c"
+      - "tests/run_s760_pcm_tests.sh"
+      - "firmware/fm1/s760_fm1_app.c"
+      - "firmware/fm1/s760_format.h"
+      - ".github/workflows/s760-pi32v2-compile-smoke.yml"
+  pull_request:
+    branches:
+      - ci/s760-p1-baseline-30086922
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pi32v2-pcm-object:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Download and verify pinned open PI32v2 toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/pi32v2-llvm-23.1.7-2-linux-x64.tar.xz"
+          url="https://github.com/jvitkauskas/pi32v2-llvm/releases/download/pi32v2-23.1.7-2/pi32v2-llvm-23.1.7-2-linux-x64.tar.xz"
+          curl --fail --location --retry 3 "$url" --output "$archive"
+          echo "cf889baf870ab959609343ba42bb5141dca731ed4fde96a24d8e8a97258a4257  $archive" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/pi32v2"
+          tar -xJf "$archive" -C "$RUNNER_TEMP/pi32v2"
+          compiler="$(find "$RUNNER_TEMP/pi32v2" -path '*/bin/pi32v2-clang' -print -quit)"
+          test -n "$compiler"
+          echo "PI32V2_BIN=$(dirname "$compiler")" >> "$GITHUB_ENV"
+          "$compiler" --version
+
+      - name: Compile PCM production translation unit and capture disassembly
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The open PI32v2 package intentionally has no C library. Supply only
+          # the declaration needed for compile-only analysis; this is not a libc
+          # implementation and cannot be used to claim a firmware link.
+          mkdir -p "$RUNNER_TEMP/target-headers"
+          cat > "$RUNNER_TEMP/target-headers/string.h" <<'EOF'
+          #ifndef S760_TARGET_COMPILE_STRING_H
+          #define S760_TARGET_COMPILE_STRING_H
+          void *memset(void *destination, int value, __SIZE_TYPE__ count);
+          #endif
+          EOF
+          "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -std=c99 -Os -ffreestanding -Wall -Wextra -Werror \
+            -I"$RUNNER_TEMP/target-headers" -Ifirmware/common \
+            -c firmware/common/s760_pcm.c -o "$RUNNER_TEMP/s760_pcm.pi32v2.o"
+          "$PI32V2_BIN/llvm-nm" -u "$RUNNER_TEMP/s760_pcm.pi32v2.o" > "$RUNNER_TEMP/undefined-symbols.txt"
+          "$PI32V2_BIN/pi32v2-objdump" -dr "$RUNNER_TEMP/s760_pcm.pi32v2.o" > "$RUNNER_TEMP/s760_pcm.pi32v2.disasm"
+          test -s "$RUNNER_TEMP/s760_pcm.pi32v2.disasm"
+          "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -std=c99 -Os -ffreestanding -Wall -Wextra -Werror \
+            -c tests/s760_midi_queue_target_probe.c -o "$RUNNER_TEMP/s760_midi_queue_target_probe.pi32v2.o"
+          "$PI32V2_BIN/llvm-nm" -u "$RUNNER_TEMP/s760_midi_queue_target_probe.pi32v2.o" > "$RUNNER_TEMP/midi-queue-undefined-symbols.txt"
+          "$PI32V2_BIN/pi32v2-objdump" -dr "$RUNNER_TEMP/s760_midi_queue_target_probe.pi32v2.o" > "$RUNNER_TEMP/s760_midi_queue_target_probe.pi32v2.disasm"
+          test -s "$RUNNER_TEMP/s760_midi_queue_target_probe.pi32v2.disasm"
+          echo "Queue access idiom compiled. This probe is not a hardware atomicity proof."
+
+      - name: Compile pinned Dinghy 0.6.1 platform translation unit
+        shell: bash
+        run: |
+          set -euo pipefail
+          upstream="$RUNNER_TEMP/dinghy-0.6.1"
+          git init "$upstream"
+          git -C "$upstream" remote add origin https://github.com/zvenson/dinghy.git
+          git -C "$upstream" fetch --depth 1 origin 14cda7a85d867d9fce7fdc1359b811866cad360e
+          git -C "$upstream" checkout --detach FETCH_HEAD
+          test "$(git -C "$upstream" rev-parse HEAD)" = "14cda7a85d867d9fce7fdc1359b811866cad360e"
+          mkdir -p "$RUNNER_TEMP/dinghy-target-audit"
+          "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -std=gnu99 -Os -ffunction-sections -fno-builtin \
+            -Wall -Wno-unused-function -I"$upstream/firmware/hal" -I"$upstream/firmware/src" -I"$upstream/firmware/gen" \
+            -c "$upstream/firmware/src/dinghy.c" \
+            -o "$RUNNER_TEMP/dinghy-target-audit/dinghy-platform.pi32v2.o"
+          "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -c "$upstream/firmware/hal/fm1_isr.S" \
+            -o "$RUNNER_TEMP/dinghy-target-audit/fm1_isr.pi32v2.o"
+          "$PI32V2_BIN/llvm-nm" -a -n "$RUNNER_TEMP/dinghy-target-audit/dinghy-platform.pi32v2.o" \
+            > "$RUNNER_TEMP/dinghy-target-audit/symbols.txt"
+          "$PI32V2_BIN/llvm-nm" -u "$RUNNER_TEMP/dinghy-target-audit/dinghy-platform.pi32v2.o" \
+            > "$RUNNER_TEMP/dinghy-target-audit/undefined-symbols.txt"
+          "$PI32V2_BIN/pi32v2-objdump" -dr "$RUNNER_TEMP/dinghy-target-audit/dinghy-platform.pi32v2.o" \
+            > "$RUNNER_TEMP/dinghy-target-audit/dinghy-platform.pi32v2.disasm"
+          "$PI32V2_BIN/pi32v2-objdump" -dr "$RUNNER_TEMP/dinghy-target-audit/fm1_isr.pi32v2.o" \
+            > "$RUNNER_TEMP/dinghy-target-audit/fm1_isr.pi32v2.disasm"
+          test -s "$RUNNER_TEMP/dinghy-target-audit/dinghy-platform.pi32v2.disasm"
+          test -s "$RUNNER_TEMP/dinghy-target-audit/fm1_isr.pi32v2.disasm"
+          echo "Pinned Dinghy object symbols for ISR/ring audit:"
+          grep -E "fm1_timer5_irq|fm1_alnk0_irq|usb_poll|midi_in_q|mi_w|mi_r|midi_out_q|mo_w|mo_r" "$RUNNER_TEMP/dinghy-target-audit/symbols.txt" || true
+          echo "Pinned Dinghy ISR wrapper disassembly:"
+          cat "$RUNNER_TEMP/dinghy-target-audit/fm1_isr.pi32v2.disasm"
+          echo "Compiled exact pinned Dinghy source and ISR wrappers; application ELF link follows."
+          # Compile the actual S-760 app against the pinned upstream platform in a generated unity wrapper.
+          # Minimal headers declare only standard-library calls; this remains compile-only, not a libc link.
+          cat > "$RUNNER_TEMP/dinghy-target-audit/s760_app_unity.c" <<EOF
+          #define STORE_MAGIC 0x30363753u /* S760: match tools/s760_sample_pack.py */
+          static void s760_lcd_idle(void);
+          #define LCD_IDLE() s760_lcd_idle()
+          #include "$upstream/firmware/src/platform.c"
+          #include "$GITHUB_WORKSPACE/firmware/fm1/s760_fm1_app.c"
+          EOF
+          "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -std=gnu99 -Os -ffunction-sections -fno-builtin \
+            -Wall -Wno-unused-function -I"$RUNNER_TEMP/target-headers" \
+            -I"$upstream/firmware/hal" -I"$upstream/firmware/src" -I"$upstream/firmware/gen" \
+            -c "$RUNNER_TEMP/dinghy-target-audit/s760_app_unity.c" \
+            -o "$RUNNER_TEMP/dinghy-target-audit/s760-app-platform.pi32v2.o"
+          "$PI32V2_BIN/llvm-nm" -u "$RUNNER_TEMP/dinghy-target-audit/s760-app-platform.pi32v2.o" \
+            > "$RUNNER_TEMP/dinghy-target-audit/s760-app-undefined-symbols.txt"
+          cat > "$RUNNER_TEMP/dinghy-target-audit/s760_app_link_probe_unity.c" <<EOF
+          #define STORE_MAGIC 0x30363753u /* S760: match the sample packer */
+          static void s760_lcd_idle(void);
+          #define LCD_IDLE() s760_lcd_idle()
+          #include "$upstream/firmware/src/platform.c"
+          #include "$GITHUB_WORKSPACE/firmware/common/s760_sample_page.h"
+          extern uint8_t s760_sample_slot_payload_buffers[8][S760_SAMPLE_PAGE_MAX_PAYLOAD_BYTES];
+          static uint32_t s760_probe_read_le32(const uint8_t *p)
+          {
+              return (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
+                     ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+          }
+          __attribute__((used, noinline))
+          int s760_slot_load_link_probe(uint32_t slot, uint16_t expected_index)
+          {
+              uint8_t record_header[12];
+              uint32_t record_magic, payload_length;
+              s760_pcm_sample_t sample;
+              if (slot >= NSLOT) return -1;
+              if (st_read(SLOTS_AT + slot * SLOT_SECT * 0x1000u, record_header, 12u) != 0) return -2;
+              record_magic = s760_probe_read_le32(record_header);
+              payload_length = s760_probe_read_le32(record_header + 4u);
+              if (record_magic != (SLOT_MAGIC ^ STORE_MAGIC) ||
+                  payload_length < S760_SAMPLE_PAGE_HEADER_BYTES ||
+                  payload_length > SLOT_MAX ||
+                  payload_length > S760_SAMPLE_PAGE_MAX_PAYLOAD_BYTES) return -3;
+              if (slot_load(slot, s760_sample_slot_payload_buffers[slot], payload_length) != 0) return -4;
+              return s760_sample_page_parse(s760_sample_slot_payload_buffers[slot], payload_length,
+                                            expected_index, &sample, 0);
+          }
+          #include "$GITHUB_WORKSPACE/firmware/fm1/s760_fm1_app.c"
+          EOF
+          "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -std=gnu99 -Os -ffunction-sections -fno-builtin \
+            -Wall -Wno-unused-function -I"$RUNNER_TEMP/target-headers" \
+            -I"$upstream/firmware/hal" -I"$upstream/firmware/src" -I"$upstream/firmware/gen" \
+            -c "$RUNNER_TEMP/dinghy-target-audit/s760_app_link_probe_unity.c" \
+            -o "$RUNNER_TEMP/dinghy-target-audit/s760-app-platform-link-probe.pi32v2.o"
+          "$PI32V2_BIN/pi32v2-objdump" -dr "$RUNNER_TEMP/dinghy-target-audit/s760-app-platform.pi32v2.o" \
+            > "$RUNNER_TEMP/dinghy-target-audit/s760-app-platform.pi32v2.disasm"
+          test -s "$RUNNER_TEMP/dinghy-target-audit/s760-app-platform.pi32v2.disasm"
+          echo "Compiled S-760 app object against pinned Dinghy platform; application ELF link follows."
+          echo "S-760 app unresolved symbols:"
+          cat "$RUNNER_TEMP/dinghy-target-audit/s760-app-undefined-symbols.txt"
+          if grep -qE "snprintf|__u?divdi3|__u?moddi3|__atomic|__sync" "$RUNNER_TEMP/dinghy-target-audit/s760-app-undefined-symbols.txt"; then
+            echo "Unexpected libc/64-bit arithmetic/atomic helper in S-760 app object" >&2
+            exit 1
+          fi
+          echo "No snprintf, 64-bit divide/modulo or atomic runtime helper in S-760 app object."
+          # Link the real app object with Dinghy startup/vector objects and its pinned linker script.
+          "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -c "$upstream/firmware/crt0.S" \
+            -o "$RUNNER_TEMP/dinghy-target-audit/crt0.pi32v2.o"
+          "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -c "$upstream/firmware/hal/fm1_vec.S" \
+            -o "$RUNNER_TEMP/dinghy-target-audit/fm1_vec.pi32v2.o"
+          "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -nostdlib \
+            -Wl,--gc-sections -Wl,-e,_start -Wl,-T,"$upstream/firmware/app.ld" \
+            -Wl,-Map,"$RUNNER_TEMP/dinghy-target-audit/s760-app-platform.map" \
+            "$RUNNER_TEMP/dinghy-target-audit/crt0.pi32v2.o" \
+            "$RUNNER_TEMP/dinghy-target-audit/fm1_vec.pi32v2.o" \
+            "$RUNNER_TEMP/dinghy-target-audit/fm1_isr.pi32v2.o" \
+            "$RUNNER_TEMP/dinghy-target-audit/s760-app-platform.pi32v2.o" \
+            -o "$RUNNER_TEMP/dinghy-target-audit/s760-app-platform.pi32v2.elf"
+          "$PI32V2_BIN/llvm-nm" -u "$RUNNER_TEMP/dinghy-target-audit/s760-app-platform.pi32v2.elf" \
+            > "$RUNNER_TEMP/dinghy-target-audit/linked-undefined-symbols.txt"
+          if test -s "$RUNNER_TEMP/dinghy-target-audit/linked-undefined-symbols.txt"; then
+            cat "$RUNNER_TEMP/dinghy-target-audit/linked-undefined-symbols.txt"
+            echo "Linked S-760 app still has undefined symbols" >&2
+            exit 1
+          fi
+          "$PI32V2_BIN/pi32v2-objdump" -h "$RUNNER_TEMP/dinghy-target-audit/s760-app-platform.pi32v2.elf" \
+            > "$RUNNER_TEMP/dinghy-target-audit/linked-sections.txt"
+          python3 - "$RUNNER_TEMP/dinghy-target-audit/linked-sections.txt" <<'PY'
+          import re, sys
+          sections = {}
+          for line in open(sys.argv[1], encoding="utf-8"):
+              match = re.match(r"\s*\d+\s+(\.\S+)\s+([0-9a-fA-F]+)\s+([0-9a-fA-F]+)\s+([0-9a-fA-F]+)", line)
+              if match:
+                  name, size, vma, lma = match.groups()
+                  sections[name] = tuple(int(value, 16) for value in (size, vma, lma))
+          required = {".text", ".ram_text", ".data", ".bss", ".pool", ".noinit"}
+          missing = required - sections.keys()
+          if missing:
+              raise SystemExit(f"missing ELF sections: {sorted(missing)}")
+          text_size, text_vma, text_lma = sections[".text"]
+          rt_size, rt_vma, rt_lma = sections[".ram_text"]
+          data_size, data_vma, data_lma = sections[".data"]
+          bss_size, bss_vma, _ = sections[".bss"]
+          pool_size, pool_vma, _ = sections[".pool"]
+          noinit_size, noinit_vma, _ = sections[".noinit"]
+          xip_start, xip_end = 0x02000120, 0x02000120 + 0x8DFBC
+          ram_start, ram_end = 0x01C08000, 0x01C20000
+          rt_start, rt_end = 0x01C00000, 0x01C06000
+          pool_start, pool_end = 0x01C20000, 0x01C74000
+          noinit_start, noinit_end = 0x01C7C000, 0x01C7FD50
+          checks = [
+              (text_vma == xip_start and text_lma == xip_start and text_vma + text_size <= xip_end, ".text XIP range"),
+              (rt_vma == rt_start and rt_vma + rt_size <= rt_end and rt_lma >= text_lma + text_size, ".ram_text range/load"),
+              (data_vma == ram_start and data_lma >= rt_lma + rt_size, ".data range/load"),
+              (bss_vma >= data_vma + data_size and bss_vma + bss_size <= ram_end, ".data/.bss RAM range"),
+              (pool_vma == pool_start and pool_vma + pool_size <= pool_end, ".pool range"),
+              (noinit_vma >= noinit_start and noinit_vma + noinit_size <= noinit_end, ".noinit range"),
+              (data_lma + data_size <= xip_end, "XIP load image range"),
+          ]
+          for passed, label in checks:
+              if not passed:
+                  raise SystemExit(f"ELF memory audit failed: {label}")
+          ram_used = bss_vma + bss_size - ram_start
+          pool_used = pool_vma + pool_size - pool_start
+          rt_used = rt_size
+          print(f"ELF memory audit PASS: RAM {ram_used}/{ram_end-ram_start} B; POOL {pool_used}/{pool_end-pool_start} B; RAMTEXT {rt_used}/{rt_end-rt_start} B; XIP end {data_lma+data_size:#010x}/{xip_end:#010x}")
+          PY
+          echo "S-760 app ELF linked; section, memory-range and linker-map evidence retained."
+          # Separate, non-executed link probe retains the PCM engine API in the same target memory map.
+          "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -std=gnu99 -Os -ffunction-sections -fno-builtin \
+            -Wall -Wno-unused-function -Ifirmware/common \
+            -c tests/s760_pcm_link_probe.c \
+            -o "$RUNNER_TEMP/dinghy-target-audit/s760-pcm-link-probe.pi32v2.o"
+          "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -std=gnu99 -Os -ffunction-sections -fno-builtin \
+            -Wall -Wno-unused-function -Ifirmware/common \
+            -c firmware/common/s760_sample_page.c \
+            -o "$RUNNER_TEMP/dinghy-target-audit/s760-sample-page.pi32v2.o"
+          "$PI32V2_BIN/pi32v2-objdump" -dr "$RUNNER_TEMP/dinghy-target-audit/s760-sample-page.pi32v2.o" \
+            > "$RUNNER_TEMP/dinghy-target-audit/s760-sample-page.pi32v2.disasm"
+          "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -std=gnu99 -Os -ffunction-sections -fno-builtin \
+            -Wall -Wno-unused-function -Ifirmware/common \
+            -c firmware/common/s760_audio_cmd.c \
+            -o "$RUNNER_TEMP/dinghy-target-audit/s760-audio-cmd.pi32v2.o"
+          "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -std=gnu99 -Os -ffunction-sections -fno-builtin \
+            -Wall -Wno-unused-function -Ifirmware/common \
+            -c tests/s760_audio_cmd_link_probe.c \
+            -o "$RUNNER_TEMP/dinghy-target-audit/s760-audio-cmd-link-probe.pi32v2.o"
+          "$PI32V2_BIN/llvm-nm" -u "$RUNNER_TEMP/dinghy-target-audit/s760-audio-cmd.pi32v2.o" \
+            > "$RUNNER_TEMP/dinghy-target-audit/s760-audio-cmd-undefined-symbols.txt"
+          if test -s "$RUNNER_TEMP/dinghy-target-audit/s760-audio-cmd-undefined-symbols.txt"; then
+            cat "$RUNNER_TEMP/dinghy-target-audit/s760-audio-cmd-undefined-symbols.txt"
+            echo "S-760 audio command queue object has unexpected undefined symbols" >&2
+            exit 1
+          fi
+          "$PI32V2_BIN/pi32v2-objdump" -dr "$RUNNER_TEMP/dinghy-target-audit/s760-audio-cmd.pi32v2.o" \
+            > "$RUNNER_TEMP/dinghy-target-audit/s760-audio-cmd.pi32v2.disasm"
+          "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -nostdlib \
+            -Wl,--gc-sections -Wl,-u,s760_pcm_link_probe -Wl,-u,s760_audio_cmd_link_probe -Wl,-u,s760_sample_slot_payload_buffers -Wl,-u,s760_slot_load_link_probe -Wl,-e,_start \
+            -Wl,-T,"$upstream/firmware/app.ld" \
+            -Wl,-Map,"$RUNNER_TEMP/dinghy-target-audit/s760-pcm-link-probe.map" \
+            "$RUNNER_TEMP/dinghy-target-audit/crt0.pi32v2.o" \
+            "$RUNNER_TEMP/dinghy-target-audit/fm1_vec.pi32v2.o" \
+            "$RUNNER_TEMP/dinghy-target-audit/fm1_isr.pi32v2.o" \
+            "$RUNNER_TEMP/dinghy-target-audit/s760-app-platform-link-probe.pi32v2.o" \
+            "$RUNNER_TEMP/s760_pcm.pi32v2.o" \
+            "$RUNNER_TEMP/dinghy-target-audit/s760-sample-page.pi32v2.o" \
+            "$RUNNER_TEMP/dinghy-target-audit/s760-pcm-link-probe.pi32v2.o" \
+            "$RUNNER_TEMP/dinghy-target-audit/s760-audio-cmd.pi32v2.o" \
+            "$RUNNER_TEMP/dinghy-target-audit/s760-audio-cmd-link-probe.pi32v2.o" \
+            -o "$RUNNER_TEMP/dinghy-target-audit/s760-pcm-link-probe.pi32v2.elf"
+          "$PI32V2_BIN/llvm-nm" -u "$RUNNER_TEMP/dinghy-target-audit/s760-pcm-link-probe.pi32v2.elf" \
+            > "$RUNNER_TEMP/dinghy-target-audit/s760-pcm-link-probe-undefined-symbols.txt"
+          if test -s "$RUNNER_TEMP/dinghy-target-audit/s760-pcm-link-probe-undefined-symbols.txt"; then
+            cat "$RUNNER_TEMP/dinghy-target-audit/s760-pcm-link-probe-undefined-symbols.txt"
+            echo "PCM engine link probe has undefined symbols" >&2
+            exit 1
+          fi
+          "$PI32V2_BIN/llvm-nm" -n "$RUNNER_TEMP/dinghy-target-audit/s760-pcm-link-probe.pi32v2.elf" \
+            > "$RUNNER_TEMP/dinghy-target-audit/s760-pcm-link-probe-symbols.txt"
+          grep -E "s760_pcm_(init|note_on_owned|render|note_off_handle|active_voices)|s760_pcm_link_probe|s760_sample_page_parse|s760_audio_cmd_(queue_reset|push|pop|take_panic)|s760_audio_cmd_link_probe|s760_sample_slot_payload_buffers|s760_slot_load_link_probe" \
+            "$RUNNER_TEMP/dinghy-target-audit/s760-pcm-link-probe-symbols.txt"
+          "$PI32V2_BIN/pi32v2-objdump" -h "$RUNNER_TEMP/dinghy-target-audit/s760-pcm-link-probe.pi32v2.elf" \
+            > "$RUNNER_TEMP/dinghy-target-audit/s760-pcm-link-probe-sections.txt"
+          python3 - "$RUNNER_TEMP/dinghy-target-audit/s760-pcm-link-probe-sections.txt" <<'PY'
+          import re, sys
+          sections = {}
+          for line in open(sys.argv[1], encoding="utf-8"):
+              match = re.match(r"\s*\d+\s+(\.\S+)\s+([0-9a-fA-F]+)\s+([0-9a-fA-F]+)\s+([0-9a-fA-F]+)", line)
+              if match:
+                  name, size, vma, lma = match.groups()
+                  sections[name] = tuple(int(value, 16) for value in (size, vma, lma))
+          required = {".text", ".ram_text", ".data", ".bss", ".pool", ".noinit"}
+          if required - sections.keys():
+              raise SystemExit(f"missing PCM link ELF sections: {sorted(required-sections.keys())}")
+          text_size, text_vma, text_lma = sections[".text"]
+          rt_size, rt_vma, rt_lma = sections[".ram_text"]
+          data_size, data_vma, data_lma = sections[".data"]
+          bss_size, bss_vma, _ = sections[".bss"]
+          pool_size, pool_vma, _ = sections[".pool"]
+          noinit_size, noinit_vma, _ = sections[".noinit"]
+          xip_start, xip_end = 0x02000120, 0x02000120 + 0x8DFBC
+          ram_start, ram_end = 0x01C08000, 0x01C20000
+          rt_start, rt_end = 0x01C00000, 0x01C06000
+          pool_start, pool_end = 0x01C20000, 0x01C74000
+          noinit_start, noinit_end = 0x01C7C000, 0x01C7FD50
+          checks = [
+              (text_vma == xip_start and text_lma == xip_start and text_vma + text_size <= xip_end, ".text XIP"),
+              (rt_vma == rt_start and rt_vma + rt_size <= rt_end and rt_lma >= text_lma + text_size, ".ram_text"),
+              (data_vma == ram_start and data_lma >= rt_lma + rt_size, ".data"),
+              (bss_vma >= data_vma + data_size and bss_vma + bss_size <= ram_end, ".bss RAM"),
+              (pool_vma == pool_start and pool_vma + pool_size <= pool_end, ".pool"),
+              (noinit_vma >= noinit_start and noinit_vma + noinit_size <= noinit_end, ".noinit"),
+              (data_lma + data_size <= xip_end, "XIP load image"),
+          ]
+          for passed, label in checks:
+              if not passed:
+                  raise SystemExit(f"PCM link ELF memory audit failed: {label}")
+          ram_used = bss_vma + bss_size - ram_start
+          pool_used = pool_vma + pool_size - pool_start
+          print(f"PCM link ELF memory audit PASS: RAM {ram_used}/{ram_end-ram_start} B; POOL {pool_used}/{pool_end-pool_start} B; RAMTEXT {rt_size}/{rt_end-rt_start} B; XIP end {data_lma+data_size:#010x}/{xip_end:#010x}")
+          PY
+          echo "PCM engine and SPSC command queue APIs linked into a separate non-executed target probe ELF; no runtime integration claim."
+
+      - name: Upload object audit evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: s760-pi32v2-pcm-object-audit
+          path: |
+            ${{ runner.temp }}/s760_pcm.pi32v2.o
+            ${{ runner.temp }}/undefined-symbols.txt
+            ${{ runner.temp }}/s760_pcm.pi32v2.disasm
+            ${{ runner.temp }}/s760_midi_queue_target_probe.pi32v2.o
+            ${{ runner.temp }}/midi-queue-undefined-symbols.txt
+            ${{ runner.temp }}/s760_midi_queue_target_probe.pi32v2.disasm
+            ${{ runner.temp }}/dinghy-target-audit/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Report and reject 64-bit division or modulo helper references
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat "$RUNNER_TEMP/undefined-symbols.txt"
+          if grep -qE '__u?divdi3|__u?moddi3|__divdi3|__moddi3' "$RUNNER_TEMP/undefined-symbols.txt"; then
+            echo "PI32v2 disassembly context for helper calls:"
+            grep -n -B 10 -A 8 -E '__u?divdi3|__u?moddi3|__divdi3|__moddi3' "$RUNNER_TEMP/s760_pcm.pi32v2.disasm" || true
+            echo "Unexpected 64-bit division/modulo helper reference in PCM object" >&2
+            exit 1
+          fi
+          echo "No 64-bit division/modulo helper references in PCM object."
+          echo "PI32v2 MIDI queue access probe undefined symbols:"
+          cat "$RUNNER_TEMP/midi-queue-undefined-symbols.txt"
+          if grep -qE '__u?divdi3|__u?moddi3|__atomic|__sync' "$RUNNER_TEMP/midi-queue-undefined-symbols.txt"; then
+            echo "Unexpected helper/atomic runtime reference in MIDI queue probe" >&2
+            exit 1
+          fi
+          echo "PI32v2 MIDI queue probe disassembly:"
+          cat "$RUNNER_TEMP/s760_midi_queue_target_probe.pi32v2.disasm"
+          echo "Review the emitted loads/stores and index publication sequence; this remains a compiler-lowering probe, not hardware proof."
+          echo "Pinned Dinghy undefined symbols:"
+          cat "$RUNNER_TEMP/dinghy-target-audit/undefined-symbols.txt"
+          if grep -qE "__u?divdi3|__u?moddi3|__atomic|__sync" "$RUNNER_TEMP/dinghy-target-audit/undefined-symbols.txt"; then
+            echo "Unexpected arithmetic/atomic runtime helper in pinned Dinghy object" >&2
+            exit 1
+          fi
+          echo "No 64-bit divide/modulo or atomic runtime helper references in pinned Dinghy object."
