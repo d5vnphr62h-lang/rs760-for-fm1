@@ -1,33 +1,39 @@
 #include <stdint.h>
-#include "s760_pcm.h"
+#include "s760_sample_page.h"
 
-/*
- * Link-only target probe. The function is retained by the linker in a
- * dedicated audit ELF but is never called by the S-760 app. It verifies that
- * the complete PCM engine API links against the pinned Dinghy platform libc.
- */
-static const int16_t probe_pcm[] = {
-    0, 4096, 8192, 4096, 0, -4096, -8192, -4096
-};
-
-static const s760_pcm_sample_t probe_sample = {
-    probe_pcm, 8u, 48000u, 0u, 0u, 60u, 0, 0u
+/* Retained only in the separate target link-probe ELF; never called by app. */
+static const uint8_t probe_page[52] __attribute__((aligned(4))) = {
+    [0] = 'S', [1] = '7', [2] = 'P', [3] = 'G',
+    [4] = 1u, [5] = 0u,
+    [8] = 0x80u, [9] = 0xBBu,
+    [12] = 4u,
+    [16] = 60u,
+    [18] = 3u,
+    [40] = 8u,
+    [45] = 0x10u,
+    [47] = 0x20u,
+    [49] = 0x10u
 };
 
 __attribute__((used, noinline))
 int s760_pcm_link_probe(void)
 {
     s760_pcm_engine_t engine;
+    s760_pcm_sample_t sample;
+    s760_sample_page_info_t info;
     s760_voice_handle_t handle;
     int32_t output[8];
 
-    s760_pcm_init(&engine, 48000u, 120u);
-    handle = s760_pcm_note_on_owned(&engine, &probe_sample, 0u, 60u, 100u, 0);
-    if (handle == S760_VOICE_HANDLE_INVALID)
+    if (s760_sample_page_parse(probe_page, sizeof probe_page, 0u,
+                               &sample, &info) != 0)
         return -1;
-    if (s760_pcm_render(&engine, output, 4u) != 0)
+    s760_pcm_init(&engine, 48000u, 120u);
+    handle = s760_pcm_note_on_owned(&engine, &sample, 0u, 60u, 100u, 0);
+    if (handle == S760_VOICE_HANDLE_INVALID)
         return -2;
-    if (s760_pcm_note_off_handle(&engine, handle) != 0)
+    if (s760_pcm_render(&engine, output, 4u) != 0)
         return -3;
+    if (s760_pcm_note_off_handle(&engine, handle) != 0)
+        return -4;
     return (int)s760_pcm_active_voices(&engine);
 }
