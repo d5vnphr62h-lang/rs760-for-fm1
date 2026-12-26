@@ -113,6 +113,7 @@ jobs:
           # Compile the actual S-760 app against the pinned upstream platform in a generated unity wrapper.
           # Minimal headers declare only standard-library calls; this remains compile-only, not a libc link.
           cat > "$RUNNER_TEMP/dinghy-target-audit/s760_app_unity.c" <<EOF
+          #define STORE_MAGIC 0x30363753u /* S760: match tools/s760_sample_pack.py */
           static void s760_lcd_idle(void);
           #define LCD_IDLE() s760_lcd_idle()
           #include "$upstream/firmware/src/platform.c"
