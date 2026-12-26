@@ -5,6 +5,7 @@ on:
     branches:
       - work/s760-virtual-instrument-alpha-0.1
       - fix/s760-wav-import-library-loading-2026-12-26
+      - fix/s760-pr25-audition-and-note-release-2026-12-26
   pull_request:
     branches:
       - work/s7-pr6-followup-2026-12-22
