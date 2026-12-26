@@ -159,8 +159,8 @@ single-core critical-section contract and a hardware-verified idle condition.
 ## Actual pre-IRQ runtime bootstrap — 26 Dec 2026
 
 The former no-op hook marker has been replaced by a real call to
-`s760_audio_runtime_init()` from the fork-specific hook injected immediately
-before `fm1_irq_enable_all()`. The app owns one static runtime object and an
+`s760_audio_runtime_init()` from the fork-specific hook inserted by the
+tracked Dinghy patch immediately before `fm1_irq_enable_all()`. The app owns one static runtime object and an
 eight-entry slot descriptor array initialized to null. The sample rate is
 checked at compile time against the pinned Dinghy `FS=44100u` definition.
 
@@ -177,3 +177,21 @@ integration and static startup ordering. It is not proof of runtime execution,
 audio continuity, ISR timing, sample playback, or hardware safety. Sample-bank
 staging remains disabled until a DMA-idle handshake and physical lifecycle
 validation exist.
+
+
+### Exact-head verification — 26 Dec 2026
+
+At commit `48629153b9d0e8873c4cd179c6868007915015f0`, the PI32v2 workflow
+applied the tracked patch to the pinned Dinghy 0.6.1 checkout, compiled the
+real app/runtime unity translation unit, and linked the application ELF:
+[run 51948599955](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51948599955)
+SUCCESS. The app ELF audit reports RAM 17,828 / 98,304 B, POOL 30,720 /
+344,064 B and RAMTEXT 2,948 / 24,576 B. No undefined symbols remained.
+
+The host suite passed on the same runtime code at parent commit
+`29962bfbde93ff1f6f4affc76a138d981b1e5cf6`:
+[run 51948466773](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51948466773)
+SUCCESS. The final follow-up commits only refined the platform patch and
+workflow wrapper; they did not change host-tested runtime/app C code.
+
+These remain compile/link and host-test results, not physical FM-1 execution.
