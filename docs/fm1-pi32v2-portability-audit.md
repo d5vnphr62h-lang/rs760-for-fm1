@@ -578,3 +578,22 @@ The PCM engine API mutates voice state in `note_on_owned`, `note_off_handle`, `a
 6. Measure worst-case 1–4 voice render time and nested TIMER5/ALNK0 stack use before enabling audible playback.
 
 The current S-760 app still has a silent `app_audio()`; the separate PCM link probe is compile/link evidence only. No PCM note commands, sample buffers or audio rendering have been activated in the firmware app.
+
+
+### Bounded main-loop → audio-ISR SPSC command queue — 26 Dec 2026
+
+A standalone queue primitive was added without wiring it into live audio:
+- `firmware/common/s760_audio_cmd.h` / `.c`: fixed 64-entry ring, 8-byte command records, aligned 32-bit monotonic read/write indices, compiler publication barriers, dropped-command counter and a release-overflow panic latch.
+- `tests/s760_audio_cmd_test.c`: FIFO/payload, empty/full, release-overflow panic, index wraparound and invalid-argument tests. The panic latch is consumed **after** draining the queued commands so the resulting all-notes-off is applied last.
+- `tests/s760_audio_cmd_link_probe.c`: retains the queue API in the separate target link-probe ELF; it is not called by the S-760 app.
+
+Validation:
+- Host strict C99, benchmark and ASan/UBSan: [run 51884541080](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51884541080) **SUCCESS**.
+- PI32v2 target object and PCM+queue link/memory gate: [run 51884554767](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51884554767) **SUCCESS**.
+- Retained target object, queue disassembly, ELF, linker map and symbols: artifact [17886578024](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51884554767/artifacts/17886578024).
+
+The target queue object has no undefined symbols. Disassembly shows the 8-byte slot written before the 32-bit write-index store; the consumer copies the slot before advancing the read index. The empty compiler barriers emit no hardware instructions and are not hardware fences.
+
+The PCM+queue link-probe ELF uses 17,428 B RAM (including 528 B for the queue), 30,720 B POOL, 2,948 B RAMTEXT and a 35,252 B XIP image extent. All regions remain within the pinned Dinghy linker-script budgets.
+
+This queue is a tested building block only. It is not yet connected to `app_audio()`, local-key routing, MIDI receive routing or sample-slot ownership. The app remains silent. The audio ISR must own the PCM engine and key voice handles; main-loop code must only enqueue commands. The app's flash-write silence gate remains a placeholder until active-voice snapshots, queue-empty checks and sample-buffer pinning are implemented.
