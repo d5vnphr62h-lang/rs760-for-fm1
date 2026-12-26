@@ -16,21 +16,15 @@ test('FM-1 surface uses the fixed 1200x675 chassis and central 240px display', (
   assert.match(css, /\.screen-frame\{width:256px;height:256px/);
 });
 
-test('the chassis is centered in the visual viewport without moving the fixed viewport itself', async () => {
+test('the chassis uses the proven FM1UNE rotate-and-scale viewport transform', async () => {
   const app = await readFile(fileURLToPath(new URL('../web/app.js', import.meta.url)), 'utf8');
-  assert.match(html, /name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/);
-  assert.doesNotMatch(html, /maximum-scale=1/);
-  assert.ok(app.includes('window.visualViewport'));
-  assert.ok(app.includes('visual?.width'));
-  assert.ok(app.includes('visual?.height'));
-  assert.ok(app.includes('const centerX = offsetLeft + paddingLeft + availableWidth / 2'));
-  assert.ok(app.includes('const centerY = offsetTop + paddingTop + availableHeight / 2'));
-  assert.ok(app.includes('stage.style.left ='));
-  assert.ok(app.includes('stage.style.top ='));
-  assert.ok(app.includes('stage.style.transform = `translate(-50%, -50%) scale('));
-  assert.doesNotMatch(app, /viewport\.style\.(left|top|width|height)/);
-  assert.ok(app.includes("visualViewport?.addEventListener('resize'"));
-  assert.ok(app.includes("visualViewport?.addEventListener('scroll'"));
+  assert.match(app, /const portrait = height > width/);
+  assert.match(app, /const availableWidth = portrait \? height : width/);
+  assert.match(app, /const availableHeight = portrait \? width : height/);
+  assert.match(app, /rotate\(90deg\)/);
+  assert.match(app, /stage\.style\.marginLeft = '-600px'/);
+  assert.match(css, /#stage\{position:absolute;left:50%;top:50%;width:1200px;height:675px;margin:-337\.5px 0 0 -600px/);
+  assert.doesNotMatch(html, /id="viewport"|id="rotate-banner"/);
 });
 
 test('all six S-760 pages remain reachable inside the display', () => {
