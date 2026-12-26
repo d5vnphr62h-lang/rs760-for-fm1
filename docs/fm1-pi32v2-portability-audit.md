@@ -600,3 +600,28 @@ This queue is a tested building block only. It is not yet connected to `app_audi
 
 
 Exact current PR HEAD `6fc874c73b42c26702b7d4d3c155d0e5809680b6` was revalidated after the audit-document update: PI32v2 target workflow [run 51884651017](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51884651017) **SUCCESS** and host workflow [run 51884651020](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51884651020) **SUCCESS**. The target code/queue disassembly evidence is from code HEAD `ee53cef7e11c0f0582ef7641f0e814c294fff9fb`; the later change to `6fc...` was documentation only.
+
+
+### S7PG v1 page parser, Dinghy slot-load chain and 8-slot RAM budget — 26 Dec 2026
+
+The sample packer/firmware boundary now has a strict C parser:
+- `firmware/common/s760_sample_page.[ch]` parses the 44-byte `S7PG` v1 header and mono PCM16-LE payload.
+- It requires the exact 16,372-byte maximum payload boundary from Dinghy's 16 KiB slot minus the 12-byte outer record; `pcm_bytes == frames * 2), nonzero sample rate/frame count, valid root key, exact v1 flags and a 2-byte-aligned PCM pointer.
+- The five raw 24.8 start/sustain/release fields are preserved and range-checked against the sample frame count. They are **not** translated into active PCM loop points; the resulting `s760_pcm_sample_t` has looping disabled until Roland loop-mode semantics are resolved.
+- `tools/s760_sample_pack.py` now applies the same raw loop-field bounds, with regression tests for negative and beyond-end values.
+- The packer and target wrapper agree on S-760 `STORE_MAGIC = 0x30363753`; this overrides Dinghy's generic default and keeps the S-760 slot records distinct.
+
+The target link-probe wrapper now retains a non-executed outer-to-inner load path: read the 12-byte record header with Dinghy `st_read()`, validate `SLOT_MAGIC ^ STORE_MAGIC` and payload length, call Dinghy `slot_load()` (including its CRC32 verification), then call `s760_sample_page_parse()`. The function is linked but never invoked; no flash was read or written during this validation.
+
+Eight aligned payload buffers were added to the separate link-probe ELF in `.pool`:
+- Per slot: 16,372 B.
+- Eight slots: 130,976 B (127.9 KiB).
+- Existing Dinghy pool: 30,720 B.
+- Combined pool use: 161,696 / 344,064 B (47.0%), leaving 182,368 B.
+
+Exact-head target and host validation on `af009676569b05f7018cb754e5855121cea0e2f6`:
+- PI32v2 target link, outer slot-load chain, parser/PCM/queue link and memory-region gate: [run 51885357811](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51885357811) **SUCCESS**.
+- Host strict C99, sample-page parser tests, sample-packer tests, benchmark, ASan/UBSan: [run 51885361991](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51885361991) **SUCCESS**.
+- PR target validation: [run 51885362000](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51885362000) **SUCCESS**.
+
+The combined PCM/queue/page-parser/slot-loader probe ELF has no undefined symbols and fits: RAM 17,428 B, POOL 161,696 B, RAMTEXT 2,948 B, XIP extent 35,852 B. The eight buffers are only present in the audit ELF; they are not yet part of the live S-760 app. The live app remains silent, and sample-slot selection, real buffer publication/pinning, cache eviction, audio command dispatch and playback remain unimplemented.
