@@ -20,7 +20,7 @@ All integers are little-endian. Parsers must reject unknown versions, nonzero re
 | 8 | 2 | sample_count | 1..configured implementation limit |
 | 10 | 2 | sample_entry_bytes | 32 |
 | 12 | 4 | page_count | 1..configured implementation limit |
-| 16 | 4 | directory_bytes | Exact total size: 24 + 32×sample_count + 24×page_count |
+| 16 | 4 | directory_bytes | Exact total size: 24 + 32×sample_count + 28×page_count |
 | 20 | 4 | records_crc32 | IEEE CRC-32 of all sample entries followed by all page entries |
 
 The CRC uses reflected polynomial `0xEDB88320`, initial value `0xFFFFFFFF`, and final XOR `0xFFFFFFFF`. It covers bytes [24, directory_bytes); it does not cover the header.
@@ -42,7 +42,7 @@ The CRC uses reflected polynomial `0xEDB88320`, initial value `0xFFFFFFFF`, and 
 
 If loop is disabled, loop_start and loop_end must both be zero. If enabled, require 0 ≤ loop_start < loop_end ≤ total_frames. Page ranges for sample entries must be in bounds and must not overlap. Samples are sorted by strictly increasing sample_id.
 
-## 4. Page entry (24 bytes)
+## 4. Page entry (28 bytes)
 
 | Offset | Width | Field | v1 rule |
 |---:|---:|---|---|
