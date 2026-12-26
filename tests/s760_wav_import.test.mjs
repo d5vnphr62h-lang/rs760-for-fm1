@@ -24,7 +24,12 @@ function makeDeps(decode = async () => ({ duration: 1.25, sampleRate: 44100, len
   const events = [];
   const sampleBank = new Map();
   const decodedSampleBank = new Map();
-  const engine = { buffer: null, async decodeSample(bytes) { return decode(bytes); } };
+  const engine = {
+    buffer: null,
+    audioReadyCalls: 0,
+    async ensureAudio() { this.audioReadyCalls++; },
+    async decodeSample(bytes) { return decode(bytes); },
+  };
   return { engine, sampleBank, decodedSampleBank, events, deps: {
     engine, sampleBank, decodedSampleBank, onState(state) { events.push(state); },
   } };
@@ -55,6 +60,7 @@ test('single WAV selection decodes, updates the engine buffer and emits a ready 
   const result = await importWavFiles([file], f.deps);
   assert.equal(result.status, 'audition-ready');
   assert.equal(f.engine.buffer, result.buffer);
+  assert.equal(f.engine.audioReadyCalls, 1);
   assert.equal(result.info.frames, 55125);
   assert.deepEqual(f.events.map(x => x.status), ['reading', 'decoding', 'audition-ready']);
 });
