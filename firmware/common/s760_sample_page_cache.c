@@ -1,7 +1,5 @@
 #include "s760_sample_page_cache.h"
 
-#include <limits.h>
-#include <string.h>
 
 static uint32_t page_crc32(const void *data, size_t length)
 {
@@ -17,9 +15,24 @@ static uint32_t page_crc32(const void *data, size_t length)
     return crc ^ UINT32_C(0xFFFFFFFF);
 }
 
+static void zero_bytes(void *destination, size_t length)
+{
+    uint8_t *p = (uint8_t *)destination;
+    size_t i;
+    for (i = 0u; i < length; ++i) p[i] = 0u;
+}
+
+static void copy_bytes(void *destination, const void *source, size_t length)
+{
+    uint8_t *d = (uint8_t *)destination;
+    const uint8_t *s = (const uint8_t *)source;
+    size_t i;
+    for (i = 0u; i < length; ++i) d[i] = s[i];
+}
+
 static void clear_slot(s760_page_cache_slot_t *slot)
 {
-    memset(slot, 0, sizeof *slot);
+    zero_bytes(slot, sizeof *slot);
     slot->state = S760_PAGE_CACHE_EMPTY;
 }
 
@@ -44,7 +57,7 @@ void s760_page_cache_init(s760_page_cache_t *cache, uint32_t generation)
 {
     unsigned i;
     if (cache == NULL) return;
-    memset(cache, 0, sizeof *cache);
+    zero_bytes(cache, sizeof *cache);
     cache->active_generation = generation == 0u ? 1u : generation;
     cache->next_load_token = 0u;
     for (i = 0u; i < S760_PAGE_CACHE_SLOT_COUNT; ++i)
@@ -121,7 +134,7 @@ s760_page_cache_result_t s760_page_cache_complete(
         clear_slot(slot);
         return S760_PAGE_CACHE_ERR_CRC;
     }
-    memcpy(slot->payload, payload, payload_bytes);
+    copy_bytes(slot->payload, payload, payload_bytes);
     slot->actual_bytes = (uint32_t)payload_bytes;
     /* READY is published last; callers must provide the platform's bounded
      * synchronization boundary if producer and audio consumer can race. */
