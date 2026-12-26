@@ -51,7 +51,7 @@ function fitStage() {
   const availableWidth = portrait ? height : width;
   const availableHeight = portrait ? width : height;
   const scale = Math.max(0.1, Math.min(availableWidth / 1200, availableHeight / 675));
-  stage.style.transform = (portrait ? 'rotate(90deg) ' : '') + 'scale(' + scale + ')';
+  stage.style.transform = 'translate(-50%,-50%) ' + (portrait ? 'rotate(90deg) ' : '') + 'scale(' + scale + ')';
   viewport.dataset.orientation = portrait ? 'portrait' : 'landscape';
   viewport.dataset.scale = scale.toFixed(4);
 }
