@@ -378,7 +378,9 @@ jobs:
             -o "$RUNNER_TEMP/dinghy-target-audit/s760-app-platform.pi32v2.o"
           "$PI32V2_BIN/llvm-nm" "$RUNNER_TEMP/dinghy-target-audit/s760-app-platform.pi32v2.o" \
             | grep -q "s760_pre_irq_init"
-          echo "S-760 pre-IRQ runtime initialization compiled against pinned Dinghy; runtime starts with eight empty slots."
+          "$PI32V2_BIN/llvm-nm" "$RUNNER_TEMP/dinghy-target-audit/s760-app-platform.pi32v2.o" \
+            | grep -q "fm1_audio_profile_snapshot"
+          echo "S-760 pre-IRQ runtime and ALNK0 profile snapshot compiled against pinned Dinghy; app_audio remains silent."
           "$PI32V2_BIN/llvm-nm" -u "$RUNNER_TEMP/dinghy-target-audit/s760-app-platform.pi32v2.o" \
             > "$RUNNER_TEMP/dinghy-target-audit/s760-app-undefined-symbols.txt"
           cat > "$RUNNER_TEMP/dinghy-target-audit/s760_app_link_probe_unity.c" <<EOF

@@ -102,3 +102,8 @@ Instrumentation contract:
 - The diagnostic screen refreshes at 4 Hz from the main loop and labels the build **PCM MUTED**. The app_audio callback remains silent.
 
 Evidence boundary: this profiling variant can validate compilation, linking, counter access and the no-playback diagnostic UI. Since app_audio remains silent and no physical FM-1 execution has occurred, its timing values will be an **empty-callback/full-platform baseline**, not a PCM-render worst-case measurement. The C ISR boundary also excludes the assembly wrapper's entry/exit instructions. The profiling build must not be flashed until separately reviewed and explicitly authorized.
+
+
+### Raw timing and calibration boundary
+
+The current diagnostic screen displays **raw TIMER4 ticks**. It does not subtract timer-read or instrumentation overhead. The 80% counter and deadline-miss counter are therefore based on raw values. Timer-read overhead calibration and any adjusted timing figure remain a separate measurement task; no adjusted value or hardware result is claimed by this commit.
