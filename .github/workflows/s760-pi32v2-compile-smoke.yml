@@ -104,14 +104,6 @@ jobs:
           echo "Compiled exact pinned Dinghy source and ISR wrappers; no full link or hardware claim."
           # Compile the actual S-760 app against the pinned upstream platform in a generated unity wrapper.
           # Minimal headers declare only standard-library calls; this remains compile-only, not a libc link.
-          cat > "$RUNNER_TEMP/target-headers/string.h" <<'EOF'
-          #ifndef S760_TARGET_STRING_H
-          #define S760_TARGET_STRING_H
-          void *memset(void *destination, int value, unsigned count);
-          void *memcpy(void *destination, const void *source, unsigned count);
-          int memcmp(const void *left, const void *right, unsigned count);
-          #endif
-          EOF
           cat > "$RUNNER_TEMP/dinghy-target-audit/s760_app_unity.c" <<EOF
           static void s760_lcd_idle(void);
           #define LCD_IDLE() s760_lcd_idle()
