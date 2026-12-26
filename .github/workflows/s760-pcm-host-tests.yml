@@ -21,6 +21,7 @@ on:
       - "tools/s760_sample_pack.py"
       - "tests/**"
       - ".github/workflows/s760-pcm-host-tests.yml"
+      - ".github/workflows/s760-dinghy-full-package.yml"
   pull_request:
     branches:
       - ci/s760-p1-baseline-30086922
