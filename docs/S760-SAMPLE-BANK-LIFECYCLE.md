@@ -208,8 +208,8 @@ when it enqueues Key On or MIDI Note On. The queue record carries the validated
 Q32.32 step; the ISR dispatch uses `s760_pcm_note_on_owned_step()` and does
 not call the pitch calculator.
 
-The queue record is larger as a result. The PI32v2 pool audit must be rerun
-against the new record size before accepting the memory budget. This change
+The queue record is larger as a result. The PI32v2 pool audit was rerun against the larger record and the updated
+memory figures are recorded in the exact-head verification section below. This change
 does not establish total render WCET: the active-voice sample loop, interpolation,
 envelope scaling, mixing and platform post-processing still require target
 cycle measurements or a conservative instruction-level budget, followed by
