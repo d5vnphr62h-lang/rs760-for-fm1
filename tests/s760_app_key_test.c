@@ -232,7 +232,12 @@ static void test_settings_save_gate_uses_irq_safe_queue_and_voice_snapshot(void)
 
     s760_pcm_queue.head = s760_pcm_queue.tail;
     s760_pcm_engine.voices[0].active = 1u; /* includes release-tail ownership */
+#if S760_PCM_PLAYBACK_ENABLED
     assert(s760_settings_save_allowed() == 0);
+#else
+    /* Silent builds have no PCM voice ownership to protect. */
+    assert(s760_settings_save_allowed() != 0);
+#endif
     assert(irq_mask_depth == 0u);
     assert(irq_save_count == 3u && irq_restore_count == 3u);
 }
