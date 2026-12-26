@@ -51,6 +51,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/jieli"
           archive="$RUNNER_TEMP/jieli/toolchain.tar.xz"
           curl -fL --retry 3 https://pkgman.jieliapp.com/s/linux-toolchain -o "$archive"
+          expected_sha256="a1545cddbc451a06bac43eb5cd96d831470c42a97c5c0b1f98879a20fc7647bd"
+          echo "$expected_sha256  $archive" | sha256sum --check --status
           sha256sum "$archive" | tee "$RUNNER_TEMP/jieli/toolchain-sha256.txt"
           tar -xJf "$archive" -C "$RUNNER_TEMP/jieli"
           tc_dir="$(find "$RUNNER_TEMP/jieli" -maxdepth 1 -type d -name 'jieli-linux-toolchains-*' -print -quit)"
