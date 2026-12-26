@@ -114,6 +114,7 @@ int main(void)
     test_valid_multi_page();
     test_header_crc_and_length_rejection();
     test_structural_rejection();
+    test_declared_limits();
     test_failure_does_not_publish();
     puts("S-760 sample directory parser tests: PASS");
     return 0;
