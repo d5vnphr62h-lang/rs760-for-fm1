@@ -57,7 +57,8 @@ int s760_audio_cmd_push(s760_audio_cmd_queue_t *queue,
 int s760_audio_cmd_pop(s760_audio_cmd_queue_t *queue,
                        s760_audio_cmd_t *command);
 
-/* Audio-ISR consumer: call after draining the queue; returns 1 once when a\n * dropped release requires all-notes-off to be applied last. */
+/* Audio-ISR consumer: call after draining the queue; returns 1 once when a
+ * dropped release requires all-notes-off to be applied last. */
 int s760_audio_cmd_take_panic(s760_audio_cmd_queue_t *queue);
 
 #endif
