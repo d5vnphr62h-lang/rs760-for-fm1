@@ -85,7 +85,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          upstream="$RUNNER_TEMP/dinghy-0.6.1"
+          upstream="$RUNNER_TEMP/dinghy-irq-adapter-source"
+          git init "$upstream"
+          git -C "$upstream" remote add origin https://github.com/zvenson/dinghy.git
+          git -C "$upstream" fetch --depth 1 origin 14cda7a85d867d9fce7fdc1359b811866cad360e
+          git -C "$upstream" checkout --detach FETCH_HEAD
+          test "$(git -C "$upstream" rev-parse HEAD)" = "14cda7a85d867d9fce7fdc1359b811866cad360e"
           mkdir -p "$RUNNER_TEMP/s760-irq-adapter"
           cat > "$RUNNER_TEMP/s760-irq-adapter/probe.c" <<EOF
           #include "$upstream/firmware/hal/fm1_irq.h"
