@@ -7,6 +7,8 @@ typedef struct { uint32_t notes; } fm1_input_t;
 static fm1_input_t fm1_in;
 static uint32_t next_note_edges;
 static uint32_t midi_count;
+static struct { uint8_t status, d1, d2; } midi_in_events[64];
+static uint32_t midi_in_read, midi_in_write;
 static struct { uint8_t status, d1, d2; } midi_events[64];
 
 #define RGB(r,g,b) ((uint16_t)((((uint16_t)(r) & 31u) << 11) | (((uint16_t)(g) & 63u) << 5) | ((uint16_t)(b) & 31u)))
@@ -40,7 +42,22 @@ static uint32_t fm1_input_note_edges(void)
 { uint32_t r = next_note_edges; next_note_edges = 0u; return r; }
 static int32_t fm1_enc_take(uint32_t encoder) { (void)encoder; return 0; }
 static int midi_get(uint8_t *status, uint8_t *d1, uint8_t *d2)
-{ (void)status; (void)d1; (void)d2; return 0; }
+{
+    if (midi_in_read == midi_in_write) return 0;
+    *status = midi_in_events[midi_in_read].status;
+    *d1 = midi_in_events[midi_in_read].d1;
+    *d2 = midi_in_events[midi_in_read].d2;
+    ++midi_in_read;
+    return 1;
+}
+static void midi_queue_push(uint8_t status, uint8_t d1, uint8_t d2)
+{
+    assert(midi_in_write < sizeof midi_in_events / sizeof midi_in_events[0]);
+    midi_in_events[midi_in_write].status = status;
+    midi_in_events[midi_in_write].d1 = d1;
+    midi_in_events[midi_in_write].d2 = d2;
+    ++midi_in_write;
+}
 static void midi_send(uint8_t status, uint8_t d1, uint8_t d2)
 {
     assert(midi_count < sizeof midi_events / sizeof midi_events[0]);
@@ -63,6 +80,10 @@ static void reset_fixture(void)
     memset(key_channel, 0, sizeof key_channel);
     next_note_edges = 0u;
     midi_count = 0u;
+    midi_in_read = midi_in_write = 0u;
+    s760_drawing = 0u;
+    screen_dirty = 0u;
+    midi_rx_seen = 0u;
     s760_defaults();
     s760.parts[0].midi_channel = 2u;
 }
@@ -171,6 +192,22 @@ static void test_backup_stop_releases_all_active_notes(void)
     assert(midi_count == 4u);
 }
 
+static void test_lcd_idle_services_midi_only_during_s760_redraw(void)
+{
+    reset_fixture();
+    midi_queue_push(0x93u, 67u, 100u);
+    s760_lcd_idle();
+    assert(midi_in_read == 0u); /* platform update/crash screens: callback is inert */
+
+    s760_drawing = 1u;
+    s760_lcd_idle();
+    s760_drawing = 0u;
+    assert(midi_in_read == 1u);
+    assert(midi_rx_seen == 1u);
+    assert(last_rx_channel == 3u && last_rx_note == 67u);
+    assert(screen_dirty == 1u); /* redraw event is not cleared by the active draw */
+}
+
 int main(void)
 {
     test_normal_press_and_release();
@@ -179,6 +216,7 @@ int main(void)
     test_repress_releases_old_activation_first();
     test_active_key_quick_tap_retires_old_before_new_pair();
     test_backup_stop_releases_all_active_notes();
+    test_lcd_idle_services_midi_only_during_s760_redraw();
     puts("S-760 app key integration tests: PASS");
     return 0;
 }
