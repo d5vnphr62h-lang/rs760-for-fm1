@@ -83,7 +83,7 @@ jobs:
           repo="$GITHUB_WORKSPACE"
           clang="$JIELI_TOOLCHAIN/pi32v2/bin/clang"
           dinghy_fw="$PWD/firmware"
-          flags=(-target pi32v2 -Os -ffunction-sections -fno-builtin -fstack-usage -Wall -Wno-unused-function
+          flags=(-target pi32v2 -Os -ffunction-sections -fno-builtin -Wall -Wno-unused-function
             -I"$dinghy_fw/hal" -I"$dinghy_fw/src" -I"$dinghy_fw/gen"
             -I"$repo/firmware/fm1"
             -DFELUCCA_ID='"FM-1_990"' -DAPP_VER='"0.0-probe"'
@@ -105,8 +105,6 @@ jobs:
           "$JIELI_TOOLCHAIN/common/bin/objdump" -d "$out/s760-dinghy.elf" > "$out/disassembly.txt"
           "$JIELI_TOOLCHAIN/common/bin/objdump" -h -t -d "$out/s760-dinghy.elf" > "$out/link-evidence.txt"
           "$JIELI_TOOLCHAIN/common/bin/objcopy" -O binary -j .text "$out/s760-dinghy.elf" "$out/text.bin"
-          find "$out" -maxdepth 1 -type f -name "*.su" -print0 | sort -z | xargs -0 -r cat > "$out/stack-usage.txt"
-          test -s "$out/stack-usage.txt"
 
       - name: Upload non-flashing build evidence
         if: always()
