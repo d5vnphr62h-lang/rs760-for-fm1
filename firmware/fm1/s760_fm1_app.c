@@ -579,7 +579,9 @@ static void app_main(void)
         platform_poll();
         /* Execute queued slot-load requests in main-loop context only. No UI
          * control submits requests until its mapping contract is approved. */
+#if defined(S760_DINGHY_PLATFORM_SOURCE)
         s760_service_sample_load_request();
+#endif
         s760_poll_keys();
 
         buttons = fm1_input_edges(&released);
