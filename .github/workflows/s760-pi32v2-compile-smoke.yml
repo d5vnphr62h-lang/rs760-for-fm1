@@ -81,12 +81,23 @@ jobs:
             -Wall -Wno-unused-function -I"$upstream/firmware/hal" -I"$upstream/firmware/src" -I"$upstream/firmware/gen" \
             -c "$upstream/firmware/src/dinghy.c" \
             -o "$RUNNER_TEMP/dinghy-target-audit/dinghy-platform.pi32v2.o"
+          "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -c "$upstream/firmware/hal/fm1_isr.S" \
+            -o "$RUNNER_TEMP/dinghy-target-audit/fm1_isr.pi32v2.o"
+          "$PI32V2_BIN/llvm-nm" -a -n "$RUNNER_TEMP/dinghy-target-audit/dinghy-platform.pi32v2.o" \
+            > "$RUNNER_TEMP/dinghy-target-audit/symbols.txt"
           "$PI32V2_BIN/llvm-nm" -u "$RUNNER_TEMP/dinghy-target-audit/dinghy-platform.pi32v2.o" \
             > "$RUNNER_TEMP/dinghy-target-audit/undefined-symbols.txt"
           "$PI32V2_BIN/pi32v2-objdump" -dr "$RUNNER_TEMP/dinghy-target-audit/dinghy-platform.pi32v2.o" \
             > "$RUNNER_TEMP/dinghy-target-audit/dinghy-platform.pi32v2.disasm"
+          "$PI32V2_BIN/pi32v2-objdump" -dr "$RUNNER_TEMP/dinghy-target-audit/fm1_isr.pi32v2.o" \
+            > "$RUNNER_TEMP/dinghy-target-audit/fm1_isr.pi32v2.disasm"
           test -s "$RUNNER_TEMP/dinghy-target-audit/dinghy-platform.pi32v2.disasm"
-          echo "Compiled exact pinned Dinghy source object; no full link or hardware claim."
+          test -s "$RUNNER_TEMP/dinghy-target-audit/fm1_isr.pi32v2.disasm"
+          echo "Pinned Dinghy object symbols for ISR/ring audit:"
+          grep -E "fm1_timer5_irq|fm1_alnk0_irq|usb_poll|midi_in_q|mi_w|mi_r|midi_out_q|mo_w|mo_r" "$RUNNER_TEMP/dinghy-target-audit/symbols.txt" || true
+          echo "Pinned Dinghy ISR wrapper disassembly:"
+          cat "$RUNNER_TEMP/dinghy-target-audit/fm1_isr.pi32v2.disasm"
+          echo "Compiled exact pinned Dinghy source and ISR wrappers; no full link or hardware claim."
       - name: Upload object audit evidence
         if: always()
         uses: actions/upload-artifact@v4
