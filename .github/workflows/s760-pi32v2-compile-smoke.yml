@@ -9,6 +9,10 @@ on:
       - "firmware/common/s760_pcm.h"
       - "tests/s760_midi_queue_target_probe.c"
       - "tests/s760_pcm_link_probe.c"
+      - "tests/s760_audio_cmd_link_probe.c"
+      - "tests/s760_audio_cmd_test.c"
+      - "firmware/common/s760_audio_cmd.c"
+      - "firmware/common/s760_audio_cmd.h"
       - "tests/s760_format_test.c"
       - "tests/run_s760_pcm_tests.sh"
       - "firmware/fm1/s760_fm1_app.c"
@@ -197,8 +201,16 @@ jobs:
             -Wall -Wno-unused-function -Ifirmware/common \
             -c tests/s760_pcm_link_probe.c \
             -o "$RUNNER_TEMP/dinghy-target-audit/s760-pcm-link-probe.pi32v2.o"
+          "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -std=gnu99 -Os -ffunction-sections -fno-builtin \
+            -Wall -Wno-unused-function -Ifirmware/common \
+            -c firmware/common/s760_audio_cmd.c \
+            -o "$RUNNER_TEMP/dinghy-target-audit/s760-audio-cmd.pi32v2.o"
+          "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -std=gnu99 -Os -ffunction-sections -fno-builtin \
+            -Wall -Wno-unused-function -Ifirmware/common \
+            -c tests/s760_audio_cmd_link_probe.c \
+            -o "$RUNNER_TEMP/dinghy-target-audit/s760-audio-cmd-link-probe.pi32v2.o"
           "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -nostdlib \
-            -Wl,--gc-sections -Wl,-u,s760_pcm_link_probe -Wl,-e,_start \
+            -Wl,--gc-sections -Wl,-u,s760_pcm_link_probe -Wl,-u,s760_audio_cmd_link_probe -Wl,-e,_start \
             -Wl,-T,"$upstream/firmware/app.ld" \
             -Wl,-Map,"$RUNNER_TEMP/dinghy-target-audit/s760-pcm-link-probe.map" \
             "$RUNNER_TEMP/dinghy-target-audit/crt0.pi32v2.o" \
@@ -207,6 +219,8 @@ jobs:
             "$RUNNER_TEMP/dinghy-target-audit/s760-app-platform.pi32v2.o" \
             "$RUNNER_TEMP/s760_pcm.pi32v2.o" \
             "$RUNNER_TEMP/dinghy-target-audit/s760-pcm-link-probe.pi32v2.o" \
+            "$RUNNER_TEMP/dinghy-target-audit/s760-audio-cmd.pi32v2.o" \
+            "$RUNNER_TEMP/dinghy-target-audit/s760-audio-cmd-link-probe.pi32v2.o" \
             -o "$RUNNER_TEMP/dinghy-target-audit/s760-pcm-link-probe.pi32v2.elf"
           "$PI32V2_BIN/llvm-nm" -u "$RUNNER_TEMP/dinghy-target-audit/s760-pcm-link-probe.pi32v2.elf" \
             > "$RUNNER_TEMP/dinghy-target-audit/s760-pcm-link-probe-undefined-symbols.txt"
@@ -217,7 +231,7 @@ jobs:
           fi
           "$PI32V2_BIN/llvm-nm" -n "$RUNNER_TEMP/dinghy-target-audit/s760-pcm-link-probe.pi32v2.elf" \
             > "$RUNNER_TEMP/dinghy-target-audit/s760-pcm-link-probe-symbols.txt"
-          grep -E "s760_pcm_(init|note_on_owned|render|note_off_handle|active_voices)|s760_pcm_link_probe" \
+          grep -E "s760_pcm_(init|note_on_owned|render|note_off_handle|active_voices)|s760_pcm_link_probe|s760_audio_cmd_(queue_reset|push|pop|take_panic)|s760_audio_cmd_link_probe" \
             "$RUNNER_TEMP/dinghy-target-audit/s760-pcm-link-probe-symbols.txt"
           "$PI32V2_BIN/pi32v2-objdump" -h "$RUNNER_TEMP/dinghy-target-audit/s760-pcm-link-probe.pi32v2.elf" \
             > "$RUNNER_TEMP/dinghy-target-audit/s760-pcm-link-probe-sections.txt"
@@ -259,7 +273,7 @@ jobs:
           pool_used = pool_vma + pool_size - pool_start
           print(f"PCM link ELF memory audit PASS: RAM {ram_used}/{ram_end-ram_start} B; POOL {pool_used}/{pool_end-pool_start} B; RAMTEXT {rt_size}/{rt_end-rt_start} B; XIP end {data_lma+data_size:#010x}/{xip_end:#010x}")
           PY
-          echo "PCM engine API linked into a separate non-executed target probe ELF; no runtime integration claim."
+          echo "PCM engine and SPSC command queue APIs linked into a separate non-executed target probe ELF; no runtime integration claim."
 
       - name: Upload object audit evidence
         if: always()
