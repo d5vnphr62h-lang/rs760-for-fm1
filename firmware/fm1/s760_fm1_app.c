@@ -132,9 +132,9 @@ static s760_state_t s760;
 static s760_pcm_engine_t s760_pcm_engine;
 static s760_pcm_queue_t s760_pcm_queue;
 static s760_load_request_t s760_load_request;
-static s760_sample_bank_manager_t s760_sample_banks = {
-    .active_index = S760_SAMPLE_BANK_INVALID
-};
+/* Payload buffers belong in zero-init BSS, not the flash-backed .data image.
+ * app_main() initializes ownership state before the first key can use a bank. */
+static s760_sample_bank_manager_t s760_sample_banks;
 static volatile uint8_t s760_pcm_engine_ready;
 static uint8_t key_note[S760_KEYS];
 static uint8_t key_channel[S760_KEYS];
@@ -560,6 +560,7 @@ static void app_main(void)
     int32_t step;
 
     s760_defaults();
+    s760_sample_bank_init(&s760_sample_banks);
     s760_load_request_init(&s760_load_request);
     s760_zero(&saved, sizeof saved);
     if (settings_load(&saved, sizeof saved) == 0 &&
