@@ -8,6 +8,21 @@ static fm1_input_t fm1_in;
 static uint32_t next_note_edges;
 static uint32_t midi_count;
 static uint32_t midi_rx_count;
+static uint32_t irq_mask_depth;
+static uint32_t irq_save_count;
+static uint32_t irq_restore_count;
+static uint32_t irq_save(void)
+{
+    uint32_t previous = irq_mask_depth;
+    ++irq_mask_depth;
+    ++irq_save_count;
+    return previous;
+}
+static void irq_restore(uint32_t state)
+{
+    irq_mask_depth = state;
+    ++irq_restore_count;
+}
 static struct { uint8_t status, d1, d2; } midi_rx_events[8];
 static int s760_lcd_idle_allowed(void);
 static void s760_midi_drain(void);
@@ -196,6 +211,32 @@ static void test_active_key_quick_tap_retires_old_before_new_pair(void)
 }
 
 
+
+static void test_settings_save_gate_uses_irq_safe_queue_and_voice_snapshot(void)
+{
+    reset_fixture();
+    irq_mask_depth = irq_save_count = irq_restore_count = 0u;
+    s760_pcm_init(&s760_pcm_engine, FS, S760_PCM_DEFAULT_RELEASE_MS);
+    s760_pcm_engine_ready = 1u;
+
+    assert(s760_settings_save_allowed() != 0);
+    assert(irq_mask_depth == 0u);
+    assert(irq_save_count == 1u && irq_restore_count == 1u);
+
+    /* A queued Note On must block flash erase even before the ISR has
+     * converted it into an active voice. */
+    s760_pcm_queue.head = 1u;
+    assert(s760_settings_save_allowed() == 0);
+    assert(irq_mask_depth == 0u);
+    assert(irq_save_count == 2u && irq_restore_count == 2u);
+
+    s760_pcm_queue.head = s760_pcm_queue.tail;
+    s760_pcm_engine.voices[0].active = 1u; /* includes release-tail ownership */
+    assert(s760_settings_save_allowed() == 0);
+    assert(irq_mask_depth == 0u);
+    assert(irq_save_count == 3u && irq_restore_count == 3u);
+}
+
 static void test_flash_write_gate_fails_closed_with_pcm_enabled(void)
 {
     reset_fixture();
@@ -365,6 +406,7 @@ int main(void)
     test_voice_silence_tracks_release_tail();
     test_backup_stop_starts_pcm_release_tail();
     test_flash_write_gate_fails_closed_with_pcm_enabled();
+    test_settings_save_gate_uses_irq_safe_queue_and_voice_snapshot();
     puts("S-760 app key integration tests: PASS");
     return 0;
 }
