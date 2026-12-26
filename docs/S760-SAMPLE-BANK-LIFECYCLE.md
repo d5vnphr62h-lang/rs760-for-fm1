@@ -65,10 +65,14 @@ initialize the bank/runtime objects.
 
 - Define a real app-level audio stop/restart lifecycle and prove it is safe
   around sample import.
-- Initialize the runtime before enabling the audio IRQ; the current app entry
-  point may be too late, so startup ownership must be checked before wiring.
+- **Startup-order blocker confirmed:** pinned Dinghy 0.6.1 calls
+  `fm1_audio_init()`, starts TIMER5, then calls `fm1_irq_enable_all()`, and
+  only afterwards enters `app_main()`. Therefore runtime initialization in
+  `app_main()` is too late; the ALNK0 ISR can run first. A fork-specific
+  pre-IRQ initialization hook is required before runtime integration.
 - Place the bank and runtime in the actual linker POOL section and rerun the
-  complete app ELF memory audit.
+  complete app ELF memory audit. The current 148,520-byte figure is a
+  compile-only reservation probe, not proof that the live app includes it.
 - Add a bounded load/progress/error UI and test interrupted/corrupt slot cases
   against real Dinghy flash only after explicit hardware validation.
 - Integrate the runtime into `app_audio()` only after ISR timing, stack use,
