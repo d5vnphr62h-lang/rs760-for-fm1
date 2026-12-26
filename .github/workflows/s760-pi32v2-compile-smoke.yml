@@ -8,6 +8,7 @@ on:
       - "firmware/common/s760_pcm.c"
       - "firmware/common/s760_pcm.h"
       - "tests/s760_midi_queue_target_probe.c"
+      - "tests/s760_pcm_link_probe.c"
       - "tests/s760_format_test.c"
       - "tests/run_s760_pcm_tests.sh"
       - "firmware/fm1/s760_fm1_app.c"
@@ -191,6 +192,74 @@ jobs:
           print(f"ELF memory audit PASS: RAM {ram_used}/{ram_end-ram_start} B; POOL {pool_used}/{pool_end-pool_start} B; RAMTEXT {rt_used}/{rt_end-rt_start} B; XIP end {data_lma+data_size:#010x}/{xip_end:#010x}")
           PY
           echo "S-760 app ELF linked; section, memory-range and linker-map evidence retained."
+          # Separate, non-executed link probe retains the PCM engine API in the same target memory map.
+          "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -std=gnu99 -Os -ffunction-sections -fno-builtin \
+            -Wall -Wno-unused-function -Ifirmware/common \
+            -c tests/s760_pcm_link_probe.c \
+            -o "$RUNNER_TEMP/dinghy-target-audit/s760-pcm-link-probe.pi32v2.o"
+          "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -nostdlib \
+            -Wl,--gc-sections -Wl,-u,s760_pcm_link_probe -Wl,-e,_start \
+            -Wl,-T,"$upstream/firmware/app.ld" \
+            -Wl,-Map,"$RUNNER_TEMP/dinghy-target-audit/s760-pcm-link-probe.map" \
+            "$RUNNER_TEMP/dinghy-target-audit/crt0.pi32v2.o" \
+            "$RUNNER_TEMP/dinghy-target-audit/fm1_vec.pi32v2.o" \
+            "$RUNNER_TEMP/dinghy-target-audit/fm1_isr.pi32v2.o" \
+            "$RUNNER_TEMP/dinghy-target-audit/s760-app-platform.pi32v2.o" \
+            "$RUNNER_TEMP/s760_pcm.pi32v2.o" \
+            "$RUNNER_TEMP/dinghy-target-audit/s760-pcm-link-probe.pi32v2.o" \
+            -o "$RUNNER_TEMP/dinghy-target-audit/s760-pcm-link-probe.pi32v2.elf"
+          "$PI32V2_BIN/llvm-nm" -u "$RUNNER_TEMP/dinghy-target-audit/s760-pcm-link-probe.pi32v2.elf" \
+            > "$RUNNER_TEMP/dinghy-target-audit/s760-pcm-link-probe-undefined-symbols.txt"
+          if test -s "$RUNNER_TEMP/dinghy-target-audit/s760-pcm-link-probe-undefined-symbols.txt"; then
+            cat "$RUNNER_TEMP/dinghy-target-audit/s760-pcm-link-probe-undefined-symbols.txt"
+            echo "PCM engine link probe has undefined symbols" >&2
+            exit 1
+          fi
+          "$PI32V2_BIN/llvm-nm" -n "$RUNNER_TEMP/dinghy-target-audit/s760-pcm-link-probe.pi32v2.elf" \
+            > "$RUNNER_TEMP/dinghy-target-audit/s760-pcm-link-probe-symbols.txt"
+          grep -E "s760_pcm_(init|note_on_owned|render|note_off_handle|active_voices)|s760_pcm_link_probe" \
+            "$RUNNER_TEMP/dinghy-target-audit/s760-pcm-link-probe-symbols.txt"
+          "$PI32V2_BIN/pi32v2-objdump" -h "$RUNNER_TEMP/dinghy-target-audit/s760-pcm-link-probe.pi32v2.elf" \
+            > "$RUNNER_TEMP/dinghy-target-audit/s760-pcm-link-probe-sections.txt"
+          python3 - "$RUNNER_TEMP/dinghy-target-audit/s760-pcm-link-probe-sections.txt" <<'PY'
+          import re, sys
+          sections = {}
+          for line in open(sys.argv[1], encoding="utf-8"):
+              match = re.match(r"\s*\d+\s+(\.\S+)\s+([0-9a-fA-F]+)\s+([0-9a-fA-F]+)\s+([0-9a-fA-F]+)", line)
+              if match:
+                  name, size, vma, lma = match.groups()
+                  sections[name] = tuple(int(value, 16) for value in (size, vma, lma))
+          required = {".text", ".ram_text", ".data", ".bss", ".pool", ".noinit"}
+          if required - sections.keys():
+              raise SystemExit(f"missing PCM link ELF sections: {sorted(required-sections.keys())}")
+          text_size, text_vma, text_lma = sections[".text"]
+          rt_size, rt_vma, rt_lma = sections[".ram_text"]
+          data_size, data_vma, data_lma = sections[".data"]
+          bss_size, bss_vma, _ = sections[".bss"]
+          pool_size, pool_vma, _ = sections[".pool"]
+          noinit_size, noinit_vma, _ = sections[".noinit"]
+          xip_start, xip_end = 0x02000120, 0x02000120 + 0x8DFBC
+          ram_start, ram_end = 0x01C08000, 0x01C20000
+          rt_start, rt_end = 0x01C00000, 0x01C06000
+          pool_start, pool_end = 0x01C20000, 0x01C74000
+          noinit_start, noinit_end = 0x01C7C000, 0x01C7FD50
+          checks = [
+              (text_vma == xip_start and text_lma == xip_start and text_vma + text_size <= xip_end, ".text XIP"),
+              (rt_vma == rt_start and rt_vma + rt_size <= rt_end and rt_lma >= text_lma + text_size, ".ram_text"),
+              (data_vma == ram_start and data_lma >= rt_lma + rt_size, ".data"),
+              (bss_vma >= data_vma + data_size and bss_vma + bss_size <= ram_end, ".bss RAM"),
+              (pool_vma == pool_start and pool_vma + pool_size <= pool_end, ".pool"),
+              (noinit_vma >= noinit_start and noinit_vma + noinit_size <= noinit_end, ".noinit"),
+              (data_lma + data_size <= xip_end, "XIP load image"),
+          ]
+          for passed, label in checks:
+              if not passed:
+                  raise SystemExit(f"PCM link ELF memory audit failed: {label}")
+          ram_used = bss_vma + bss_size - ram_start
+          pool_used = pool_vma + pool_size - pool_start
+          print(f"PCM link ELF memory audit PASS: RAM {ram_used}/{ram_end-ram_start} B; POOL {pool_used}/{pool_end-pool_start} B; RAMTEXT {rt_size}/{rt_end-rt_start} B; XIP end {data_lma+data_size:#010x}/{xip_end:#010x}")
+          PY
+          echo "PCM engine API linked into a separate non-executed target probe ELF; no runtime integration claim."
 
       - name: Upload object audit evidence
         if: always()
