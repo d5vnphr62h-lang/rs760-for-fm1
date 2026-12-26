@@ -58,3 +58,6 @@ Work and evidence are on branch `work/s7-parity-verification-2026-12-23` (commit
 | SP-01..04 | Still open on the PR #4-#7 chain packer; fixed only here (c1f6de6). Reconcile the two `tools/s760_sample_pack.py` versions before merging |
 
 Next in the handoff order: step 3 (voice counter with release tails), then the non-flashing Dinghy build trial.
+
+## Note 2026-12-26 (Claude): AUD-01 implementation not pushed
+I implemented a quiescence predicate and app probe hook locally (all host tests, ASan/UBSan green) but the branch had meanwhile gained its own engine-bound gate (`s760_voices_silent()` using `s760_pcm_active_voices()` / `s760_pcm_is_silent()`). To avoid a conflicting duplicate I did not push that code. Still-useful fact from my check: `active` stays set through the release tail (render() ramps the envelope to zero before clearing it), so a releasing voice is counted. Still to verify on the new gate: Note Off / CC123 paths keep the counter correct, and the render loop must keep running while storage quiesce waits.
