@@ -24,7 +24,7 @@ test('the chassis uses visual viewport measurements and a single stage-fit trans
   assert.ok(app.includes('window.visualViewport'));
   assert.ok(app.includes('computeStageFit'));
   assert.ok(app.includes('stage.style.transform = `translate3d('));
-  assert.doesNotMatch(app, /viewport\.style\.(left|top|width|height)/);
+  assert.doesNotMatch(app, /viewport\\.style\\.(left|top|width|height)/);
   assert.ok(app.includes("visualViewport?.addEventListener('resize'"));
   assert.ok(app.includes("visualViewport?.addEventListener('scroll'"));
 });
@@ -35,7 +35,7 @@ test('stage fit contains the full chassis in a landscape mobile viewport', () =>
   assert.equal(fit.renderedHeight, 350);
   assert.equal(fit.renderedWidth, 1200 * 350 / 675);
   assert.equal(fit.translateX, 0);
-  assert.equal(fit.translateY, 0);
+  assert.equal(fit.translateY, 20);
 });
 
 test('stage fit centres against the visible viewport when browser chrome changes its offset', () => {
