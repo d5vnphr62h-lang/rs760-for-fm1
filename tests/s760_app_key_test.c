@@ -308,7 +308,7 @@ int main(void)
     test_backup_stop_releases_all_active_notes();
     test_lcd_idle_services_midi_only_during_s760_redraw();
     test_lcd_idle_drains_full_sustained_midi_burst();
-    test_dinghy_queue_pressure_usb_backpressure_and_trs_drop();
+    test_dinghy_queue_pressure_usb_backpressure_and_trs_drop();\n    test_dinghy_queue_indices_wrap_uint32();
     puts("S-760 app key integration tests: PASS");
     return 0;
 }
