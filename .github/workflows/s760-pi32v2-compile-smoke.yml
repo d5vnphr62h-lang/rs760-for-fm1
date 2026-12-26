@@ -238,6 +238,7 @@ jobs:
           pathlib.Path(sys.argv[2]).write_text(source, encoding="utf-8")
           PY
           cat > "$RUNNER_TEMP/dinghy-target-audit/s760_app_unity.c" <<EOF
+          #include <stdint.h>
           #define STORE_MAGIC 0x30363753u /* S760: match tools/s760_sample_pack.py */
           static void s760_lcd_idle(void);
           static void s760_pre_irq_init(void);
