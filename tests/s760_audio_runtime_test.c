@@ -3,6 +3,20 @@
 #include <stdio.h>
 #include "../firmware/common/s760_audio_runtime.h"
 
+static uint32_t enter_irq(void *ctx)
+{
+    uint32_t *depth = (uint32_t *)ctx;
+    ++*depth;
+    return *depth;
+}
+
+static void leave_irq(void *ctx, uint32_t state)
+{
+    uint32_t *depth = (uint32_t *)ctx;
+    assert(*depth == state);
+    --*depth;
+}
+
 static const int16_t pcm[64] = {
   0, 1000, 2000, 3000, 4000, 5000, 6000, 7000,
   8000, 9000, 10000, 11000, 12000, 13000, 14000, 15000,
@@ -57,8 +71,6 @@ int main(void)
         const s760_pcm_sample_t *slots2[S760_AUDIO_RUNTIME_SLOTS] =
             { &sample, NULL, NULL, NULL, NULL, NULL, NULL, NULL };
         uint32_t irq_depth = 0u;
-        uint32_t enter_irq(void *ctx) { uint32_t *p = (uint32_t *)ctx; ++*p; return *p; }
-        void leave_irq(void *ctx, uint32_t state) { uint32_t *p = (uint32_t *)ctx; assert(*p == state); --*p; }
         assert(s760_audio_runtime_init(&runtime, 48000u, 20u, slots2) == 0);
         assert(s760_audio_runtime_key_on(&runtime, 1u, 0u, 60u, 100u, 0, 0u) == 1);
         assert(s760_audio_runtime_render(&runtime, out, 32u) == 0);
