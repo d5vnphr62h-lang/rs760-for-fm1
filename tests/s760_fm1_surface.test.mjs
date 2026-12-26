@@ -67,7 +67,7 @@ test('all app-required controls and status nodes exist in the FM-1 display', () 
 });
 
 test('physical FM-1 encoders and function keys are actual interactive controls', () => {
-  for (const encoder of ['master','select','bank','part','root','tune','velocity','loop']) {
+  for (const encoder of ['master','select','presets','algorithm','root','tune','velocity','loop']) {
     assert.match(html, new RegExp('data-encoder="' + encoder + '"'));
   }
   assert.equal((html.match(/data-function="/g) || []).length, 12);
