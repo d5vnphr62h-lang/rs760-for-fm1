@@ -63,3 +63,22 @@ test('all app-required controls and status nodes exist in the FM-1 display', () 
     'masterValue','master','loopToggle','audioButton','stopButton','loadButton','wavFile','wavBank','footerStatus','keyboard'];
   for (const id of required) assert.match(html, new RegExp('id="' + id + '"'), 'missing #' + id);
 });
+
+
+test('single-WAV audition routes keyboard notes to the decoded WAV even when the CD-ROM graph is loaded', async () => {
+  const app = await readFile(fileURLToPath(new URL('../web/app.js', import.meta.url)), 'utf8');
+  assert.match(app, /import \{ loadS760ObjectGraph, resolveSampleForNote, sampleWavFilename \}/);
+  assert.match(app, /let auditionMode = false/);
+  assert.match(app, /auditionMode = true/);
+  assert.match(app, /if \(auditionMode && engine\.buffer\)\s*\{\s*engine\.noteOn\(item\.note, 100\)/);
+  assert.match(app, /auditionMode = false/);
+});
+
+test('keyboard release invalidates a pending lazy decode before noteOn can start a voice', async () => {
+  const app = await readFile(fileURLToPath(new URL('../web/app.js', import.meta.url)), 'utf8');
+  assert.match(app, /let keyHeld = false;\s*let pressGeneration = 0/);
+  assert.match(app, /const generation = \+\+pressGeneration/);
+  assert.match(app, /if \(!keyHeld \|\| generation !== pressGeneration\) return/);
+  assert.match(app, /keyHeld = false;\s*pressGeneration\+\+/);
+  assert.match(app, /if \(keyHeld && generation === pressGeneration\) setMessage/);
+});
