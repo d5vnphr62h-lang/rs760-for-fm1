@@ -16,7 +16,6 @@
  */
 #include <stdint.h>
 #include "s760_format.h"
-#include <string.h>
 #include <stddef.h>
 #include "../common/s760_key_state.h"
 
@@ -137,10 +136,17 @@ static const char *const mode_name[S760_MODE_COUNT] = {
     "PERFORMANCE", "PATCH", "PARTIAL", "SAMPLE", "DISK", "SYSTEM"
 };
 
+static void s760_zero(void *destination, size_t count)
+{
+    unsigned char *bytes = (unsigned char *)destination;
+    while (count--)
+        *bytes++ = 0u;
+}
+
 static void s760_defaults(void)
 {
     uint32_t i;
-    memset(&s760, 0, sizeof s760);
+    s760_zero(&s760, sizeof s760);
     s760.mode = S760_PERFORMANCE;
     s760.selected_part = 0;
     s760.selected_patch = 0;
