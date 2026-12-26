@@ -330,6 +330,34 @@ static void test_silence_and_saturation(void)
 
 
 
+static void test_q32_interpolation_signed_truncation(void)
+{
+    static const int16_t positive_pcm[2] = {0, 2001};
+    static const int16_t negative_pcm[2] = {0, -2001};
+    const s760_pcm_sample_t positive = {
+        positive_pcm, 2u, 48000u, 0u, 0u, 60u, 0, 0u
+    };
+    const s760_pcm_sample_t negative = {
+        negative_pcm, 2u, 48000u, 0u, 0u, 60u, 0, 0u
+    };
+    s760_pcm_engine_t e;
+    int32_t out[2];
+
+    s760_pcm_init(&e, 48000u, 10u);
+    assert(s760_pcm_note_on(&e, &positive, 60u, 127u, 0) == 0);
+    e.voices[0].phase_q32 = UINT64_C(0x80000000);
+    assert(s760_pcm_render(&e, out, 1u) == 0);
+    /* +2001 * 0.5 truncates to +1000, not +1001. */
+    assert(out[0] == 1000 && out[1] == 1000);
+
+    s760_pcm_init(&e, 48000u, 10u);
+    assert(s760_pcm_note_on(&e, &negative, 60u, 127u, 0) == 0);
+    e.voices[0].phase_q32 = UINT64_C(0x80000000);
+    assert(s760_pcm_render(&e, out, 1u) == 0);
+    /* -2001 * 0.5 truncates toward zero to -1000. */
+    assert(out[0] == -1000 && out[1] == -1000);
+}
+
 static void test_fractional_pitch_and_right_pan(void)
 {
     s760_pcm_engine_t e;
@@ -375,6 +403,7 @@ int main(void)
     test_channel_fifo_and_handles();
     test_channel_all_notes_off_and_release_idempotence();
     test_release_timing_and_invalid_boundaries();
+    test_q32_interpolation_signed_truncation();
     puts("s760_pcm: all tests passed");
     return 0;
 }
