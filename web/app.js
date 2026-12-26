@@ -11,6 +11,7 @@ let sampleInfo = null;
 // true: keys play the single imported WAV; choosing a Volume/Performance/Part or importing a bank returns to the graph.
 let auditionMode = false;
 const heldKeys = new Map();
+let wavImportGeneration = 0;
 let activePage = 'performance';
 let objectGraph = null;
 let selectedVolume = 0;
@@ -260,7 +261,9 @@ function renderWavImportState(state) {
   }
 }
 async function handleWavFiles(files) {
+  const generation = ++wavImportGeneration;
   await processWavFiles(files, {
+    isCurrent: () => generation === wavImportGeneration,
     engine,
     objectGraph,
     sampleBank,
