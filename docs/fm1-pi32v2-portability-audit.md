@@ -482,4 +482,30 @@ No Dinghy source was copied or vendored. No licence decision, firmware flash or 
 
 ### Source-comment consistency note
 
-The pinned `usb.c` file-level prologue says the MIDI input ring is drained by the audio ISR and the MIDI output ring is filled by the audio ISR. The inspected implementation/call sites do not match that first half of the comment: `platform.c:midi_get()` advances `mi_r`, and the S-760 app calls it from its main-loop drain (also synchronously through `LCD_IDLE` during redraw). `platform.c:midi_send()` is explicitly main-loop-only, while `usb.c:midi_out_event()` is documented as the audio-ISR producer for the separate output ring. Treat the prologue's MIDI-input consumer description as stale; use the function bodies and call sites for the SPSC direction. No upstream source was changed.
+The pinned `usb.c` file-level prologue says the MIDI input ring is drained by the audio ISR and the MIDI output ring is filled by the audio ISR. Both descriptions are stale relative to the implementation/call sites:
+
+- MIDI input: USB and TRS producers run from TIMER5; `platform.c:midi_get()` advances `mi_r`, and the S-760 app drains it from the main loop (also synchronously through `LCD_IDLE` during redraw).
+- MIDI output: `platform.c:midi_send()` is explicitly main-loop-only and calls `usb.c:midi_out_event()`; `usb_poll()` in TIMER5 consumes the output ring. The `midi_out_event()` comment saying "from the audio ISR" and the consumer comment saying the audio ISR can preempt it are stale.
+
+Use the function bodies and actual call sites, not those comments, to establish SPSC ownership. No upstream source was changed.
+
+### Exact pinned platform-object and ISR-wrapper compile
+
+Workflow run [51883044714](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51883044714) completed **SUCCESS** using the pinned open PI32v2 LLVM 23.1.7-2 compiler. It fetched and verified exact upstream Dinghy commit `14cda7a85d867d9fce7fdc1359b811866cad360e`, then compiled the complete `firmware/src/dinghy.c` translation unit (which includes `platform.c`, USB, UART MIDI and the app) and the actual `firmware/hal/fm1_isr.S` wrappers for `-mcpu=ac791n -Os`. It retained the target object, symbol table, undefined-symbol list and disassembly as artifact [17886865668](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51883044714/artifacts/17886865668).
+
+The object symbol table and disassembly identify:
+- `fm1_timer5_irq`, `usb_poll`, `fm1_alnk0_irq`, `midi_poll`, and `midi_send` as separate target functions;
+- `midi_in_q`, `mi_w`, `mi_r`, `midi_out_q`, `mo_w`, and `mo_r` as distinct queue/index storage;
+- USB MIDI input writes the input slot before advancing `mi_w`; the TRS parser runs in the same TIMER5 ISR context;
+- `midi_poll` reads the input slot before advancing `mi_r`;
+- `midi_send` writes the output slot before advancing `mo_w`;
+- `usb_poll` reads the output slot before advancing `mo_r`;
+- both ISR wrappers save `psr/rets/reti` and `r3-r0`, call the corresponding C ISR, restore state, execute `csync`, then `rti`.
+
+This confirms the actual code-generation shape for the pinned upstream translation unit under this open compiler, rather than only the isolated ring probe. The Dinghy object has only the expected unresolved startup/linker symbols (`_bss_*`, `_data_*`, `_pool_*`, `_rt_*`, stack bounds, `fm1_fatal_stubs`, `isr_alnk0`, `isr_timer5`); the current workflow now also rejects divide/modulo and atomic runtime helpers in that object.
+
+### Interrupt-priority interpretation
+
+The pinned Dinghy HAL assigns ALNK0 priority 3 and TIMER5 priority 4. JieLi's AC79 SDK documentation states that interrupt priorities 1–7 are ordered with larger values having higher priority, and repeats that rule in the `request_irq` API reference. Thus TIMER5 > ALNK0 is consistent with the platform's stated nesting design: TIMER5 can preempt the audio render. The open RTICX PI32v2 runtime documentation independently describes the controller as deferring equal/lower-priority interrupts while higher-priority interrupts may nest.
+
+**Evidence boundary:** the official SDK documentation establishes priority ordering; the pinned source establishes the configured values; the target object establishes the emitted C/ISR-wrapper code. This is not a full firmware link, not proof of every silicon corner case under interrupt load, and not a measurement of worst-case nested ISR latency. The compiler barrier emits no hardware instruction; do not describe it as a hardware memory fence. A silicon timing/atomicity test remains separate.
