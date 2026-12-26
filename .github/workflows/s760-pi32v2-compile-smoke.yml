@@ -72,12 +72,14 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Reject 64-bit division or modulo helper references
+      - name: Report and reject 64-bit division or modulo helper references
         shell: bash
         run: |
           set -euo pipefail
           cat "$RUNNER_TEMP/undefined-symbols.txt"
-          if grep -E '__u?divdi3|__u?moddi3|__divdi3|__moddi3' "$RUNNER_TEMP/undefined-symbols.txt"; then
+          if grep -qE '__u?divdi3|__u?moddi3|__divdi3|__moddi3' "$RUNNER_TEMP/undefined-symbols.txt"; then
+            echo "PI32v2 disassembly context for helper calls:"
+            grep -n -B 10 -A 8 -E '__u?divdi3|__u?moddi3|__divdi3|__moddi3' "$RUNNER_TEMP/s760_pcm.pi32v2.disasm" || true
             echo "Unexpected 64-bit division/modulo helper reference in PCM object" >&2
             exit 1
           fi
