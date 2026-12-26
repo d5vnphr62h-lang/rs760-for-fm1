@@ -1,0 +1,225 @@
+#include "s760_sample_page_cache.h"
+
+#include <limits.h>
+#include <string.h>
+
+static uint32_t page_crc32(const void *data, size_t length)
+{
+    const uint8_t *p = (const uint8_t *)data;
+    uint32_t crc = UINT32_C(0xFFFFFFFF);
+    size_t i;
+    unsigned bit;
+    for (i = 0u; i < length; ++i) {
+        crc ^= p[i];
+        for (bit = 0u; bit < 8u; ++bit)
+            crc = (crc >> 1) ^ ((crc & 1u) ? UINT32_C(0xEDB88320) : 0u);
+    }
+    return crc ^ UINT32_C(0xFFFFFFFF);
+}
+
+static void clear_slot(s760_page_cache_slot_t *slot)
+{
+    memset(slot, 0, sizeof *slot);
+    slot->state = S760_PAGE_CACHE_EMPTY;
+}
+
+static uint32_t next_token(s760_page_cache_t *cache)
+{
+    uint32_t candidate;
+    unsigned i;
+    do {
+        ++cache->next_load_token;
+        if (cache->next_load_token == 0u) ++cache->next_load_token;
+        candidate = cache->next_load_token;
+        for (i = 0u; i < S760_PAGE_CACHE_SLOT_COUNT; ++i) {
+            if (cache->slots[i].state != S760_PAGE_CACHE_EMPTY &&
+                cache->slots[i].load_token == candidate)
+                break;
+        }
+    } while (i != S760_PAGE_CACHE_SLOT_COUNT);
+    return candidate;
+}
+
+void s760_page_cache_init(s760_page_cache_t *cache, uint32_t generation)
+{
+    unsigned i;
+    if (cache == NULL) return;
+    memset(cache, 0, sizeof *cache);
+    cache->active_generation = generation == 0u ? 1u : generation;
+    cache->next_load_token = 0u;
+    for (i = 0u; i < S760_PAGE_CACHE_SLOT_COUNT; ++i)
+        cache->slots[i].state = S760_PAGE_CACHE_EMPTY;
+}
+
+s760_page_cache_result_t s760_page_cache_reserve(
+    s760_page_cache_t *cache, uint32_t generation, uint32_t sample_id,
+    uint32_t page_index, uint32_t expected_bytes, uint32_t expected_crc32,
+    uint8_t *slot_index, uint32_t *load_token, int *created)
+{
+    unsigned i;
+    if (cache == NULL || slot_index == NULL || load_token == NULL ||
+        created == NULL || generation == 0u || sample_id == 0u ||
+        expected_bytes == 0u || expected_bytes > S760_PAGE_CACHE_PAYLOAD_BYTES)
+        return S760_PAGE_CACHE_ERR_ARGUMENT;
+    if (generation != cache->active_generation)
+        return S760_PAGE_CACHE_ERR_STALE;
+
+    for (i = 0u; i < S760_PAGE_CACHE_SLOT_COUNT; ++i) {
+        s760_page_cache_slot_t *slot = &cache->slots[i];
+        if (slot->state != S760_PAGE_CACHE_EMPTY &&
+            slot->generation == generation && slot->sample_id == sample_id &&
+            slot->page_index == page_index) {
+            if (slot->expected_bytes != expected_bytes ||
+                slot->expected_crc32 != expected_crc32)
+                return S760_PAGE_CACHE_ERR_STATE;
+            *slot_index = (uint8_t)i;
+            *load_token = slot->load_token;
+            *created = 0;
+            return S760_PAGE_CACHE_OK;
+        }
+    }
+
+    for (i = 0u; i < S760_PAGE_CACHE_SLOT_COUNT; ++i) {
+        s760_page_cache_slot_t *slot = &cache->slots[i];
+        if (slot->state == S760_PAGE_CACHE_EMPTY) {
+            slot->state = S760_PAGE_CACHE_LOADING;
+            slot->generation = generation;
+            slot->sample_id = sample_id;
+            slot->page_index = page_index;
+            slot->load_token = next_token(cache);
+            slot->expected_bytes = expected_bytes;
+            slot->expected_crc32 = expected_crc32;
+            slot->pin_count = 0u;
+            slot->actual_bytes = 0u;
+            *slot_index = (uint8_t)i;
+            *load_token = slot->load_token;
+            *created = 1;
+            return S760_PAGE_CACHE_OK;
+        }
+    }
+    return S760_PAGE_CACHE_ERR_FULL;
+}
+
+s760_page_cache_result_t s760_page_cache_complete(
+    s760_page_cache_t *cache, uint8_t slot_index, uint32_t generation,
+    uint32_t load_token, const void *payload, size_t payload_bytes)
+{
+    s760_page_cache_slot_t *slot;
+    if (cache == NULL || slot_index >= S760_PAGE_CACHE_SLOT_COUNT ||
+        payload == NULL || load_token == 0u || generation == 0u)
+        return S760_PAGE_CACHE_ERR_ARGUMENT;
+    slot = &cache->slots[slot_index];
+    if (slot->state != S760_PAGE_CACHE_LOADING ||
+        slot->generation != generation || slot->load_token != load_token ||
+        generation != cache->active_generation)
+        return S760_PAGE_CACHE_ERR_STALE;
+    if (payload_bytes != (size_t)slot->expected_bytes) {
+        clear_slot(slot);
+        return S760_PAGE_CACHE_ERR_LENGTH;
+    }
+    if (page_crc32(payload, payload_bytes) != slot->expected_crc32) {
+        clear_slot(slot);
+        return S760_PAGE_CACHE_ERR_CRC;
+    }
+    memcpy(slot->payload, payload, payload_bytes);
+    slot->actual_bytes = (uint32_t)payload_bytes;
+    /* READY is published last; callers must provide the platform's bounded
+     * synchronization boundary if producer and audio consumer can race. */
+    slot->state = S760_PAGE_CACHE_READY;
+    return S760_PAGE_CACHE_OK;
+}
+
+s760_page_cache_result_t s760_page_cache_fail(
+    s760_page_cache_t *cache, uint8_t slot_index, uint32_t generation,
+    uint32_t load_token)
+{
+    s760_page_cache_slot_t *slot;
+    if (cache == NULL || slot_index >= S760_PAGE_CACHE_SLOT_COUNT ||
+        generation == 0u || load_token == 0u)
+        return S760_PAGE_CACHE_ERR_ARGUMENT;
+    slot = &cache->slots[slot_index];
+    if (slot->state != S760_PAGE_CACHE_LOADING ||
+        slot->generation != generation || slot->load_token != load_token)
+        return S760_PAGE_CACHE_ERR_STALE;
+    clear_slot(slot);
+    return S760_PAGE_CACHE_OK;
+}
+
+s760_page_cache_result_t s760_page_cache_pin(
+    s760_page_cache_t *cache, uint8_t slot_index,
+    s760_page_cache_handle_t *handle)
+{
+    s760_page_cache_slot_t *slot;
+    if (cache == NULL || slot_index >= S760_PAGE_CACHE_SLOT_COUNT ||
+        handle == NULL)
+        return S760_PAGE_CACHE_ERR_ARGUMENT;
+    slot = &cache->slots[slot_index];
+    if (slot->state != S760_PAGE_CACHE_READY)
+        return S760_PAGE_CACHE_ERR_STATE;
+    if (slot->pin_count == UINT32_MAX)
+        return S760_PAGE_CACHE_ERR_REFCOUNT;
+    ++slot->pin_count;
+    handle->slot = slot_index;
+    handle->load_token = slot->load_token;
+    handle->generation = slot->generation;
+    return S760_PAGE_CACHE_OK;
+}
+
+s760_page_cache_result_t s760_page_cache_unpin(
+    s760_page_cache_t *cache, const s760_page_cache_handle_t *handle)
+{
+    s760_page_cache_slot_t *slot;
+    if (cache == NULL || handle == NULL ||
+        handle->slot >= S760_PAGE_CACHE_SLOT_COUNT ||
+        handle->load_token == 0u || handle->generation == 0u)
+        return S760_PAGE_CACHE_ERR_ARGUMENT;
+    slot = &cache->slots[handle->slot];
+    if (slot->state != S760_PAGE_CACHE_READY ||
+        slot->load_token != handle->load_token ||
+        slot->generation != handle->generation)
+        return S760_PAGE_CACHE_ERR_STALE;
+    if (slot->pin_count == 0u)
+        return S760_PAGE_CACHE_ERR_REFCOUNT;
+    --slot->pin_count;
+    return S760_PAGE_CACHE_OK;
+}
+
+s760_page_cache_result_t s760_page_cache_evict(
+    s760_page_cache_t *cache, uint8_t slot_index)
+{
+    s760_page_cache_slot_t *slot;
+    if (cache == NULL || slot_index >= S760_PAGE_CACHE_SLOT_COUNT)
+        return S760_PAGE_CACHE_ERR_ARGUMENT;
+    slot = &cache->slots[slot_index];
+    if (slot->state == S760_PAGE_CACHE_EMPTY)
+        return S760_PAGE_CACHE_ERR_STATE;
+    if (slot->state == S760_PAGE_CACHE_LOADING || slot->pin_count != 0u)
+        return S760_PAGE_CACHE_ERR_PINNED;
+    clear_slot(slot);
+    return S760_PAGE_CACHE_OK;
+}
+
+s760_page_cache_result_t s760_page_cache_activate_generation(
+    s760_page_cache_t *cache, uint32_t new_generation)
+{
+    unsigned i;
+    if (cache == NULL || new_generation == 0u)
+        return S760_PAGE_CACHE_ERR_ARGUMENT;
+    if (new_generation == cache->active_generation)
+        return S760_PAGE_CACHE_OK;
+    for (i = 0u; i < S760_PAGE_CACHE_SLOT_COUNT; ++i) {
+        const s760_page_cache_slot_t *slot = &cache->slots[i];
+        if (slot->state != S760_PAGE_CACHE_EMPTY &&
+            slot->generation == cache->active_generation &&
+            (slot->state == S760_PAGE_CACHE_LOADING || slot->pin_count != 0u))
+            return S760_PAGE_CACHE_ERR_BUSY;
+    }
+    for (i = 0u; i < S760_PAGE_CACHE_SLOT_COUNT; ++i) {
+        s760_page_cache_slot_t *slot = &cache->slots[i];
+        if (slot->state != S760_PAGE_CACHE_EMPTY &&
+            slot->generation == cache->active_generation)
+            clear_slot(slot);
+    }
+    cache->active_generation = new_generation;
+    return S760_PAGE_CACHE_OK;
+}
