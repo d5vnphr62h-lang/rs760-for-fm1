@@ -5,6 +5,7 @@ on:
     branches:
       - work/s760-fm1-platform-p0-p1-patch
       - work/s760-audit-remediation-2026-12-23
+      - work/s760-sample-directory-contract
     paths:
       - "firmware/common/s760_pcm.c"
       - "firmware/common/s760_pcm.h"
@@ -12,6 +13,8 @@ on:
       - "firmware/common/s760_pcm_queue.h"
       - "firmware/common/s760_sample_page.c"
       - "firmware/common/s760_sample_page.h"
+      - "firmware/common/s760_sample_directory.c"
+      - "firmware/common/s760_sample_directory.h"
       - "firmware/common/s760_sample_page_test.c"
       - "firmware/common/s760_sample_slot.c"
       - "firmware/common/s760_sample_slot.h"
@@ -65,6 +68,12 @@ jobs:
             tests/s760_sample_slot_test.c firmware/common/s760_sample_slot.c \
             -o /tmp/s760_sample_slot_test_sanitized
           /tmp/s760_sample_slot_test_sanitized
+          cc -std=c99 -Wall -Wextra -Werror -pedantic -O1 \\
+            -fsanitize=address,undefined -fno-omit-frame-pointer \\
+            tests/s760_sample_directory_test.c firmware/common/s760_sample_directory.c \\
+            -o /tmp/s760_sample_directory_test_sanitized
+          /tmp/s760_sample_directory_test_sanitized
+          python3 tests/test_s760_sample_directory_parity.py
           cc -std=c99 -Wall -Wextra -Werror -pedantic -O1 \
             -fsanitize=address,undefined -fno-omit-frame-pointer \
             tests/s760_dinghy_slot_loader_test.c firmware/common/s760_sample_bank.c \
