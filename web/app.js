@@ -41,8 +41,9 @@ function cacheDecodedSample(index, buffer) {
 function fitStage() {
   const stage = $('stage');
   if (!stage) return;
-  const width = window.innerWidth;
-  const height = window.innerHeight;
+  // Use the CSS layout viewport (not the visual/physical pixel dimensions).
+  const width = document.documentElement.clientWidth || window.innerWidth;
+  const height = document.documentElement.clientHeight || window.innerHeight;
   const portrait = height > width;
   const availableWidth = portrait ? height : width;
   const availableHeight = portrait ? width : height;
