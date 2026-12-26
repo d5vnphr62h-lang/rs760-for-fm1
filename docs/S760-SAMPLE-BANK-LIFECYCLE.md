@@ -90,15 +90,14 @@ is the only straightforward application-owned pre-IRQ initialization point.
 
 The PI32v2 workflow now creates a temporary copy of the pinned Dinghy
 `platform.c` and injects `S760_PRE_IRQ_INIT()` exactly once directly
-before global IRQ enable. A generated S-760 unity wrapper defines a no-op
-audit marker for this hook and compiles the resulting app/platform translation
-unit. The workflow fails if the insertion anchor is missing or duplicated.
-The upstream source is not changed in the repository and is not vendored.
+before global IRQ enable. The S-760 app now supplies the hook implementation. Before global IRQ enable it
+calls `s760_audio_runtime_init()` with the pinned 44.1 kHz output rate and
+eight null sample slots. The workflow compiles and links the real runtime,
+queue and PCM sources into the application ELF. The upstream source is not
+changed in the repository and is not vendored.
 
-This proves only that the proposed hook location and call compile against the
-pinned source. The hook currently increments an audit marker; it does not
-initialize the runtime or sample bank, and the normal linked ELF probe remains
-separate. No playback integration is claimed.
+This initializes runtime ownership only. The audio callback remains silent;
+no sample bank is allocated, no flash is accessed, and no playback is enabled.
 
 ### DMA stop/restart finding
 
@@ -153,3 +152,26 @@ behavior. `fm1_irq_off()`/`fm1_irq_on()` are global CPU interrupt controls;
 the latter executes `csync; sti` and does not restore an arbitrary prior ICFG
 state. A production quiesce/restart adapter therefore still needs an explicit
 single-core critical-section contract and a hardware-verified idle condition.
+
+
+## Actual pre-IRQ runtime bootstrap — 26 Dec 2026
+
+The former no-op hook marker has been replaced by a real call to
+`s760_audio_runtime_init()` from the fork-specific hook injected immediately
+before `fm1_irq_enable_all()`. The app owns one static runtime object and an
+eight-entry slot descriptor array initialized to null. The sample rate is
+checked at compile time against the pinned Dinghy `FS=44100u` definition.
+
+The target unity translation unit now includes the real
+`s760_audio_cmd.c`, `s760_pcm.c` and `s760_audio_runtime.c` sources. The
+full application ELF link therefore retains the runtime initialization path
+rather than merely compiling a no-op hook. Initialization occurs after
+`fm1_audio_init()` has set up DMA but while global CPU interrupts are still
+disabled. It does not stop or restart DMA and does not touch flash.
+
+`app_audio()` remains deliberately silent and does not call
+`s760_audio_runtime_render()`. This change proves only target compile/link
+integration and static startup ordering. It is not proof of runtime execution,
+audio continuity, ISR timing, sample playback, or hardware safety. Sample-bank
+staging remains disabled until a DMA-idle handshake and physical lifecycle
+validation exist.

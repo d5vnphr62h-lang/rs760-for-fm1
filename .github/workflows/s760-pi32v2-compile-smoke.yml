@@ -266,32 +266,34 @@ jobs:
           #define STORE_MAGIC 0x30363753u /* S760: match tools/s760_sample_pack.py */
           static void s760_lcd_idle(void);
           static void s760_pre_irq_init(void);
-          static volatile uint32_t s760_pre_irq_init_calls;
           #define LCD_IDLE() s760_lcd_idle()
           #define S760_PRE_IRQ_INIT() s760_pre_irq_init()
           #include "$RUNNER_TEMP/dinghy-target-audit/platform-s760-preirq.c"
+          #include "$GITHUB_WORKSPACE/firmware/common/s760_audio_cmd.c"
+          #include "$GITHUB_WORKSPACE/firmware/common/s760_pcm.c"
+          #include "$GITHUB_WORKSPACE/firmware/common/s760_audio_runtime.c"
           #include "$GITHUB_WORKSPACE/firmware/fm1/s760_fm1_app.c"
-          __attribute__((used, noinline))
-          static void s760_pre_irq_init(void)
-          {
-              ++s760_pre_irq_init_calls;
-          }
           EOF
           "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -std=gnu99 -Os -ffunction-sections -fno-builtin \
-            -Wall -Wno-unused-function -I"$RUNNER_TEMP/target-headers" \
+            -Wall -Wno-unused-function -I"$RUNNER_TEMP/target-headers" -I"$GITHUB_WORKSPACE/firmware/common" \
             -I"$upstream/firmware/hal" -I"$upstream/firmware/src" -I"$upstream/firmware/gen" \
             -c "$RUNNER_TEMP/dinghy-target-audit/s760_app_unity.c" \
             -o "$RUNNER_TEMP/dinghy-target-audit/s760-app-platform.pi32v2.o"
           "$PI32V2_BIN/llvm-nm" "$RUNNER_TEMP/dinghy-target-audit/s760-app-platform.pi32v2.o" \
             | grep -q "s760_pre_irq_init"
-          echo "S-760 pre-IRQ hook insertion compiled against pinned Dinghy; hook is a no-op audit marker only."
+          echo "S-760 pre-IRQ runtime initialization compiled against pinned Dinghy; runtime starts with eight empty slots."
           "$PI32V2_BIN/llvm-nm" -u "$RUNNER_TEMP/dinghy-target-audit/s760-app-platform.pi32v2.o" \
             > "$RUNNER_TEMP/dinghy-target-audit/s760-app-undefined-symbols.txt"
           cat > "$RUNNER_TEMP/dinghy-target-audit/s760_app_link_probe_unity.c" <<EOF
           #define STORE_MAGIC 0x30363753u /* S760: match the sample packer */
           static void s760_lcd_idle(void);
+          static void s760_pre_irq_init(void);
           #define LCD_IDLE() s760_lcd_idle()
-          #include "$upstream/firmware/src/platform.c"
+          #define S760_PRE_IRQ_INIT() s760_pre_irq_init()
+          #include "$RUNNER_TEMP/dinghy-target-audit/platform-s760-preirq.c"
+          #include "$GITHUB_WORKSPACE/firmware/common/s760_audio_cmd.c"
+          #include "$GITHUB_WORKSPACE/firmware/common/s760_pcm.c"
+          #include "$GITHUB_WORKSPACE/firmware/common/s760_audio_runtime.c"
           #include "$GITHUB_WORKSPACE/firmware/common/s760_sample_page.h"
           extern uint8_t s760_sample_slot_payload_buffers[8][S760_SAMPLE_PAGE_MAX_PAYLOAD_BYTES];
           static uint32_t s760_probe_read_le32(const uint8_t *p)
@@ -320,7 +322,7 @@ jobs:
           #include "$GITHUB_WORKSPACE/firmware/fm1/s760_fm1_app.c"
           EOF
           "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -std=gnu99 -Os -ffunction-sections -fno-builtin \
-            -Wall -Wno-unused-function -I"$RUNNER_TEMP/target-headers" \
+            -Wall -Wno-unused-function -I"$RUNNER_TEMP/target-headers" -I"$GITHUB_WORKSPACE/firmware/common" \
             -I"$upstream/firmware/hal" -I"$upstream/firmware/src" -I"$upstream/firmware/gen" \
             -c "$RUNNER_TEMP/dinghy-target-audit/s760_app_link_probe_unity.c" \
             -o "$RUNNER_TEMP/dinghy-target-audit/s760-app-platform-link-probe.pi32v2.o"

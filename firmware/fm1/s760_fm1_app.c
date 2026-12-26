@@ -18,6 +18,7 @@
 #include "s760_format.h"
 #include <stddef.h>
 #include "../common/s760_key_state.h"
+#include "../common/s760_audio_runtime.h"
 
 #ifndef S760_BACKUP_POLL
 #define S760_BACKUP_POLL() 0
@@ -131,6 +132,16 @@ static uint8_t last_rx_channel = 0;
 static uint8_t midi_rx_seen = 0;
 static uint8_t screen_dirty = 1;
 static uint8_t s760_drawing = 0u;
+
+/* Pinned Dinghy defines FS=44100u before this app is included. */
+#if !defined(FS) || FS != 44100u
+#error "S-760 runtime bootstrap requires the pinned Dinghy 44.1 kHz audio rate"
+#endif
+static s760_audio_runtime_t s760_audio_runtime;
+static const s760_pcm_sample_t *const s760_boot_slots[S760_AUDIO_RUNTIME_SLOTS] = {
+    NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
+};
+static volatile uint8_t s760_runtime_boot_status;
 
 static const char *const mode_name[S760_MODE_COUNT] = {
     "PERFORMANCE", "PATCH", "PARTIAL", "SAMPLE", "DISK", "SYSTEM"
@@ -369,6 +380,16 @@ static void s760_draw(void)
 /* This first slice intentionally produces no audio. The sampler renderer
  * will replace this function only after the PCM/sample storage path is tested.
  * The platform's output buffer is zeroed before this callback. */
+/* Called by the fork-specific platform hook before global IRQ enable.
+ * It initializes only the empty runtime; no sample memory or flash is touched. */
+static void s760_pre_irq_init(void)
+{
+    s760_runtime_boot_status =
+        (uint8_t)(s760_audio_runtime_init(&s760_audio_runtime, FS,
+                                          S760_PCM_DEFAULT_RELEASE_MS,
+                                          s760_boot_slots) == 0 ? 1u : 0xFFu);
+}
+
 static void app_audio(int32_t *out, uint32_t frames)
 {
     (void)out;
