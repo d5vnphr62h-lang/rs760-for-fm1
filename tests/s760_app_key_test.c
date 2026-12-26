@@ -9,7 +9,7 @@ static uint32_t next_note_edges;
 static uint32_t midi_count;
 static struct { uint8_t status, d1, d2; } midi_in_events[64];
 static uint32_t midi_in_read, midi_in_write;
-static uint32_t midi_in_drops, midi_usb_held;
+static uint32_t midi_in_drops, midi_usb_held;\nstatic uint32_t midi_interleave_remaining;
 #define DINGHY_MIDI_MQ 64u
 #define DINGHY_EP1_ROOM 24u
 static struct { uint8_t status, d1, d2; } midi_events[64];
@@ -84,7 +84,7 @@ static void reset_fixture(void)
     next_note_edges = 0u;
     midi_count = 0u;
     midi_in_read = midi_in_write = 0u;
-    midi_in_drops = midi_usb_held = 0u;
+    midi_in_drops = midi_usb_held = 0u;\n    midi_interleave_remaining = 0u;
     s760_drawing = 0u;
     screen_dirty = 0u;
     midi_rx_seen = 0u;
@@ -332,6 +332,27 @@ static void test_dinghy_queue_indices_wrap_uint32(void)
     assert(midi_in_read == midi_in_write);
 }
 
+static void test_dinghy_queue_producer_refills_during_drain(void)
+{
+    uint32_t i;
+    reset_fixture();
+    for (i = 0u; i < 60u; ++i)
+        midi_queue_push(0x90u, (uint8_t)(40u + (i % 40u)), 100u);
+
+    /* Each consumer pop frees a slot, then the modeled producer publishes
+     * another event before the next midi_get(). This is deterministic
+     * interleaving, not a concurrent ISR/memory-ordering proof. */
+    midi_interleave_remaining = 4u;
+    s760_drawing = 1u;
+    s760_lcd_idle();
+    s760_drawing = 0u;
+
+    assert(midi_interleave_remaining == 0u);
+    assert(midi_queue_used() == 0u);
+    assert(midi_in_read == midi_in_write);
+    assert(last_rx_note == 72u);
+}
+
 int main(void)
 {
     test_normal_press_and_release();
@@ -343,7 +364,7 @@ int main(void)
     test_lcd_idle_services_midi_only_during_s760_redraw();
     test_lcd_idle_drains_full_sustained_midi_burst();
     test_dinghy_queue_pressure_usb_backpressure_and_trs_drop();
-    test_dinghy_queue_indices_wrap_uint32();
+    test_dinghy_queue_indices_wrap_uint32();\n    test_dinghy_queue_producer_refills_during_drain();
     puts("S-760 app key integration tests: PASS");
     return 0;
 }
