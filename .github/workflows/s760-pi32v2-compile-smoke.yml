@@ -66,6 +66,27 @@ jobs:
           test -s "$RUNNER_TEMP/s760_midi_queue_target_probe.pi32v2.disasm"
           echo "Queue access idiom compiled. This probe is not a hardware atomicity proof."
 
+      - name: Compile pinned Dinghy 0.6.1 platform translation unit
+        shell: bash
+        run: |
+          set -euo pipefail
+          upstream="$RUNNER_TEMP/dinghy-0.6.1"
+          git init "$upstream"
+          git -C "$upstream" remote add origin https://github.com/zvenson/dinghy.git
+          git -C "$upstream" fetch --depth 1 origin 14cda7a85d867d9fce7fdc1359b811866cad360e
+          git -C "$upstream" checkout --detach FETCH_HEAD
+          test "$(git -C "$upstream" rev-parse HEAD)" = "14cda7a85d867d9fce7fdc1359b811866cad360e"
+          mkdir -p "$RUNNER_TEMP/dinghy-target-audit"
+          "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -std=gnu99 -Os -ffunction-sections -fno-builtin \
+            -Wall -Wno-unused-function -Ifirmware/hal -Ifirmware/src -Ifirmware/gen \
+            -c "$upstream/firmware/src/dinghy.c" \
+            -o "$RUNNER_TEMP/dinghy-target-audit/dinghy-platform.pi32v2.o"
+          "$PI32V2_BIN/llvm-nm" -u "$RUNNER_TEMP/dinghy-target-audit/dinghy-platform.pi32v2.o" \
+            > "$RUNNER_TEMP/dinghy-target-audit/undefined-symbols.txt"
+          "$PI32V2_BIN/pi32v2-objdump" -dr "$RUNNER_TEMP/dinghy-target-audit/dinghy-platform.pi32v2.o" \
+            > "$RUNNER_TEMP/dinghy-target-audit/dinghy-platform.pi32v2.disasm"
+          test -s "$RUNNER_TEMP/dinghy-target-audit/dinghy-platform.pi32v2.disasm"
+          echo "Compiled exact pinned Dinghy source object; no full link or hardware claim."
       - name: Upload object audit evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -78,6 +99,7 @@ jobs:
             ${{ runner.temp }}/s760_midi_queue_target_probe.pi32v2.o
             ${{ runner.temp }}/midi-queue-undefined-symbols.txt
             ${{ runner.temp }}/s760_midi_queue_target_probe.pi32v2.disasm
+            ${{ runner.temp }}/dinghy-target-audit/
           if-no-files-found: error
           retention-days: 14
 
