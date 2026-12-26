@@ -36,35 +36,30 @@ function fitStage() {
   const stage = $('stage');
   if (!viewport || !stage) return;
 
-  // Safari and Chrome can expose a visual viewport that differs from the
-  // layout viewport (browser chrome, orientation changes, and pinch zoom).
-  // Keep the fixed chassis centered in that actually visible rectangle.
+  // Keep the fixed viewport anchored to the layout viewport. On mobile,
+  // visualViewport is a smaller/movable window inside it; changing the
+  // fixed element's own left/top can double-apply that offset in WebKit.
   const visual = window.visualViewport;
-  if (visual) {
-    viewport.style.left = `${visual.offsetLeft}px`;
-    viewport.style.top = `${visual.offsetTop}px`;
-    viewport.style.right = 'auto';
-    viewport.style.bottom = 'auto';
-    viewport.style.width = `${visual.width}px`;
-    viewport.style.height = `${visual.height}px`;
-  } else {
-    viewport.style.left = '0';
-    viewport.style.top = '0';
-    viewport.style.right = '0';
-    viewport.style.bottom = '0';
-    viewport.style.width = 'auto';
-    viewport.style.height = 'auto';
-  }
+  const layoutWidth = document.documentElement.clientWidth;
+  const layoutHeight = document.documentElement.clientHeight;
+  const visibleWidth = visual?.width ?? layoutWidth;
+  const visibleHeight = visual?.height ?? layoutHeight;
+  const offsetLeft = visual?.offsetLeft ?? 0;
+  const offsetTop = visual?.offsetTop ?? 0;
 
   const styles = window.getComputedStyle(viewport);
   const horizontalPadding = parseFloat(styles.paddingLeft) + parseFloat(styles.paddingRight);
   const verticalPadding = parseFloat(styles.paddingTop) + parseFloat(styles.paddingBottom);
-  const availableWidth = Math.max(1, viewport.clientWidth - horizontalPadding);
-  const availableHeight = Math.max(1, viewport.clientHeight - verticalPadding);
+  const availableWidth = Math.max(1, visibleWidth - horizontalPadding);
+  const availableHeight = Math.max(1, visibleHeight - verticalPadding);
   const scale = Math.min(availableWidth / 1200, availableHeight / 675);
-  stage.style.transform = `scale(${Math.max(0.1, scale)})`;
-}
 
+  // The grid centers the unscaled 1200x675 stage in the layout viewport.
+  // Translate that center to the center of the currently visible viewport.
+  const translateX = offsetLeft + visibleWidth / 2 - layoutWidth / 2;
+  const translateY = offsetTop + visibleHeight / 2 - layoutHeight / 2;
+  stage.style.transform = `translate3d(${translateX}px, ${translateY}px, 0) scale(${Math.max(0.1, scale)})`;
+}
 function setMessage(message) {
   $('mainMessage').textContent = message;
   $('partialMessage').textContent = message;
