@@ -52,6 +52,15 @@ static int midi_get(uint8_t *status, uint8_t *d1, uint8_t *d2)
     *d1 = midi_in_events[midi_in_read % DINGHY_MIDI_MQ].d1;
     *d2 = midi_in_events[midi_in_read % DINGHY_MIDI_MQ].d2;
     ++midi_in_read;
+    /* Deterministic serialized producer injection after a consumer pop. */
+    if (midi_interleave_remaining) {
+        --midi_interleave_remaining;
+        assert(midi_in_write - midi_in_read < DINGHY_MIDI_MQ);
+        midi_in_events[midi_in_write % DINGHY_MIDI_MQ].status = 0x90u;
+        midi_in_events[midi_in_write % DINGHY_MIDI_MQ].d1 = 72u;
+        midi_in_events[midi_in_write % DINGHY_MIDI_MQ].d2 = 100u;
+        ++midi_in_write;
+    }
     return 1;
 }
 static void midi_queue_push(uint8_t status, uint8_t d1, uint8_t d2)
