@@ -20,15 +20,15 @@ test('the chassis is centered in the visual viewport without moving the fixed vi
   const app = await readFile(fileURLToPath(new URL('../web/app.js', import.meta.url)), 'utf8');
   assert.match(html, /name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/);
   assert.doesNotMatch(html, /maximum-scale=1/);
-  assert.match(app, /window\\.visualViewport/);
-  assert.match(app, /visual\\?\.width/);
-  assert.match(app, /visual\\?\.height/);
-  assert.match(app, /offsetLeft \\+ visibleWidth \/ 2 - layoutWidth \/ 2/);
-  assert.match(app, /offsetTop \\+ visibleHeight \/ 2 - layoutHeight \/ 2/);
-  assert.match(app, /stage\\.style\\.transform = `translate3d\\(/);
-  assert.doesNotMatch(app, /viewport\\.style\\.(left|top|width|height)/);
-  assert.match(app, /visualViewport\\?\\.addEventListener\\('resize'/);
-  assert.match(app, /visualViewport\\?\\.addEventListener\\('scroll'/);
+  assert.ok(app.includes('window.visualViewport'));
+  assert.ok(app.includes('visual?.width'));
+  assert.ok(app.includes('visual?.height'));
+  assert.ok(app.includes('offsetLeft + visibleWidth / 2 - layoutWidth / 2'));
+  assert.ok(app.includes('offsetTop + visibleHeight / 2 - layoutHeight / 2'));
+  assert.ok(app.includes('stage.style.transform = `translate3d('));
+  assert.doesNotMatch(app, /viewport\.style\.(left|top|width|height)/);
+  assert.ok(app.includes("visualViewport?.addEventListener('resize'"));
+  assert.ok(app.includes("visualViewport?.addEventListener('scroll'"));
 });
 
 test('all six S-760 pages remain reachable inside the display', () => {
