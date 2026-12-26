@@ -209,6 +209,15 @@ jobs:
             -Wall -Wno-unused-function -Ifirmware/common \
             -c tests/s760_audio_cmd_link_probe.c \
             -o "$RUNNER_TEMP/dinghy-target-audit/s760-audio-cmd-link-probe.pi32v2.o"
+          "$PI32V2_BIN/llvm-nm" -u "$RUNNER_TEMP/dinghy-target-audit/s760-audio-cmd.pi32v2.o" \
+            > "$RUNNER_TEMP/dinghy-target-audit/s760-audio-cmd-undefined-symbols.txt"
+          if test -s "$RUNNER_TEMP/dinghy-target-audit/s760-audio-cmd-undefined-symbols.txt"; then
+            cat "$RUNNER_TEMP/dinghy-target-audit/s760-audio-cmd-undefined-symbols.txt"
+            echo "S-760 audio command queue object has unexpected undefined symbols" >&2
+            exit 1
+          fi
+          "$PI32V2_BIN/pi32v2-objdump" -dr "$RUNNER_TEMP/dinghy-target-audit/s760-audio-cmd.pi32v2.o" \
+            > "$RUNNER_TEMP/dinghy-target-audit/s760-audio-cmd.pi32v2.disasm"
           "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -nostdlib \
             -Wl,--gc-sections -Wl,-u,s760_pcm_link_probe -Wl,-u,s760_audio_cmd_link_probe -Wl,-e,_start \
             -Wl,-T,"$upstream/firmware/app.ld" \
