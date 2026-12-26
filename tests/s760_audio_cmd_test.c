@@ -55,12 +55,11 @@ static void test_full_queue_and_release_panic(void)
     in.type = S760_AUDIO_CMD_KEY_OFF;
     assert(s760_audio_cmd_push(&queue, &in) == 0);
     assert(queue.dropped == 2u);
-    assert(s760_audio_cmd_take_panic(&queue) == 1);
-    assert(s760_audio_cmd_take_panic(&queue) == 0);
-
     for (i = 0u; i < S760_AUDIO_CMD_CAPACITY; ++i)
         assert(s760_audio_cmd_pop(&queue, &out) == 1);
     assert(s760_audio_cmd_pop(&queue, &out) == 0);
+    assert(s760_audio_cmd_take_panic(&queue) == 1);
+    assert(s760_audio_cmd_take_panic(&queue) == 0);
 }
 
 static void test_wraparound(void)
