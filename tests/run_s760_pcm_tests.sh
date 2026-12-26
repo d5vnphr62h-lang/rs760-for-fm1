@@ -5,11 +5,14 @@ CFLAGS="-std=c99 -Wall -Wextra -Werror -pedantic -O2"
 OUT=${TMPDIR:-/tmp}/s760_pcm_test
 KEY_OUT=${TMPDIR:-/tmp}/s760_key_state_test
 APP_OUT=${TMPDIR:-/tmp}/s760_app_key_test
-trap 'rm -f "$OUT" "$KEY_OUT" "$APP_OUT"' EXIT HUP INT TERM
+FMT_OUT=${TMPDIR:-/tmp}/s760_format_test
+trap 'rm -f "$OUT" "$KEY_OUT" "$APP_OUT" "$FMT_OUT"' EXIT HUP INT TERM
 $CC $CFLAGS tests/s760_pcm_test.c firmware/common/s760_pcm.c -o "$OUT" -lm
 "$OUT"
 $CC $CFLAGS tests/s760_key_state_test.c -o "$KEY_OUT"
 "$KEY_OUT"
 $CC $CFLAGS -Wno-unused-function tests/s760_app_key_test.c -o "$APP_OUT"
+$CC $CFLAGS tests/s760_format_test.c -o "$FMT_OUT"
+"$FMT_OUT"
 python3 tests/test_s760_sample_pack.py
 "$APP_OUT"
