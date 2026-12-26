@@ -131,6 +131,7 @@ static uint8_t last_rx_note = 0;
 static uint8_t last_rx_channel = 0;
 static uint8_t midi_rx_seen = 0;
 static uint8_t screen_dirty = 1;
+static uint8_t s760_drawing = 0u;
 
 static const char *const mode_name[S760_MODE_COUNT] = {
     "PERFORMANCE", "PATCH", "PARTIAL", "SAMPLE", "DISK", "SYSTEM"
@@ -228,6 +229,29 @@ static int s760_voices_silent(void)
     return 1;
 }
 
+/* Shared MIDI queue drain for the main loop and Dinghy's LCD_IDLE callback.
+ * The callback is active only while this app owns a screen redraw. */
+static void s760_drain_midi(void)
+{
+    uint8_t st, d1, d2;
+    while (midi_get(&st, &d1, &d2)) {
+        if ((st & 0xF0u) == 0x90u && d2) {
+            last_rx_note = d1;
+            last_rx_channel = st & 0x0Fu;
+            midi_rx_seen = 1u;
+            screen_dirty = 1u;
+        } else if ((st & 0xF0u) == 0x80u ||
+                   ((st & 0xF0u) == 0x90u && d2 == 0u)) {
+            /* Note-off is consumed; no thru echo, to prevent MIDI loops. */
+        }
+    }
+}
+
+static void s760_lcd_idle(void)
+{
+    if (s760_drawing) s760_drain_midi();
+}
+
 static void s760_draw_line(uint32_t y, const char *text, uint16_t color)
 {
     draw_text_box(6, (int32_t)y, 228, &FONT_S, text, color, 0);
@@ -236,6 +260,8 @@ static void s760_draw_line(uint32_t y, const char *text, uint16_t color)
 static void s760_draw(void)
 {
     char line[48];
+    screen_dirty = 0u;
+    s760_drawing = 1u;
     s760_part_t *p = &s760.parts[s760.selected_part];
 
     lcd_fill(0, 0, 240, 240, S760_BG);
@@ -331,7 +357,7 @@ static void s760_draw(void)
     lcd_fill(0, 204, 240, 36, S760_PANEL);
     s760_draw_line(208, "SEL:NEXT  EDIT:MODE", S760_WHITE);
     s760_draw_line(224, "HOME:PLAY  SAVE:STORE", S760_DIM);
-    screen_dirty = 0;
+    s760_drawing = 0u;
 }
 
 /* This first slice intentionally produces no audio. The sampler renderer
@@ -506,17 +532,7 @@ static void app_main(void)
             if (step) s760_adjust(i, step);
         }
 
-        while (midi_get(&st, &d1, &d2)) {
-            if ((st & 0xF0u) == 0x90u && d2) {
-                last_rx_note = d1;
-                last_rx_channel = st & 0x0Fu;
-                midi_rx_seen = 1;
-                screen_dirty = 1;
-            } else if ((st & 0xF0u) == 0x80u ||
-                       ((st & 0xF0u) == 0x90u && d2 == 0u)) {
-                /* Note-off is consumed; no thru echo, to prevent MIDI loops. */
-            }
-        }
+        s760_drain_midi();
 
         if (s760.save_requested && s760_voices_silent()) {
             saved.magic = S760_SETTINGS_MAGIC;
