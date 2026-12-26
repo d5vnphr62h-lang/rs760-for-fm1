@@ -6,21 +6,20 @@ export async function loadS760ObjectGraph(url = GRAPH_DATA_URL, { timeoutMs = 15
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetch(url, { cache: 'no-store', signal: controller.signal });
-    if (!response.ok) throw new Error(`CD-ROM graph request failed: HTTP ${response.status}`);
+    if (!response.ok) throw new Error('CD-ROM graph request failed: HTTP ' + response.status);
     const encoded = (await response.text()).trim();
     if (!encoded) throw new Error('CD-ROM graph data is empty.');
-  if (typeof DecompressionStream !== 'function') {
-    throw new Error('This browser does not support gzip decompression required by the metadata graph.');
-  }
-  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(encoded) || encoded.length % 4 !== 0) {
-    throw new Error('CD-ROM graph is not valid Base64 data.');
-  }
-  const binary = atob(encoded);
-  const bytes = Uint8Array.from(binary, char => char.charCodeAt(0));
-  if (bytes.length < 18 || bytes[0] !== 0x1f || bytes[1] !== 0x8b) {
-    throw new Error('CD-ROM graph payload is not a valid gzip stream.');
-  }
-  try {
+    if (typeof DecompressionStream !== 'function') {
+      throw new Error('This browser does not support gzip decompression required by the metadata graph.');
+    }
+    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(encoded) || encoded.length % 4 !== 0) {
+      throw new Error('CD-ROM graph is not valid Base64 data.');
+    }
+    const binary = atob(encoded);
+    const bytes = Uint8Array.from(binary, char => char.charCodeAt(0));
+    if (bytes.length < 18 || bytes[0] !== 0x1f || bytes[1] !== 0x8b) {
+      throw new Error('CD-ROM graph payload is not a valid gzip stream.');
+    }
     const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
     const raw = await new Response(stream).arrayBuffer();
     const jsonText = new TextDecoder('utf-8', { fatal: true }).decode(raw);
@@ -29,20 +28,18 @@ export async function loadS760ObjectGraph(url = GRAPH_DATA_URL, { timeoutMs = 15
     return graph;
   } catch (error) {
     if (controller.signal.aborted) {
-      throw new Error(`CD-ROM graph request timed out after ${timeoutMs} ms.`);
+      throw new Error('CD-ROM graph request timed out after ' + timeoutMs + ' ms.');
     }
     if (error.message.startsWith('CD-ROM graph request failed:') ||
         error.message === 'CD-ROM graph data is empty.' ||
-        error.message.startsWith('This browser does not support') ||
-        error.message.startsWith('CD-ROM graph request timed out')) {
+        error.message.startsWith('This browser does not support')) {
       throw error;
     }
-    throw new Error(`CD-ROM graph gzip/UTF-8/JSON decode failed: ${error.message}`);
+    throw new Error('CD-ROM graph gzip/UTF-8/JSON decode failed: ' + error.message);
   } finally {
     clearTimeout(timeout);
   }
 }
-
 export function validateS760ObjectGraph(graph) {
   const kinds = ['volumes', 'performances', 'patches', 'partials', 'samples'];
   if (!graph || graph.schema_version !== 1) throw new TypeError('Unsupported or incomplete S-760 object graph.');
