@@ -52,10 +52,11 @@ static void leave_irq(void *ctx, uint32_t state)
 { (void)ctx; assert(irq_depth==state); --irq_depth; }
 
 static const int16_t pcm[64] = {0};
+static const s760_pcm_sample_t initial_sample = { pcm, 64u, 48000u, 0u, 0u, 60u, 0, 0u };
 static void reset(void)
 {
     const s760_pcm_sample_t *slots[S760_AUDIO_RUNTIME_SLOTS] =
-        {NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL};
+        {&initial_sample,NULL,NULL,NULL,NULL,NULL,NULL,NULL};
     memset(&runtime,0,sizeof runtime);
     memset(&bank,0,sizeof bank);
     irq_depth=loader_calls=0u;
@@ -87,7 +88,7 @@ static void test_loader_failure_does_not_publish(void)
     make_page(4u,60u);
     loader_failure=1;
     assert(s760_sample_bank_stage(&bank,0u,4u)==-1);
-    assert(runtime.slots[0]==NULL);
+    assert(runtime.slots[0]==&initial_sample);
     assert(bank.staged_ready==0u);
     loader_failure=0;
     assert(s760_sample_bank_stage(&bank,0u,4u)==1);
