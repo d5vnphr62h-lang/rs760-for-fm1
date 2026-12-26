@@ -83,3 +83,10 @@ test('portrait mode replaces the miniature chassis with a landscape instruction'
   assert.match(css, /#viewport\.portrait-mode #stage\{display:none\}/);
   assert.match(css, /#viewport\.portrait-mode #rotate-banner\{display:flex\}/);
 });
+
+test('function matrix matches the physical FM-1 legends', () => {
+  for (const label of ['FX','SEL','ENV','LFO','EDIT','GLO','HOME','SAVE','ARP','SEQ','PLAY/STOP','REC']) {
+    assert.match(html, new RegExp('>' + label.replace('/', '\\\/') + '<'));
+  }
+  assert.doesNotMatch(html, /data-function="performance"|>F1[0-2]?<\/button>/);
+});
