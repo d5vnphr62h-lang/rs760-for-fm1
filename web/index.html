@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#17191c">
+  <meta name="description" content="Roland S-760 sampler engine presented in the M-VAVE FM-1 control-surface layout.">
+  <title>Roland S-760 × FM-1</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div id="viewport">
+    <div id="rotate-banner">ROTATE TO LANDSCAPE · FM-1 CONTROL SURFACE</div>
+    <div id="stage">
+      <main class="fm1-chassis" aria-label="M-VAVE FM-1 control surface with Roland S-760 sampler engine">
+        <header class="chassis-header">
+          <div class="brand-lockup"><span class="brand-mark">FM</span><div><strong>M·VAVE FM-1</strong><small>ROLAND S-760 · VIRTUAL INSTRUMENT</small></div></div>
+          <div class="hardware-state"><i class="status-dot" id="audioDot"></i><span id="audioState">AUDIO STANDBY</span><b></b><span>ALPHA 0.1</span></div>
+        </header>
+
+        <section class="top-deck" aria-label="FM-1 control surface">
+          <aside class="left-bank" aria-label="Left encoder bank">
+            <div class="knob-grid">
+              <div class="knob-unit"><span class="knob-label">MASTER</span><div class="knob-cap"><i></i></div></div>
+              <div class="knob-unit"><span class="knob-label">SELECT</span><div class="knob-cap"><i></i></div></div>
+              <div class="knob-unit"><span class="knob-label">BANK</span><div class="knob-cap"><i></i></div></div>
+              <div class="knob-unit"><span class="knob-label">PART</span><div class="knob-cap"><i></i></div></div>
+            </div>
+            <div class="oct-row"><span>OCTAVE</span><button type="button" aria-label="Octave down">−</button><button type="button" aria-label="Octave up">+</button></div>
+            <div class="side-caption">S-760 CONTROL</div>
+          </aside>
+
+          <section class="screen-well" aria-label="240 by 240 pixel instrument display">
+            <section class="screen-frame">
+              <div class="screen-top"><span id="modeLabel">PERFORMANCE</span><span id="dirtyState">VOL 01 · PERF 01</span></div>
+              <nav class="screen-nav" aria-label="Display pages">
+                <button class="mode-button active" data-mode="performance">PERF</button>
+                <button class="mode-button" data-mode="patch">PATCH</button>
+                <button class="mode-button" data-mode="partial">PART</button>
+                <button class="mode-button" data-mode="sample">SAMPLE</button>
+                <button class="mode-button" data-mode="disk">DISK</button>
+                <button class="mode-button" data-mode="system">SYSTEM</button>
+              </nav>
+              <div class="screen-content">
+                <section class="screen-page active" data-page="performance">
+                  <div class="screen-heading"><span>PERFORMANCE</span><strong id="performanceName">READING DISC INDEX…</strong></div>
+                  <div class="screen-grid">
+                    <div class="screen-cell"><small>PART</small><strong id="partDisplay">01 / 32</strong></div>
+                    <div class="screen-cell"><small>PATCH</small><strong id="patchName">—</strong></div>
+                    <div class="screen-cell"><small>CHANNEL</small><strong>LOCAL</strong></div>
+                    <div class="screen-cell"><small>VOICES</small><strong id="voiceCount">00 / 04</strong></div>
+                  </div>
+                  <div class="screen-message" id="mainMessage">READING S-760 OBJECT INDEX</div>
+                  <div class="compact-controls">
+                    <label>ROOT <output id="rootValue">C4</output><input id="rootKey" type="range" min="0" max="127" value="60"></label>
+                    <label>TUNE <output id="tuneValue">0 ct</output><input id="fineTune" type="range" min="-100" max="100" value="0"></label>
+                    <label>LEVEL <output id="masterValue">80%</output><input id="master" type="range" min="0" max="100" value="80"></label>
+                    <label class="loop-control"><input id="loopToggle" type="checkbox"> LOOP</label>
+                  </div>
+                </section>
+                <section class="screen-page" data-page="patch"><div class="screen-heading"><span>PATCH</span><strong id="patchPageName">S-760 KEYMAP</strong></div><p>Patch key zones resolve to Partials and Samples from the original disk metadata.</p><div class="screen-message" id="patchMessage">SELECT A PERFORMANCE PART</div></section>
+                <section class="screen-page" data-page="partial"><div class="screen-heading"><span>PARTIAL</span><strong>PCM PLAYBACK</strong></div><p>Partial sample slots and key-zone assignments.</p><div class="screen-message" id="partialMessage">NO SAMPLE ASSIGNED</div></section>
+                <section class="screen-page" data-page="sample"><div class="screen-heading"><span>SAMPLE BANK</span><strong id="sampleName">NO SAMPLE</strong></div><div class="sample-stats"><span>RATE <b id="sampleRate">—</b></span><span>FRAMES <b id="sampleFrames">—</b></span><span>LENGTH <b id="sampleDuration">—</b></span><span>CHANNELS <b id="sampleChannels">—</b></span></div><div class="screen-message" id="samplePageMessage">SAMPLE BANK: EMPTY</div></section>
+                <section class="screen-page" data-page="disk">
+                  <div class="screen-heading"><span>DISK / VOLUME</span><strong>CD-ROM INDEX</strong></div>
+                  <div class="graph-selectors">
+                    <label>VOLUME<select id="volumeSelect"></select></label>
+                    <label>PERFORMANCE<select id="performanceSelect"></select></label>
+                    <label>PART / PATCH<select id="partSelect"></select></label>
+                  </div>
+                  <div class="screen-message" id="graphStatus">READING OBJECT INDEX…</div>
+                  <div class="screen-message graph-counts" id="graphCounts">10 VOL · 10 PERF · 93 PATCH · 376 PARTIAL · 562 SAMPLE</div>
+                  <button class="screen-action" id="importBankButton">IMPORT WAV BANK</button>
+                </section>
+                <section class="screen-page" data-page="system"><div class="screen-heading"><span>SYSTEM</span><strong>BROWSER AUDIO</strong></div><p>Audio is rendered locally with Web Audio. CD-ROM metadata and PCM sample files are separate resources.</p><div class="screen-message" id="systemMessage">AUDIO CONTEXT NOT STARTED</div></section>
+              </div>
+              <div class="screen-bottom"><span id="sampleStatus">SAMPLE BANK · EMPTY</span><span id="footerStatus">INDEX PENDING</span></div>
+            </section>
+            <div class="screen-actions">
+              <button id="audioButton" class="screen-action primary">ENABLE AUDIO</button>
+              <button id="stopButton" class="screen-action">ALL NOTES OFF</button>
+              <button id="loadButton" class="screen-action">LOAD WAV</button>
+            </div>
+          </section>
+
+          <aside class="right-bank" aria-label="Right encoder and function bank">
+            <div class="right-knobs">
+              <div class="knob-unit"><span class="knob-label">KNOB 1</span><div class="knob-cap"><i></i></div></div>
+              <div class="knob-unit"><span class="knob-label">KNOB 2</span><div class="knob-cap"><i></i></div></div>
+              <div class="knob-unit"><span class="knob-label">KNOB 3</span><div class="knob-cap"><i></i></div></div>
+              <div class="knob-unit"><span class="knob-label">KNOB 4</span><div class="knob-cap"><i></i></div></div>
+            </div>
+            <div class="function-plate" aria-label="FM-1 function key layout">
+              <span>F1</span><span>F2</span><span>F3</span><span>F4</span>
+              <span>F5</span><span>F6</span><span>F7</span><span>F8</span>
+              <span>F9</span><span>F10</span><span>F11</span><span>F12</span>
+            </div>
+            <div class="side-caption">FUNCTION / ENCODERS</div>
+          </aside>
+        </section>
+
+        <section class="keybed-well" aria-label="27 musical keys">
+          <div class="keybed-heading"><span>FM-1 KEYBED</span><span>27 MUSICAL KEYS · MIDI 60–86</span></div>
+          <div class="keyboard" id="keyboard"></div>
+        </section>
+        <footer class="chassis-footer"><span>ROLAND S-760 SAMPLE ENGINE</span><span>27 KEYS · MUSICAL INPUT ONLY</span><span>LOCAL BROWSER AUDIO</span></footer>
+        <input id="wavFile" type="file" accept="audio/wav,.wav" hidden>
+        <input id="wavBank" type="file" accept="audio/wav,.wav" multiple hidden>
+      </main>
+    </div>
+  </div>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
