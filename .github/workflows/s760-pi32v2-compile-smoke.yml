@@ -244,7 +244,7 @@ jobs:
           if any(pos < 0 for pos in positions) or positions != sorted(positions):
               raise SystemExit(f"unexpected Dinghy startup order around S-760 pre-IRQ hook: {positions}")
           if source.count("S760_PRE_IRQ_INIT();") != 1:
-              raise SystemExit("S-760 pre-IRQ hook must be injected exactly once")
+              raise SystemExit("S-760 pre-IRQ hook must be present exactly once")
           audio = pathlib.Path(sys.argv[3]).read_text(encoding="utf-8")
           stop_body = "FM1_INLINE void fm1_audio_stop(void) { FM1_ALNK_CON0 &= ~0x800u; }"
           if stop_body not in audio:
@@ -286,6 +286,8 @@ jobs:
           #define STORE_MAGIC 0x30363753u /* S760: match the sample packer */
           static void s760_lcd_idle(void);
           #define LCD_IDLE() s760_lcd_idle()
+          /* The standalone flash-loader link probe does not exercise app startup. */
+          #define S760_PRE_IRQ_INIT() ((void)0)
           #include "$upstream/firmware/src/platform.c"
           #include "$GITHUB_WORKSPACE/firmware/common/s760_sample_page.h"
           extern uint8_t s760_sample_slot_payload_buffers[8][S760_SAMPLE_PAGE_MAX_PAYLOAD_BYTES];
