@@ -33,8 +33,12 @@ try:
                       centerX:r.left+r.width/2, centerY:r.top+r.height/2,
                       transform:getComputedStyle(el).transform};
             }""")
-            expected_width = min(width, height * 1200 / 675)
-            expected_height = min(height, width * 675 / 1200)
+            if height > width:
+                expected_width = min(width, height * 675 / 1200)
+                expected_height = min(height, width * 1200 / 675)
+            else:
+                expected_width = min(width, height * 1200 / 675)
+                expected_height = min(height, width * 675 / 1200)
             assert abs(rect["centerX"] - width / 2) <= 1, (width, height, rect)
             assert abs(rect["centerY"] - height / 2) <= 1, (width, height, rect)
             assert abs(rect["width"] - expected_width) <= 2, (width, height, rect)
