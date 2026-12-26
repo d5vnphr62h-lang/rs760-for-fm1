@@ -65,6 +65,33 @@ test('single WAV selection decodes, updates the engine buffer and emits a ready 
   assert.deepEqual(f.events.map(x => x.status), ['reading', 'decoding', 'audition-ready']);
 });
 
+
+test('a stale single-WAV decode cannot overwrite a newer import', async () => {
+  let current = true;
+  let finishDecode;
+  let markDecodeStarted;
+  const decodeStarted = new Promise(resolve => { markDecodeStarted = resolve; });
+  const f = makeDeps(() => {
+    markDecodeStarted();
+    return new Promise(resolve => { finishDecode = resolve; });
+  });
+  const oldImport = importWavFiles([makeFile('older.wav')], {
+    ...f.deps,
+    isCurrent: () => current,
+  });
+  await decodeStarted;
+
+  const newerBuffer = { duration: 2, sampleRate: 48000, length: 96000, numberOfChannels: 1 };
+  f.engine.buffer = newerBuffer;
+  current = false;
+  finishDecode({ duration: 1, sampleRate: 44100, length: 44100, numberOfChannels: 1 });
+
+  const result = await oldImport;
+  assert.equal(result.status, 'stale');
+  assert.equal(f.engine.buffer, newerBuffer);
+  assert.deepEqual(f.events.map(x => x.status), ['reading', 'decoding']);
+});
+
 test('decode failure is returned and surfaced as an explicit error state', async () => {
   const f = makeDeps(async () => { throw new Error('unsupported WAV encoding'); });
   const result = await importWavFiles([makeFile('bad.wav')], f.deps);
