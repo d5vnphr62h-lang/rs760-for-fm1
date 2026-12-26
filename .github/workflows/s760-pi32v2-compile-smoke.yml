@@ -287,13 +287,8 @@ jobs:
           cat > "$RUNNER_TEMP/dinghy-target-audit/s760_app_link_probe_unity.c" <<EOF
           #define STORE_MAGIC 0x30363753u /* S760: match the sample packer */
           static void s760_lcd_idle(void);
-          static void s760_pre_irq_init(void);
           #define LCD_IDLE() s760_lcd_idle()
-          #define S760_PRE_IRQ_INIT() s760_pre_irq_init()
-          #include "$RUNNER_TEMP/dinghy-target-audit/platform-s760-preirq.c"
-          #include "$GITHUB_WORKSPACE/firmware/common/s760_audio_cmd.c"
-          #include "$GITHUB_WORKSPACE/firmware/common/s760_pcm.c"
-          #include "$GITHUB_WORKSPACE/firmware/common/s760_audio_runtime.c"
+          #include "$upstream/firmware/src/platform.c"
           #include "$GITHUB_WORKSPACE/firmware/common/s760_sample_page.h"
           extern uint8_t s760_sample_slot_payload_buffers[8][S760_SAMPLE_PAGE_MAX_PAYLOAD_BYTES];
           static uint32_t s760_probe_read_le32(const uint8_t *p)
