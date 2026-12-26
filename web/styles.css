@@ -89,3 +89,13 @@ button{touch-action:manipulation}
   #stage { transform-origin: center center; }
   #rotate-banner { z-index: 10; }
 }
+
+
+/* Mobile-safe placement: fixed coordinates avoid oversized-grid alignment fallback. */
+#stage {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  margin: 0;
+  transform-origin: center center;
+}
