@@ -13,6 +13,7 @@ typedef struct {
     s760_pcm_engine_t engine;
     const s760_pcm_sample_t *slots[S760_AUDIO_RUNTIME_SLOTS];
     s760_voice_handle_t key_handles[S760_AUDIO_RUNTIME_KEYS];
+    uint8_t key_channels[S760_AUDIO_RUNTIME_KEYS];
     volatile uint32_t active_voice_snapshot;
     volatile uint32_t active_sample_mask_snapshot;
     uint8_t initialized;
