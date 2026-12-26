@@ -235,6 +235,18 @@ jobs:
           if source.count(needle) != 1:
               raise SystemExit(f"expected exactly one global IRQ-enable site, found {source.count(needle)}")
           source = source.replace(needle, "    S760_PRE_IRQ_INIT();\n" + needle, 1)
+          ordered = [
+              "fm1_audio_init(abuf, HALF_WORDS, isr_alnk0, 3);",
+              "fm1_timer5_start(isr_timer5, 4);",
+              "S760_PRE_IRQ_INIT();",
+              "fm1_irq_enable_all();",
+              "app_main();",
+          ]
+          positions = [source.find(token) for token in ordered]
+          if any(pos < 0 for pos in positions) or positions != sorted(positions):
+              raise SystemExit(f"unexpected Dinghy startup order around S-760 pre-IRQ hook: {positions}")
+          if source.count("S760_PRE_IRQ_INIT();") != 1:
+              raise SystemExit("S-760 pre-IRQ hook must be injected exactly once")
           pathlib.Path(sys.argv[2]).write_text(source, encoding="utf-8")
           PY
           cat > "$RUNNER_TEMP/dinghy-target-audit/s760_app_unity.c" <<EOF

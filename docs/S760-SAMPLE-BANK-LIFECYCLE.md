@@ -122,3 +122,18 @@ Before enabling staging in the app, a dedicated lifecycle must:
 
 Until those gates are met, `s760_sample_bank_stage()` remains host-tested and
 target-compiled infrastructure only. It must not be called from the live app.
+
+### Exact-head CI result for the pre-IRQ hook probe
+
+At branch HEAD `2b82f9f12e8c1475e51358569d7607daf242242f`, the corrected PI32v2
+compile workflow passed: [run 51946863871](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51946863871).
+The host suite, deterministic benchmark and ASan/UBSan also passed:
+[run 51946863961](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51946863961).
+The first failed attempt at parent `ff69f64ba295da23355587f275dedeb55af2df64`
+was caused by the generated unity wrapper missing its `<stdint.h>` include;
+that wrapper include was added and the rerun passed.
+
+The next workflow hardening adds a source-order assertion over the exact
+pinned platform source: audio init, TIMER5 start, S-760 pre-IRQ hook, global
+IRQ enable, then `app_main()`. This is a compile-time/source-order gate only;
+it does not execute the hook or prove DMA quiescence on hardware.
