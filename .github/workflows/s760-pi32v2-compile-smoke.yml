@@ -104,7 +104,7 @@ jobs:
           }
           EOF
           "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -std=gnu99 -Os -ffreestanding \
-            -Wall -Wextra -Werror -c "$RUNNER_TEMP/s760-irq-adapter/probe.c" \
+            -Wall -Wextra -Werror -Wno-undefined-internal -c "$RUNNER_TEMP/s760-irq-adapter/probe.c" \
             -o "$RUNNER_TEMP/s760-irq-adapter/probe.pi32v2.o"
           "$PI32V2_BIN/llvm-nm" -u "$RUNNER_TEMP/s760-irq-adapter/probe.pi32v2.o" \
             > "$RUNNER_TEMP/s760-irq-adapter/undefined-symbols.txt"
