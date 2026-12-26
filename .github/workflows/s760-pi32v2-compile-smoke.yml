@@ -8,6 +8,10 @@ on:
       - "firmware/common/s760_pcm.c"
       - "firmware/common/s760_pcm.h"
       - "tests/s760_midi_queue_target_probe.c"
+      - "tests/s760_format_test.c"
+      - "tests/run_s760_pcm_tests.sh"
+      - "firmware/fm1/s760_fm1_app.c"
+      - "firmware/fm1/s760_format.h"
       - ".github/workflows/s760-pi32v2-compile-smoke.yml"
   pull_request:
     branches:
@@ -100,12 +104,6 @@ jobs:
           echo "Compiled exact pinned Dinghy source and ISR wrappers; no full link or hardware claim."
           # Compile the actual S-760 app against the pinned upstream platform in a generated unity wrapper.
           # Minimal headers declare only standard-library calls; this remains compile-only, not a libc link.
-          cat > "$RUNNER_TEMP/target-headers/stdio.h" <<'EOF'
-          #ifndef S760_TARGET_STDIO_H
-          #define S760_TARGET_STDIO_H
-          int snprintf(char *buffer, __SIZE_TYPE__ size, const char *format, ...);
-          #endif
-          EOF
           cat > "$RUNNER_TEMP/target-headers/string.h" <<'EOF'
           #ifndef S760_TARGET_STRING_H
           #define S760_TARGET_STRING_H
@@ -131,6 +129,14 @@ jobs:
             > "$RUNNER_TEMP/dinghy-target-audit/s760-app-platform.pi32v2.disasm"
           test -s "$RUNNER_TEMP/dinghy-target-audit/s760-app-platform.pi32v2.disasm"
           echo "Compiled S-760 app against pinned Dinghy platform; unresolved symbols are reported separately, no full link claim."
+          echo "S-760 app unresolved symbols:"
+          cat "$RUNNER_TEMP/dinghy-target-audit/s760-app-undefined-symbols.txt"
+          if grep -qE "snprintf|__u?divdi3|__u?moddi3|__atomic|__sync" "$RUNNER_TEMP/dinghy-target-audit/s760-app-undefined-symbols.txt"; then
+            echo "Unexpected libc/64-bit arithmetic/atomic helper in S-760 app object" >&2
+            exit 1
+          fi
+          echo "No snprintf, 64-bit divide/modulo or atomic runtime helper in S-760 app object."
+
       - name: Upload object audit evidence
         if: always()
         uses: actions/upload-artifact@v4
