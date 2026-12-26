@@ -9,6 +9,9 @@ static uint32_t next_note_edges;
 static uint32_t midi_count;
 static struct { uint8_t status, d1, d2; } midi_in_events[64];
 static uint32_t midi_in_read, midi_in_write;
+static uint32_t midi_in_drops, midi_usb_held;
+#define DINGHY_MIDI_MQ 64u
+#define DINGHY_EP1_ROOM 24u
 static struct { uint8_t status, d1, d2; } midi_events[64];
 
 #define RGB(r,g,b) ((uint16_t)((((uint16_t)(r) & 31u) << 11) | (((uint16_t)(g) & 63u) << 5) | ((uint16_t)(b) & 31u)))
@@ -81,6 +84,7 @@ static void reset_fixture(void)
     next_note_edges = 0u;
     midi_count = 0u;
     midi_in_read = midi_in_write = 0u;
+    midi_in_drops = midi_usb_held = 0u;
     s760_drawing = 0u;
     screen_dirty = 0u;
     midi_rx_seen = 0u;
@@ -230,6 +234,70 @@ static void test_lcd_idle_drains_full_sustained_midi_burst(void)
     assert(screen_dirty == 1u);
 }
 
+
+/* Test-only producer model transcribed from pinned Dinghy 0.6.1:
+ * usb.c MQ=64, EP1_ROOM=16+8, and midi_uart.c drops TRS messages only
+ * when the shared ring is full. This is not a link of the GPL platform code. */
+static uint32_t midi_queue_used(void)
+{
+    return midi_in_write - midi_in_read;
+}
+static int dinghy_mock_usb_ep1_take(uint32_t packet_events)
+{
+    if (DINGHY_MIDI_MQ - midi_queue_used() < DINGHY_EP1_ROOM) {
+        ++midi_usb_held; /* EP1 remains pending / host is NAKed */
+        return 0;
+    }
+    while (packet_events--) midi_queue_push(0x90u, 60u, 100u);
+    return 1;
+}
+static int dinghy_mock_trs_push(uint8_t status, uint8_t note)
+{
+    if (midi_queue_used() >= DINGHY_MIDI_MQ) {
+        ++midi_in_drops;
+        return 0;
+    }
+    midi_queue_push(status, note, 100u);
+    return 1;
+}
+static void test_dinghy_queue_pressure_usb_backpressure_and_trs_drop(void)
+{
+    uint32_t i;
+    reset_fixture();
+
+    /* At 40 queued events exactly 24 slots remain: one 16-event USB packet
+     * is accepted, leaving the eight slots reserved for the TRS producer. */
+    for (i = 0u; i < 40u; ++i)
+        assert(dinghy_mock_trs_push(0x90u, (uint8_t)(40u + (i % 40u))));
+    assert(midi_queue_used() == 40u);
+    assert(dinghy_mock_usb_ep1_take(16u) == 1);
+    assert(midi_queue_used() == 56u);
+
+    /* A second USB packet is held, not consumed, while fewer than 24 slots
+     * remain. The TRS producer can still use the reserved eight slots. */
+    assert(dinghy_mock_usb_ep1_take(16u) == 0);
+    assert(midi_usb_held == 1u);
+    assert(midi_queue_used() == 56u);
+    for (i = 0u; i < 8u; ++i)
+        assert(dinghy_mock_trs_push(0x80u, (uint8_t)(40u + i)));
+    assert(midi_queue_used() == 64u);
+
+    /* TRS has no USB NAK/backpressure path: a ninth event at full capacity
+     * increments the producer drop counter. */
+    assert(dinghy_mock_trs_push(0x80u, 99u) == 0);
+    assert(midi_in_drops == 1u);
+    assert(midi_queue_used() == 64u);
+
+    /* The app's LCD_IDLE callback drains the shared queue. The held USB
+     * packet can then be retried and accepted after capacity is restored. */
+    s760_drawing = 1u;
+    s760_lcd_idle();
+    s760_drawing = 0u;
+    assert(midi_queue_used() == 0u);
+    assert(dinghy_mock_usb_ep1_take(16u) == 1);
+    assert(midi_queue_used() == 16u);
+}
+
 int main(void)
 {
     test_normal_press_and_release();
@@ -240,6 +308,7 @@ int main(void)
     test_backup_stop_releases_all_active_notes();
     test_lcd_idle_services_midi_only_during_s760_redraw();
     test_lcd_idle_drains_full_sustained_midi_burst();
+    test_dinghy_queue_pressure_usb_backpressure_and_trs_drop();
     puts("S-760 app key integration tests: PASS");
     return 0;
 }
