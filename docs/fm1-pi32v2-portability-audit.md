@@ -358,3 +358,26 @@ Added `test_dinghy_queue_indices_wrap_uint32()` to the host app integration suit
 This checks the test model's unsigned counter-difference arithmetic and modulo-64 slot reuse across a `uint32_t` rollover. It does **not** establish the real Dinghy implementation's atomicity, ISR interleavings, memory ordering, or behaviour under physical USB/TRS traffic. No upstream GPL platform code is copied or compiled by this fixture.
 
 The exact-head CI result is pending at the time of this documentation update; record the run and result only after GitHub Actions completes.
+
+
+### Follow-up: producer refill during queue drain (26 Dec 2026)
+
+Added `test_dinghy_queue_producer_refills_during_drain()` to the host app integration fixture. It seeds 60 queued events, injects four deterministic producer events after successive consumer pops, and verifies that the drain loop consumes the refilled queue to empty.
+
+Exact tested commit: `272debdf2a912ed564f63dc53bd338687306f95a`.
+
+- push run [51875154244](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51875154244): success;
+- pull-request run [51875161676](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51875161676): success;
+- both runs passed strict C99 tests, deterministic host benchmark, and ASan/UBSan.
+
+**Evidence boundary:** producer injection is deterministic and serialized inside the host mock `midi_get()`. It checks that the app's drain loop continues while the mocked queue is refilled; it does not simulate simultaneous ISR execution, prove atomicity or memory ordering, or validate physical USB/TRS traffic.
+
+The pinned Dinghy 0.6.1 source audit was extended one step further. `platform.c` defines `RING_PUBLISH()` as an empty inline-assembly compiler memory clobber, and the shared queue indices `mi_w` / `mi_r` are declared `volatile uint32_t`. USB and TRS enqueue paths write the slot, execute `RING_PUBLISH()`, then increment `mi_w`; `midi_get()` reads the slot and increments `mi_r`. This is a source observation, not yet a complete concurrency proof. The remaining audit must establish the actual producer execution contexts and interrupt priorities, whether multiple producers can interleave, and the PI32v2 compiler's generated accesses/order. Do not equate the compiler barrier with a hardware fence or a general multi-producer lock-free guarantee.
+
+Upstream source inspected (GPL-3.0-only; not copied):
+- `platform.c`: `RING_PUBLISH`, `midi_get`;
+- `usb.c`: USB producer, `MQ=64`, `EP1_ROOM=24`;
+- `midi_uart.c`: TRS producer and drop path;
+- `docs/API.md`: application drain and LCD_IDLE contract.
+
+No platform code was copied or vendored, no licence decision was made, and no firmware was flashed.
