@@ -478,3 +478,8 @@ The emitted queue-probe assembly shows:
 This is evidence of how the pinned compiler lowers this isolated access pattern. It does **not** establish that the real Dinghy translation unit has identical code generation, that aligned 32-bit accesses are single-copy atomic on the silicon, that same-priority TIMER5 cannot re-enter, or that the empty compiler barrier is a hardware memory fence. The source-level SPSC topology and the TIMER5-over-ALNK0 nesting design remain as previously documented; exact hardware priority semantics and actual platform-object disassembly remain open.
 
 No Dinghy source was copied or vendored. No licence decision, firmware flash or merge was made.
+
+
+### Source-comment consistency note
+
+The pinned `usb.c` file-level prologue says the MIDI input ring is drained by the audio ISR and the MIDI output ring is filled by the audio ISR. The inspected implementation/call sites do not match that first half of the comment: `platform.c:midi_get()` advances `mi_r`, and the S-760 app calls it from its main-loop drain (also synchronously through `LCD_IDLE` during redraw). `platform.c:midi_send()` is explicitly main-loop-only, while `usb.c:midi_out_event()` is documented as the audio-ISR producer for the separate output ring. Treat the prologue's MIDI-input consumer description as stale; use the function bodies and call sites for the SPSC direction. No upstream source was changed.
