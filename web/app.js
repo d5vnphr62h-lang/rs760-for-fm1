@@ -1,5 +1,6 @@
 import { BrowserSampleEngine, keyboardNotes, noteName } from './s760-web-engine.js';
 import { loadS760ObjectGraph, resolveSampleForNote, sampleWavFilename } from './s760-object-graph.js';
+import { importWavFiles as processWavFiles, takeSelectedFiles } from './s760-wav-import.js';
 
 const $ = id => document.getElementById(id);
 const engine = new BrowserSampleEngine();
@@ -7,6 +8,10 @@ const keyboard = $('keyboard');
 const wavFile = $('wavFile');
 const graphFile = $('wavBank');
 let sampleInfo = null;
+// true: keys play the single imported WAV; choosing a Volume/Performance/Part or importing a bank returns to the graph.
+let auditionMode = false;
+const heldKeys = new Map();
+let wavImportGeneration = 0;
 let activePage = 'performance';
 let objectGraph = null;
 let selectedVolume = 0;
@@ -62,7 +67,9 @@ function fitStage() {
 }
 function setMessage(message) {
   $('mainMessage').textContent = message;
+  $('patchMessage').textContent = message;
   $('partialMessage').textContent = message;
+  $('samplePageMessage').textContent = message;
   $('footerStatus').textContent = message;
 }
 function setAudioState(active) {
@@ -122,6 +129,9 @@ async function initializeObjectGraph() {
   } catch (error) {
     $('graphStatus').textContent = `GRAPH UNAVAILABLE: ${error.message}`;
     $('mainMessage').textContent = 'CD-ROM INDEX UNAVAILABLE · CHECK DISK PAGE';
+    $('patchMessage').textContent = 'CD-ROM INDEX UNAVAILABLE · CHECK DISK PAGE';
+    $('partialMessage').textContent = 'CD-ROM INDEX UNAVAILABLE · CHECK DISK PAGE';
+    $('samplePageMessage').textContent = 'CD-ROM INDEX UNAVAILABLE · CHECK DISK PAGE';
     $('footerStatus').textContent = 'INDEX ERROR';
   }
 }
@@ -146,10 +156,14 @@ function renderKeyboard() {
       event.preventDefault();
       key.setPointerCapture?.(event.pointerId);
       key.classList.add('active');
+      const press = Symbol();
+      heldKeys.set(item.note, press);
+      const released = () => heldKeys.get(item.note) !== press;
       try {
         await engine.ensureAudio();
         setAudioState(true);
-        if (objectGraph) {
+        if (released()) return;
+        if (objectGraph && !auditionMode) {
           const resolved = resolveKeyboardSample(item.note);
           if (!resolved?.sample) {
             setMessage(resolved?.partial ? `NO SAMPLE ASSIGNED · ${resolved.partial.name}` : 'NO PARTIAL ASSIGNED FOR THIS KEY');
@@ -166,6 +180,7 @@ function renderKeyboard() {
             setMessage(`IMPORT ${sampleWavFilename(resolved.sample, resolved.sampleIndex)}`);
             return;
           }
+          if (released()) return;
           engine.noteOn(item.note, 100, buffer, engine.rootKey);
           $('partialMessage').textContent = `${resolved.partial.name} · ${resolved.sample.name}`;
         } else if (engine.buffer) {
@@ -180,12 +195,13 @@ function renderKeyboard() {
     const release = event => {
       if (key.hasPointerCapture?.(event.pointerId)) key.releasePointerCapture(event.pointerId);
       key.classList.remove('active');
+      heldKeys.delete(item.note);
       engine.noteOff(item.note);
       window.setTimeout(updateVoiceCount, 120);
     };
     key.addEventListener('pointerup', release);
     key.addEventListener('pointercancel', release);
-    key.addEventListener('lostpointercapture', () => { key.classList.remove('active'); engine.noteOff(item.note); });
+    key.addEventListener('lostpointercapture', () => { key.classList.remove('active'); heldKeys.delete(item.note); engine.noteOff(item.note); });
     keyboard.append(key);
   }
 }
@@ -195,61 +211,69 @@ function showPage(mode) {
   document.querySelectorAll('.mode-button').forEach(button => button.classList.toggle('active', button.dataset.mode === mode));
   $('modeLabel').textContent = ({ performance:'PERFORMANCE PLAY', patch:'PATCH EDIT', partial:'PARTIAL EDIT', sample:'SAMPLE EDIT', disk:'DISK / VOLUME', system:'SYSTEM' })[mode];
 }
-async function importWavFiles(files) {
-  if (!files?.length) return;
-  const list = [...files];
-  let mapped = 0;
-  const unmatched = [];
-  const auditionFiles = [];
-  for (const file of list) {
-    if (!/\.wav$/i.test(file.name) && file.type !== 'audio/wav' && file.type !== 'audio/x-wav') {
-      unmatched.push(file.name);
-      continue;
-    }
-    const sampleIndex = objectGraph?.samples.findIndex((sample, index) =>
-      sampleWavFilename(sample, index).toLowerCase() === file.name.toLowerCase()) ?? -1;
-    if (sampleIndex >= 0) {
-      sampleBank.set(sampleIndex, file);
-      decodedSampleBank.delete(sampleIndex);
-      mapped++;
-    } else {
-      auditionFiles.push(file);
-      unmatched.push(file.name);
-    }
-    $('graphStatus').textContent = `INDEXING FILES · ${mapped} MAPPED · ${unmatched.length} UNMATCHED`;
+function renderWavImportState(state) {
+  const message = state.message || '';
+  $('mainMessage').textContent = message;
+  $('patchMessage').textContent = message;
+  $('partialMessage').textContent = message;
+  $('samplePageMessage').textContent = message;
+  $('footerStatus').textContent = message;
+  $('graphStatus').textContent = message;
+  if (state.status === 'reading' || state.status === 'decoding') {
+    $('sampleStatus').textContent = 'WAV IMPORT IN PROGRESS';
+  } else if (state.status === 'audition-ready') {
+    sampleInfo = state.info;
+    auditionMode = true;
+    $('sampleName').textContent = state.info.name.toUpperCase().slice(0, 28);
+    $('sampleChannels').textContent = String(state.info.channels);
+    $('sampleRate').textContent = state.info.sampleRate + ' HZ';
+    $('sampleFrames').textContent = state.info.frames.toLocaleString();
+    $('sampleDuration').textContent = state.info.duration.toFixed(2) + ' S';
+    $('sampleStatus').textContent = 'AUDITION WAV READY';
+    $('graphStatus').textContent = 'WAV DECODED · ' + (state.file.size / 1048576).toFixed(2) + ' MB · AUDITION ONLY';
+    $('mainMessage').textContent = 'SINGLE WAV READY · PRESS A MUSICAL KEY';
+    $('partialMessage').textContent = 'SINGLE WAV AUDITION';
+    $('samplePageMessage').textContent = 'AUDITION WAV READY';
+    $('footerStatus').textContent = 'WAV READY';
+    setAudioState(true);
+    showPage('performance');
+  } else if (state.status === 'bank-ready') {
+    auditionMode = false;
+    $('sampleStatus').textContent = 'SAMPLE BANK · ' + state.mappedTotal + ' / ' + (objectGraph?.samples.length || '?') + ' FILES MAPPED';
+    $('sampleName').textContent = 'BANK FILES INDEXED';
+    $('sampleChannels').textContent = 'LAZY';
+    $('sampleRate').textContent = 'ON KEY';
+    $('sampleFrames').textContent = '—';
+    $('sampleDuration').textContent = '—';
+    $('graphStatus').textContent = state.message;
+    $('mainMessage').textContent = state.message;
+    $('partialMessage').textContent = state.message;
+    $('samplePageMessage').textContent = state.message;
+    $('footerStatus').textContent = state.mappedTotal + ' FILES READY';
+    if (state.mappedTotal) showPage('performance');
+  } else if (state.status === 'error') {
+    $('sampleStatus').textContent = 'WAV IMPORT ERROR';
+    $('mainMessage').textContent = 'WAV LOAD FAILED · ' + message;
+    $('partialMessage').textContent = 'WAV LOAD FAILED · ' + message;
+    $('samplePageMessage').textContent = 'WAV LOAD FAILED · ' + message;
+    $('footerStatus').textContent = 'WAV LOAD ERROR';
+    $('graphStatus').textContent = 'WAV LOAD FAILED · ' + message;
   }
-  if (auditionFiles.length === 1 && mapped === 0) {
-    try {
-      const file = auditionFiles[0];
-      const buffer = await engine.decodeSample(await file.arrayBuffer());
-      engine.buffer = buffer;
-      sampleInfo = { duration: buffer.duration, sampleRate: buffer.sampleRate, frames: buffer.length, channels: buffer.numberOfChannels, name: file.name };
-      $('sampleName').textContent = file.name.toUpperCase().slice(0, 28);
-      $('sampleChannels').textContent = String(sampleInfo.channels);
-      $('sampleRate').textContent = `${sampleInfo.sampleRate} HZ`;
-      $('sampleFrames').textContent = sampleInfo.frames.toLocaleString();
-      $('sampleDuration').textContent = `${sampleInfo.duration.toFixed(2)} S`;
-      $('sampleStatus').textContent = 'AUDITION WAV READY';
-      $('graphStatus').textContent = `WAV DECODED · ${(file.size / 1048576).toFixed(2)} MB · AUDITION ONLY`;
-      $('mainMessage').textContent = 'SINGLE WAV READY · PRESS A MUSICAL KEY';
-      setAudioState(true);
-      showPage('performance');
-      return;
-    } catch (error) {
-      $('graphStatus').textContent = `WAV DECODE FAILED · ${error.message}`;
-      return;
-    }
-  }
-  $('sampleStatus').textContent = `SAMPLE BANK · ${sampleBank.size} / ${objectGraph?.samples.length || '?'} FILES MAPPED`;
-  $('sampleName').textContent = sampleBank.size ? 'BANK FILES INDEXED' : 'NO SAMPLE';
-  $('sampleChannels').textContent = 'LAZY';
-  $('sampleRate').textContent = 'ON KEY';
-  $('sampleFrames').textContent = '—';
-  $('sampleDuration').textContent = '—';
-  $('graphStatus').textContent = `${mapped} WAV FILE(S) MAPPED · DECODED ON FIRST KEY PRESS${unmatched.length ? ` · ${unmatched.length} UNMATCHED` : ''}`;
-  $('mainMessage').textContent = sampleBank.size ? 'SAMPLE FILES READY · FIRST NOTE DECODES PCM' : 'NO MATCHING WAV FILES · CHECK FILENAMES';
-  $('footerStatus').textContent = sampleBank.size ? `${sampleBank.size} FILES READY` : 'NO PCM FILES MAPPED';
-  if (sampleBank.size) showPage('performance');
+}
+async function handleWavFiles(files) {
+  const generation = ++wavImportGeneration;
+  await processWavFiles(files, {
+    isCurrent: () => generation === wavImportGeneration,
+    engine,
+    objectGraph,
+    sampleBank,
+    decodedSampleBank,
+    onState: renderWavImportState,
+  });
+}
+function onWavFileChange(event) {
+  const files = takeSelectedFiles(event.currentTarget);
+  void handleWavFiles(files);
 }
 fitStage();
 const scheduleStageFit = () => window.requestAnimationFrame(fitStage);
@@ -261,29 +285,31 @@ window.visualViewport?.addEventListener('scroll', scheduleStageFit, { passive: t
 // Render the musical keys before wiring optional controls. A missing optional
 // control must never prevent the FM-1 keyboard from being constructed.
 renderKeyboard();
-$('loadButton').addEventListener('click', () => wavFile.click());
+$('loadButton').addEventListener('click', () => { wavFile.value = ''; wavFile.click(); });
 const legacyImportButton = $('importFromDisk');
-if (legacyImportButton) legacyImportButton.addEventListener('click', () => graphFile.click());
-$('importBankButton').addEventListener('click', () => graphFile.click());
-wavFile.addEventListener('change', event => importWavFiles(event.target.files));
-graphFile.addEventListener('change', event => importWavFiles(event.target.files));
+if (legacyImportButton) legacyImportButton.addEventListener('click', () => { graphFile.value = ''; graphFile.click(); });
+$('importBankButton').addEventListener('click', () => { graphFile.value = ''; graphFile.click(); });
+wavFile.addEventListener('change', onWavFileChange);
+graphFile.addEventListener('change', onWavFileChange);
 $('volumeSelect').addEventListener('change', event => {
+  auditionMode = false;
   selectedVolume = Number(event.target.value);
   selectedPerformance = objectGraph.volumes[selectedVolume].performances[0] ?? 0;
   selectedPart = objectGraph.performances[selectedPerformance]?.parts[0]?.[0] ?? 1;
   renderGraphSelectors();
 });
 $('performanceSelect').addEventListener('change', event => {
+  auditionMode = false;
   selectedPerformance = Number(event.target.value);
   selectedPart = objectGraph.performances[selectedPerformance]?.parts[0]?.[0] ?? 1;
   renderGraphSelectors();
 });
-$('partSelect').addEventListener('change', event => { selectedPart = Number(event.target.value); renderGraphSelectors(); });
+$('partSelect').addEventListener('change', event => { auditionMode = false; selectedPart = Number(event.target.value); renderGraphSelectors(); });
 $('audioButton').addEventListener('click', async () => {
   try { await engine.ensureAudio(); setAudioState(true); $('audioButton').textContent = 'AUDIO ENABLED'; }
   catch (error) { setMessage(error.message); }
 });
-$('stopButton').addEventListener('click', () => { engine.stopAll(); updateVoiceCount(); document.querySelectorAll('.key.active').forEach(key => key.classList.remove('active')); });
+$('stopButton').addEventListener('click', () => { heldKeys.clear(); engine.stopAll(); updateVoiceCount(); document.querySelectorAll('.key.active').forEach(key => key.classList.remove('active')); });
 $('rootKey').addEventListener('input', event => {
   engine.rootKey = Number(event.target.value);
   $('rootValue').textContent = noteName(engine.rootKey);
