@@ -128,6 +128,31 @@ jobs:
             exit 1
           fi
           echo "No snprintf, 64-bit divide/modulo or atomic runtime helper in S-760 app object."
+          # Link the real app object with Dinghy startup/vector objects and its pinned linker script.
+          "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -c "$upstream/firmware/crt0.S" \
+            -o "$RUNNER_TEMP/dinghy-target-audit/crt0.pi32v2.o"
+          "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -c "$upstream/firmware/hal/fm1_vec.S" \
+            -o "$RUNNER_TEMP/dinghy-target-audit/fm1_vec.pi32v2.o"
+          "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -nostdlib \
+            -Wl,--gc-sections -Wl,-e,_start -Wl,-T,"$upstream/firmware/app.ld" \
+            -Wl,-Map,"$RUNNER_TEMP/dinghy-target-audit/s760-app-platform.map" \
+            "$RUNNER_TEMP/dinghy-target-audit/crt0.pi32v2.o" \
+            "$RUNNER_TEMP/dinghy-target-audit/fm1_vec.pi32v2.o" \
+            "$RUNNER_TEMP/dinghy-target-audit/fm1_isr.pi32v2.o" \
+            "$RUNNER_TEMP/dinghy-target-audit/s760-app-platform.pi32v2.o" \
+            -o "$RUNNER_TEMP/dinghy-target-audit/s760-app-platform.pi32v2.elf"
+          "$PI32V2_BIN/llvm-nm" -u "$RUNNER_TEMP/dinghy-target-audit/s760-app-platform.pi32v2.elf" \
+            > "$RUNNER_TEMP/dinghy-target-audit/linked-undefined-symbols.txt"
+          if test -s "$RUNNER_TEMP/dinghy-target-audit/linked-undefined-symbols.txt"; then
+            cat "$RUNNER_TEMP/dinghy-target-audit/linked-undefined-symbols.txt"
+            echo "Linked S-760 app still has undefined symbols" >&2
+            exit 1
+          fi
+          "$PI32V2_BIN/pi32v2-objdump" -h "$RUNNER_TEMP/dinghy-target-audit/s760-app-platform.pi32v2.elf" \
+            > "$RUNNER_TEMP/dinghy-target-audit/linked-sections.txt"
+          "$PI32V2_BIN/llvm-nm" -n "$RUNNER_TEMP/dinghy-target-audit/s760-app-platform.pi32v2.elf" \
+            > "$RUNNER_TEMP/dinghy-target-audit/linked-symbols.txt"
+          echo "S-760 app ELF linked; section and linker-map evidence retained."
 
       - name: Upload object audit evidence
         if: always()
