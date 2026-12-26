@@ -78,3 +78,47 @@ initialize the bank/runtime objects.
 - Integrate the runtime into `app_audio()` only after ISR timing, stack use,
   buffer ownership and real-device audio continuity are measured.
 
+
+## Pre-IRQ hook and DMA lifecycle audit — 26 Dec 2026
+
+The pinned Dinghy startup order is now checked against the exact source:
+`fm1_audio_init()`, `usb_start()`, `fm1_timer5_start()`, then
+`fm1_irq_enable_all()`, followed by `app_main()`. Because
+`fm1_audio_init()` attaches ALNK0 and starts the audio peripheral before
+global IRQ enable, the interval immediately before `fm1_irq_enable_all()`
+is the only straightforward application-owned pre-IRQ initialization point.
+
+The PI32v2 workflow now creates a temporary copy of the pinned Dinghy
+`platform.c` and injects `S760_PRE_IRQ_INIT()` exactly once directly
+before global IRQ enable. A generated S-760 unity wrapper defines a no-op
+audit marker for this hook and compiles the resulting app/platform translation
+unit. The workflow fails if the insertion anchor is missing or duplicated.
+The upstream source is not changed in the repository and is not vendored.
+
+This proves only that the proposed hook location and call compile against the
+pinned source. The hook currently increments an audit marker; it does not
+initialize the runtime or sample bank, and the normal linked ELF probe remains
+separate. No playback integration is claimed.
+
+### DMA stop/restart finding
+
+Pinned `fm1_audio_stop()` only clears `FM1_ALNK_CON0` bit `0x800` (DMA enable).
+There is no matching resume helper. `fm1_audio_init()` reconfigures the codec,
+ALNK0 registers, DMA address/length and interrupt attachment; it is not a
+documented lightweight resume operation. The audio ISR also maintains the
+`in_audio` state and acknowledges half-buffer events. Therefore a future
+import lifecycle must not treat `fm1_audio_stop()` as a complete stop/restart
+contract.
+
+Before enabling staging in the app, a dedicated lifecycle must:
+- exclude the ALNK0 ISR while stopping DMA and changing ownership;
+- establish that DMA is actually quiescent before any flash read;
+- define whether restart re-runs full `fm1_audio_init()` or uses a separately
+  verified register-level resume sequence;
+- clear/ack stale pending half-buffer state and ensure both halves are valid
+  before IRQ delivery resumes;
+- restore IRQ state without accidentally enabling unrelated interrupt sources;
+- verify repeated stop/start and interrupted import on physical hardware.
+
+Until those gates are met, `s760_sample_bank_stage()` remains host-tested and
+target-compiled infrastructure only. It must not be called from the live app.

@@ -225,20 +225,41 @@ jobs:
           test -s "$RUNNER_TEMP/dinghy-target-audit/s760-slot-loader-probe.pi32v2.disasm"
           echo "Compiled S-760 Dinghy slot loader adapter against pinned platform source."
           echo "Compiled exact pinned Dinghy source and ISR wrappers; application ELF link follows."
-          # Compile the actual S-760 app against the pinned upstream platform in a generated unity wrapper.
-          # Minimal headers declare only standard-library calls; this remains compile-only, not a libc link.
+          # Compile the actual S-760 app against a temporary copy of pinned Dinghy.
+          # Inject a fork-specific hook immediately before global IRQ enable. The upstream
+          # repository is not modified or vendored; this is a CI-only integration probe.
+          python3 - "$upstream/firmware/src/platform.c" "$RUNNER_TEMP/dinghy-target-audit/platform-s760-preirq.c" <<'PY'
+          import pathlib, sys
+          source = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
+          needle = "    fm1_irq_enable_all();" 
+          if source.count(needle) != 1:
+              raise SystemExit(f"expected exactly one global IRQ-enable site, found {source.count(needle)}")
+          source = source.replace(needle, "    S760_PRE_IRQ_INIT();\n" + needle, 1)
+          pathlib.Path(sys.argv[2]).write_text(source, encoding="utf-8")
+          PY
           cat > "$RUNNER_TEMP/dinghy-target-audit/s760_app_unity.c" <<EOF
           #define STORE_MAGIC 0x30363753u /* S760: match tools/s760_sample_pack.py */
           static void s760_lcd_idle(void);
+          static void s760_pre_irq_init(void);
+          static volatile uint32_t s760_pre_irq_init_calls;
           #define LCD_IDLE() s760_lcd_idle()
-          #include "$upstream/firmware/src/platform.c"
+          #define S760_PRE_IRQ_INIT() s760_pre_irq_init()
+          #include "$RUNNER_TEMP/dinghy-target-audit/platform-s760-preirq.c"
           #include "$GITHUB_WORKSPACE/firmware/fm1/s760_fm1_app.c"
+          __attribute__((used, noinline))
+          static void s760_pre_irq_init(void)
+          {
+              ++s760_pre_irq_init_calls;
+          }
           EOF
           "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -std=gnu99 -Os -ffunction-sections -fno-builtin \
             -Wall -Wno-unused-function -I"$RUNNER_TEMP/target-headers" \
             -I"$upstream/firmware/hal" -I"$upstream/firmware/src" -I"$upstream/firmware/gen" \
             -c "$RUNNER_TEMP/dinghy-target-audit/s760_app_unity.c" \
             -o "$RUNNER_TEMP/dinghy-target-audit/s760-app-platform.pi32v2.o"
+          "$PI32V2_BIN/llvm-nm" "$RUNNER_TEMP/dinghy-target-audit/s760-app-platform.pi32v2.o" \
+            | grep -q "s760_pre_irq_init"
+          echo "S-760 pre-IRQ hook insertion compiled against pinned Dinghy; hook is a no-op audit marker only."
           "$PI32V2_BIN/llvm-nm" -u "$RUNNER_TEMP/dinghy-target-audit/s760-app-platform.pi32v2.o" \
             > "$RUNNER_TEMP/dinghy-target-audit/s760-app-undefined-symbols.txt"
           cat > "$RUNNER_TEMP/dinghy-target-audit/s760_app_link_probe_unity.c" <<EOF
