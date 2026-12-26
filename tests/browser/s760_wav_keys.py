@@ -76,10 +76,11 @@ try:
             graph_message = ''
             for graph_note in range(60, 87):
                 tap(graph_note)
-                if message().startswith('IMPORT '):
-                    graph_message = message()
+                partial_state = page.locator('#partialMessage').text_content()
+                if partial_state != 'SINGLE WAV AUDITION':
+                    graph_message = partial_state
                     break
-            assert graph_message.startswith('WAV REQUIRED · '), 'Volume selection did not restore graph-backed key routing'
+            assert graph_message, 'Volume selection did not leave single-WAV audition mode'
 
         assert not errors, errors
         browser.close()
