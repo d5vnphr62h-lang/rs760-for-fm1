@@ -8,7 +8,7 @@ export function takeSelectedFiles(input) {
 
 export function isSupportedWavFile(file) {
   if (!file || typeof file.name !== 'string') return false;
-  const nameMatches = /\\.wav$/i.test(file.name);
+  const nameMatches = /\.wav$/i.test(file.name);
   const type = String(file.type || '').toLowerCase();
   return nameMatches || type === 'audio/wav' || type === 'audio/x-wav';
 }
