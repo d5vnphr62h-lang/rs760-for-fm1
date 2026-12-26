@@ -21,14 +21,15 @@ int s760_sample_page_parse(const uint8_t *payload,
                            s760_pcm_sample_t *sample,
                            s760_sample_page_info_t *info)
 {
-    s760_pcm_sample_t parsed;
+    s760_pcm_sample_t parsed = {0};
     s760_sample_page_info_t metadata;
     uint16_t sample_index, flags;
     uint32_t rate, frames, pcm_bytes, frame_limit;
     const uint8_t *pcm_bytes_ptr;
 
     if (payload == NULL || sample == NULL ||
-        payload_length < S760_SAMPLE_PAGE_HEADER_BYTES)
+        payload_length < S760_SAMPLE_PAGE_HEADER_BYTES ||
+        payload_length > S760_SAMPLE_PAGE_MAX_PAYLOAD_BYTES)
         return -1;
 
     if (payload[0] != 'S' || payload[1] != '7' ||
@@ -45,7 +46,8 @@ int s760_sample_page_parse(const uint8_t *payload,
 
     if (sample_index != expected_sample_index || rate == 0u || frames == 0u ||
         payload[16] > 127u || flags != S760_SAMPLE_PAGE_FLAGS_V1 ||
-        frames > UINT32_MAX / 2u || pcm_bytes != frames * 2u ||
+        frames > UINT32_MAX / 256u || frames > UINT32_MAX / 2u ||
+        pcm_bytes != frames * 2u ||
         pcm_bytes != payload_length - S760_SAMPLE_PAGE_HEADER_BYTES)
         return -1;
 
