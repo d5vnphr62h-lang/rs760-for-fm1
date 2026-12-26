@@ -308,6 +308,7 @@ test('B14 same WAV file can be selected again after the input is reset', async (
   try {
     const input = page.locator('#wavFile');
     assert.equal(await input.inputValue(), '', 'change handler must clear the file input after capturing FileList');
+    await page.evaluate(() => { document.querySelector('#sampleStatus').textContent = 'RESELECT TEST PENDING'; });
     await input.setInputFiles({
       name: 'browser-integration-fixture.wav',
       mimeType: 'audio/wav',
