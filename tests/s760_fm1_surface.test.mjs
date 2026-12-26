@@ -26,7 +26,7 @@ test('the chassis uses the proven FM1UNE rotate-and-scale viewport transform', a
   assert.match(app, /visual\?\.width/);
   assert.match(app, /viewport\.dataset\.orientation/);
   assert.match(css, /#viewport\{position:fixed;inset:0/);
-  assert.match(css, /#stage\{position:relative;left:auto;top:auto;width:1200px;height:675px;margin:0/);
+  assert.match(css, /#stage\\{position:absolute;left:50%;top:50%;width:1200px;height:675px;margin:0/);
   assert.match(html, /id="viewport"/);
   assert.doesNotMatch(html, /id="rotate-banner"/);
 });
