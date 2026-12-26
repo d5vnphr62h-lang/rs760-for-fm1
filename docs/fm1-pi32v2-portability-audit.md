@@ -428,3 +428,33 @@ References:
 - https://github.com/zvenson/dinghy/blob/14cda7a85d867d9fce7fdc1359b811866cad360e/firmware/hal/fm1_audio.h
 
 No platform source was copied or vendored. No licence decision, firmware flash or merge was made.
+
+
+## 21. PI32v2 PCM object compile and signed interpolation helper correction (26 Dec 2026)
+
+A pinned PI32v2 LLVM object-compile workflow was added at `.github/workflows/s760-pi32v2-compile-smoke.yml`. It downloads release `pi32v2-23.1.7-2`, verifies SHA-256 `cf889baf870ab959609343ba42bb5141dca731ed4fde96a24d8e8a97258a4257`, compiles the production `firmware/common/s760_pcm.c` for `-mcpu=ac791n -Os`, captures the object and disassembly, and rejects unresolved 64-bit divide/modulo helper references. Because this open toolchain package intentionally has no C library, the compile-only job supplies only a minimal `string.h` declaration for `memset`; this is not a firmware link or a libc implementation.
+
+### First target-object result: real blocker found
+
+The first successful object compilation at workflow run [51876791226](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51876791226) produced an unresolved `__divdi3` reference. The retained disassembly located the call inside `s760_pcm_render`, at the signed Q32 interpolation expression:
+
+`((int64_t)(b - a) * frac) / 4294967296`
+
+Although the divisor is constant, the PI32v2 compiler emitted a 64-bit signed division helper. This was a real object-level portability finding, not a download or compiler setup failure. Earlier attempts failed first because the workflow initially searched only regular files for a toolchain executable symlink, then because the open package has no C library headers; both workflow setup issues were corrected before this result.
+
+### Source correction and regression
+
+- Commit `4502bd6d5d6b11d6d7a37f7715800b98817c5992`: replace the signed Q32 interpolation division with a bounded 64-bit multiply and sign-aware 32-bit shift logic that preserves C signed division's truncation toward zero.
+- Commit `707ec016bf32ca6830db74cb87e14d9a4c20de6e`: add positive and negative half-fraction interpolation regression cases. They verify +2001 × 0.5 becomes +1000 and -2001 × 0.5 becomes -1000, preserving truncation toward zero.
+
+### Exact-head validation
+
+On exact code/test HEAD `707ec016bf32ca6830db74cb87e14d9a4c20de6e`:
+
+- PI32v2 compile/object audit run [51876899875](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51876899875): **SUCCESS**. The production PCM translation unit compiled for AC791N, disassembly was captured, and no unresolved `__divdi3`, `__udivdi3`, `__moddi3` or `__umoddi3` reference remained.
+- Host validation run [51876899920](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51876899920): **SUCCESS** — strict C99 tests, deterministic benchmark, ASan and UBSan.
+- The equivalent push-triggered host run [51876897451](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51876897451) also completed successfully.
+
+**Evidence boundary:** this is a target-architecture compile of one production translation unit plus object-level helper-symbol inspection. It is not a full Dinghy/Felucca firmware build, target link, linker map, RAM/pool/image budget check, runtime execution, ISR timing measurement or hardware test. The compile-only `memset` declaration remains unresolved by design. Queue index/interrupt disassembly has not yet been audited from the actual Dinghy platform translation unit.
+
+No Dinghy source was copied or vendored. No licence decision, firmware flash or merge was made. PR #2 remains Draft/open/unmerged.
