@@ -1,0 +1,158 @@
+# S-760 sample page-cache contract (proposal)
+
+**Status:** Design contract only. Not implemented, host-tested, target-integrated, or hardware-validated. This document extends the proposed S7DR v1 directory format; it does not change S7PG v1, the current slot loader, or existing playback behavior.
+
+## 1. Purpose and boundary
+
+The cache bridges the S7DR directory (immutable sample/page metadata) and a future paged PCM playback engine. It defines ownership, asynchronous loading, validation, publication, voice pinning, eviction, generation replacement, and bounded underrun behavior.
+
+The cache is not a storage driver. Storage reads, decompression (not defined by S7DR v1), CRC calculation, and page publication belong to a main-loop or worker context. The audio callback/ISR must never perform storage I/O, wait for a read, allocate memory, or calculate a page CRC.
+
+S7DR v1 pages are mono PCM16 LE, 1–512 frames, and at most 1024 payload bytes. Cache payload capacity must therefore be at least 1024 bytes per slot for the v1 profile. Cache slot count is deliberately not fixed here: it requires measured RAM budget, simultaneous voice demand, and worst-case storage-latency evidence on the target.
+
+## 2. Required slot state machine
+
+Each slot owns its payload buffer and the following metadata:
+
+- state: EMPTY, LOADING, or READY;
+- directory generation;
+- sample ID and page index;
+- expected payload length and CRC32;
+- load token (monotonically changing, with zero reserved as invalid);
+- pin/reference count;
+- actual validated payload length.
+
+Allowed transitions:
+
+| Current state | Event | Next state | Required behavior |
+|---|---|---|---|
+| EMPTY | Main loop reserves slot | LOADING | Record page key, generation, expected length/CRC, and a fresh token before starting I/O. |
+| LOADING | Matching load completes and length + CRC pass | READY | Copy/own the complete payload, then publish READY as the final operation. |
+| LOADING | Read error, wrong length, or CRC failure | EMPTY | Do not expose partial or corrupt payload; report a bounded load failure. |
+| LOADING | Completion with stale token/generation | unchanged | Discard completion; it must not alter a reused slot. |
+| READY, pin count 0 | Eviction | EMPTY | Invalidate metadata before reusing payload storage. |
+| READY, pin count > 0 | Eviction attempt | READY | Reject eviction. |
+| READY | Voice pins page | READY | Increment pin count and return a stable ownership handle. |
+| READY | Voice releases page | READY | Decrement only when handle token and generation match. |
+
+LOADING slots are never eviction candidates. READY slots with a nonzero pin count are never eviction candidates. A failed or stale completion must never publish READY.
+
+## 3. Page identity and generation
+
+A page key is the tuple (directory_generation, sample_id, page_index). A cache hit is valid only when all three fields match.
+
+Every committed directory/bank receives a nonzero generation token. A load request captures that generation and the slot's load token. Completion is accepted only if both still match. This prevents a delayed storage completion from an old directory from populating a slot now intended for a newer directory.
+
+Directory metadata is immutable for the lifetime of every voice, queued event, prefetch request, or cache operation that references it. A directory replacement must not mutate metadata in place.
+
+Generation wraparound must not create an ABA match. Before reusing a generation value, the owner must prove that no outstanding request, completion, queued event, voice, or cache slot can still carry that value. A wider generation counter is preferred where target cost permits.
+
+## 4. Pinning and voice ownership
+
+A voice pins a page before reading its samples and retains the pin while its playback cursor can address that page. Releasing voices retain pins until their final sample access is complete.
+
+A pin operation must return an ownership handle containing enough information to reject stale releases (at minimum slot identity plus slot/load token and generation). A voice must release exactly the handles it acquired. Pin count overflow and underflow are hard errors; they must not wrap.
+
+A page transition is ordered as follows:
+
+1. Request/prefetch the next page in the main loop.
+2. Wait for the page to become READY.
+3. Acquire its pin/handle.
+4. Switch the voice's page pointer at a safe audio boundary.
+5. Release the previous page handle only after the voice can no longer read it.
+
+The audio callback must not spin waiting for READY. If the next page is not ready, apply the underrun policy in section 7.
+
+## 5. Loading, validation, and publication
+
+The main loop owns slot allocation and load-state mutation. A storage completion must be associated with the exact reservation token and generation captured when the read began.
+
+Before READY publication, the loader must verify:
+
+- completion token and directory generation still match;
+- the read succeeded;
+- actual byte length equals the directory's payload_bytes;
+- byte length is within the slot's fixed capacity and is exactly frame_count * 2;
+- CRC32 equals the page entry's payload_crc32;
+- the page metadata still belongs to the captured immutable directory generation.
+
+The payload and metadata must be fully written before READY is made observable. On a single-core target this still requires a documented publication boundary/order relative to the audio consumer. If storage completion and audio consumption can execute concurrently or on different cores, use target-supported atomics/critical sections with bounded duration; do not assume ordinary C fields are race-free.
+
+CRC failure, short read, long read, or storage error leaves the slot unavailable. A retry uses a fresh load token. No partial payload may be exposed.
+
+## 6. Eviction and prefetch
+
+Eviction candidates are only READY slots with pin count zero. LOADING and pinned READY slots are ineligible.
+
+The replacement policy (LRU, next-use distance, or another deterministic policy) is intentionally undecided. Selection must be bounded and must not scan unbounded metadata in the audio callback. Cache sizing and prefetch depth must be selected from measured concurrent voice demand and storage latency, not guessed from host tests.
+
+Prefetch is scheduled from voice position and page boundaries. It must account for the time required to finish the current page and the measured worst-case storage read + validation + publication latency. Duplicate requests for an already LOADING or READY matching key should coalesce rather than consume another slot.
+
+## 7. Underrun behavior — provisional proposal
+
+**Proposed default, not owner-approved:** if a voice reaches a page boundary and its next page is not READY, output zero-valued samples for the unavailable portion of that callback quantum while advancing the voice's playback phase/cursor by the corresponding frame count. Do not block, busy-wait, repeat stale samples, or perform I/O in the audio callback.
+
+This policy is deterministic and bounded, but it can create an audible dropout and may interact with loop boundaries and envelopes. Before implementation acceptance, tests must define behavior for:
+- missing first page at note-on;
+- missing middle page;
+- loop wrap when loop-start page is not READY;
+- note-off/release while a page is missing;
+- voice stealing while a page is pinned;
+- late completion after the voice has ended.
+
+A different policy requires an explicit design decision and equivalent bounded-time tests.
+
+## 8. Directory/bank replacement barrier
+
+A new directory generation may become active only after a controlled commit barrier proves that no old-generation references remain in:
+- active and releasing voices;
+- note/event queues and deferred commands;
+- prefetch/load requests and in-flight storage completions;
+- cache pin handles or other retained pointers.
+
+Old-generation READY slots may be reclaimed only when unpinned. Old-generation LOADING slots must be cancelled or allowed to complete and be rejected by token/generation checks. A bank swap must not invalidate memory still referenced by an audio callback.
+
+The current two-bank sample manager and S7PG slot loader are not claimed to implement this barrier. They remain unchanged by this proposal.
+
+## 9. Real-time and memory constraints
+
+The audio callback may perform only bounded in-memory operations: inspect state, use a pinned READY payload, advance cursors, and apply the selected underrun behavior. It must not allocate, free, read storage, wait on a lock, calculate CRC, or traverse unbounded queues.
+
+Before choosing cache slot count, measure and document:
+- per-slot payload + metadata RAM;
+- directory RAM and ownership;
+- stack high-water marks;
+- maximum simultaneous active/releasing voices and distinct pinned pages;
+- storage worst-case latency under contention;
+- prefetch lead time and cache-miss frequency;
+- audio callback worst-case execution time at the target sample rate and quantum;
+- behavior under LCD/MIDI/UI stress.
+
+If the cache cannot guarantee a page is resident before use, underrun remains a supported bounded condition rather than a reason to block the callback.
+
+## 10. Required verification before implementation acceptance
+
+### Host model/tests
+- Exhaustive state-transition tests for EMPTY/LOADING/READY.
+- READY publication only after exact length and CRC validation.
+- Stale load token and stale generation completion rejection.
+- No eviction of LOADING or pinned READY slots.
+- Pin/unpin handle validation; reject double release, underflow, overflow, and stale handles.
+- Duplicate request coalescing.
+- Failed reads and CRC errors leave no visible payload.
+- Generation replacement blocked while old-generation references remain.
+- Late completion after voice end or generation switch cannot resurrect stale data.
+- Deterministic underrun tests for the cases in section 7.
+- Property/fuzz tests for token, generation, slot, and reference-count boundaries.
+
+### Target evidence
+- PI32v2 compile and link with pinned toolchain.
+- RAM map proving cache + directory fit with stack and other runtime allocations.
+- Target timing under worst-case concurrent voice/UI/MIDI/storage load.
+- Hardware playback validation including page transitions, loops, note-off, voice stealing, and induced storage delays.
+
+A host model is necessary but does not establish target concurrency safety or real-time performance.
+
+## 11. Explicit non-goals
+
+This proposal does not implement a cache, storage backend, DMA path, page scheduler, voice integration, stereo SMT, multi-partial routing, compression, sample-pack conversion, licensed SysEx, iOS transfer, or hardware validation. It does not authorize changing existing S7PG playback semantics.
