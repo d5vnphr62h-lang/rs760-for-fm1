@@ -62,8 +62,8 @@ try:
         page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2 - 30, steps=4)
         page.mouse.up()
         assert int(page.locator("#master").input_value()) > 80, "master encoder drag must increase master gain"
-        page.locator("[data-function='disk']").click()
-        assert page.locator("[data-page='disk']").evaluate("el => el.classList.contains('active')")
+        page.locator("[data-function='edit']").click()
+        assert page.locator("[data-page='patch']").evaluate("el => el.classList.contains('active')")
         page.locator("#octaveUp").click()
         assert page.locator("#octaveValue").inner_text() == "+1"
         assert not errors, errors
