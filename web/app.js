@@ -1,5 +1,5 @@
 import { BrowserSampleEngine, keyboardNotes, noteName } from './s760-web-engine.js';
-import { loadS760ObjectGraph, resolveSampleForNote } from './s760-object-graph.js';
+import { loadS760ObjectGraph, resolveSampleForNote, sampleWavFilename } from './s760-object-graph.js';
 import { importWavFiles as processWavFiles, takeSelectedFiles } from './s760-wav-import.js';
 
 const $ = id => document.getElementById(id);
