@@ -68,6 +68,7 @@ try:
         assert page.evaluate('__starts') - before == 27
 
         # Selecting a different Volume must leave single-WAV audition and restore graph routing.
+        page.locator('.mode-button[data-mode="disk"]').click()
         volume = page.locator('#volumeSelect')
         if volume.locator('option').count() > 1:
             volume.select_option(index=1)
