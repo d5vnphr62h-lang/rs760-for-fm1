@@ -1,6 +1,6 @@
 # S-760 sample page-cache contract (proposal)
 
-**Status:** Design contract only. Not implemented, host-tested, target-integrated, or hardware-validated. This document extends the proposed S7DR v1 directory format; it does not change S7PG v1, the current slot loader, or existing playback behavior.
+**Status:** Contract plus a bounded host reference state-machine implementation and host tests. The reference model is not connected to playback, has no platform concurrency primitives, and is not target-runtime or hardware validated. The PI32v2 workflow compiles it as an isolated object only. This document extends the proposed S7DR v1 directory format; it does not change S7PG v1, the current slot loader, or existing playback behavior.
 
 ## 1. Purpose and boundary
 
@@ -110,7 +110,7 @@ A new directory generation may become active only after a controlled commit barr
 - prefetch/load requests and in-flight storage completions;
 - cache pin handles or other retained pointers.
 
-Old-generation READY slots may be reclaimed only when unpinned. Old-generation LOADING slots must be cancelled or allowed to complete and be rejected by token/generation checks. A bank swap must not invalidate memory still referenced by an audio callback.
+The current host reference model takes the conservative route: it rejects generation activation while any old-generation LOADING slot or pinned READY slot remains, then invalidates unpinned old-generation READY slots. Old-generation LOADING slots must first be failed/cancelled or completed. A bank swap must not invalidate memory still referenced by an audio callback.
 
 The current two-bank sample manager and S7PG slot loader are not claimed to implement this barrier. They remain unchanged by this proposal.
 
@@ -130,7 +130,13 @@ Before choosing cache slot count, measure and document:
 
 If the cache cannot guarantee a page is resident before use, underrun remains a supported bounded condition rather than a reason to block the callback.
 
-## 10. Required verification before implementation acceptance
+## 10. Current reference implementation boundary
+
+`firmware/common/s760_sample_page_cache.c/.h` implements a fixed eight-slot, 1024-byte-per-slot host reference model. It covers reservation/coalescing, token-checked completion, exact-length and CRC validation, pin/unpin handles, explicit eviction, and a conservative generation barrier. It intentionally does not choose an eviction policy or perform storage I/O.
+
+This code is not yet a production cache: state ownership is single-threaded in the model, and the READY publication comment requires a platform-specific bounded synchronization mechanism before concurrent audio consumption. Do not call it ISR-safe or wire it into voices until the concurrency contract is implemented and target-reviewed.
+
+## 11. Required verification before implementation acceptance
 
 ### Host model/tests
 - Exhaustive state-transition tests for EMPTY/LOADING/READY.
@@ -153,6 +159,6 @@ If the cache cannot guarantee a page is resident before use, underrun remains a 
 
 A host model is necessary but does not establish target concurrency safety or real-time performance.
 
-## 11. Explicit non-goals
+## 12. Explicit non-goals
 
 This proposal does not implement a cache, storage backend, DMA path, page scheduler, voice integration, stereo SMT, multi-partial routing, compression, sample-pack conversion, licensed SysEx, iOS transfer, or hardware validation. It does not authorize changing existing S7PG playback semantics.
