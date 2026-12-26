@@ -40,38 +40,18 @@ function cacheDecodedSample(index, buffer) {
 }
 function fitStage() {
   const stage = $('stage');
-  const viewport = $('viewport');
-  if (!stage || !viewport) return;
-  const portrait = window.matchMedia('(orientation: portrait)').matches;
-  viewport.classList.toggle('portrait-mode', portrait);
-  if (portrait) return;
-
-  // Position the fixed-size chassis explicitly in the visible viewport.
-  // Do not rely on grid centering: an oversized grid item can fall back to
-  // start alignment on mobile, leaving the scaled chassis clipped off-screen.
-  const visual = window.visualViewport;
-  const layoutWidth = document.documentElement.clientWidth;
-  const layoutHeight = document.documentElement.clientHeight;
-  const visibleWidth = visual?.width ?? layoutWidth;
-  const visibleHeight = visual?.height ?? layoutHeight;
-  const offsetLeft = visual?.offsetLeft ?? 0;
-  const offsetTop = visual?.offsetTop ?? 0;
-
-  const viewportStyles = window.getComputedStyle($('viewport'));
-  const paddingLeft = parseFloat(viewportStyles.paddingLeft) || 0;
-  const paddingRight = parseFloat(viewportStyles.paddingRight) || 0;
-  const paddingTop = parseFloat(viewportStyles.paddingTop) || 0;
-  const paddingBottom = parseFloat(viewportStyles.paddingBottom) || 0;
-  const availableWidth = Math.max(1, visibleWidth - paddingLeft - paddingRight);
-  const availableHeight = Math.max(1, visibleHeight - paddingTop - paddingBottom);
-  const scale = Math.max(0.1, Math.min(availableWidth / 1200, availableHeight / 675));
-  const centerX = offsetLeft + paddingLeft + availableWidth / 2;
-  const centerY = offsetTop + paddingTop + availableHeight / 2;
-
-  stage.style.left = `${centerX}px`;
-  stage.style.top = `${centerY}px`;
-  stage.style.transform = `translate(-50%, -50%) scale(${scale})`;
+  if (!stage) return;
+  const width = window.innerWidth;
+  const height = window.innerHeight;
+  const portrait = height > width;
+  const availableWidth = portrait ? height : width;
+  const availableHeight = portrait ? width : height;
+  const scale = Math.min(availableWidth / 1200, availableHeight / 675);
+  stage.style.transform = (portrait ? 'rotate(90deg) ' : '') + 'scale(' + scale + ')';
+  stage.style.marginTop = '-337.5px';
+  stage.style.marginLeft = '-600px';
 }
+
 function setMessage(message) {
   $('mainMessage').textContent = message;
   $('patchMessage').textContent = message;
@@ -150,18 +130,18 @@ function resolveKeyboardSample(note) {
 }
 function renderKeyboard() {
   keyboard.replaceChildren();
-  const blackRow = document.createElement('div');
-  const whiteRow = document.createElement('div');
-  blackRow.className = 'key-row black-row';
-  whiteRow.className = 'key-row white-row';
+  const whiteLayer = document.createElement('div');
+  const blackLayer = document.createElement('div');
+  whiteLayer.className = 'white-keys';
+  blackLayer.className = 'black-keys-layer';
   for (const item of keyboardNotes()) {
     const key = document.createElement('button');
     key.type = 'button';
-    key.className = `key ${item.black ? 'black' : 'white'}`;
+    key.className = item.black ? 'black-key key' : 'white-key key';
     key.textContent = item.label;
     key.dataset.note = String(item.note);
-    const left = item.black ? item.whiteIndex * 6.25 - 1.7 : item.whiteIndex * 6.25;
-    key.style.left = `${left}%`;
+    const left = item.black ? (item.whiteIndex * 6.25) : (item.whiteIndex * 6.25);
+    if (item.black) key.style.left = `${left}%`;
     key.setAttribute('aria-label', `${item.label}, MIDI ${item.note}`);
     let heldMidiNote = item.note;
     key.addEventListener('pointerdown', async event => {
@@ -200,262 +180,27 @@ function renderKeyboard() {
             return;
           }
           if (released()) return;
-          engine.noteOn(heldMidiNote, keyVelocity, buffer, engine.rootKey);
-          $('partialMessage').textContent = `${resolved.partial.name} · ${resolved.sample.name}`;
-        } else if (engine.buffer) {
-          engine.noteOn(heldMidiNote, keyVelocity);
-        } else {
-          setMessage('LOAD A WAV SAMPLE OR WAIT FOR THE CD-ROM GRAPH');
-          return;
+          engine.setSampleBuffer(buffer);
         }
+        if (released()) return;
+        if (auditionMode && sampleInfo?.buffer) engine.setSampleBuffer(sampleInfo.buffer);
+        engine.noteOn(heldMidiNote, keyVelocity);
         updateVoiceCount();
-      } catch (error) { setMessage(error.message); }
+      } catch (error) {
+        setMessage(`AUDIO ERROR: ${error.message}`);
+      }
     });
-    const release = event => {
-      if (key.hasPointerCapture?.(event.pointerId)) key.releasePointerCapture(event.pointerId);
+    const release = () => {
       key.classList.remove('active');
-      heldKeys.delete(heldMidiNote);
+      if (heldKeys.get(heldMidiNote)) heldKeys.delete(heldMidiNote);
       engine.noteOff(heldMidiNote);
-      window.setTimeout(updateVoiceCount, 120);
+      updateVoiceCount();
     };
     key.addEventListener('pointerup', release);
     key.addEventListener('pointercancel', release);
-    key.addEventListener('lostpointercapture', () => { key.classList.remove('active'); heldKeys.delete(heldMidiNote); engine.noteOff(heldMidiNote); });
-    (item.black ? blackRow : whiteRow).append(key);
+    key.addEventListener('lostpointercapture', release);
+    (item.black ? blackLayer : whiteLayer).append(key);
   }
-  keyboard.append(blackRow, whiteRow);
+  keyboard.append(whiteLayer, blackLayer);
 }
-function showPage(mode) {
-  activePage = mode;
-  document.querySelectorAll('.screen-page').forEach(page => page.classList.toggle('active', page.dataset.page === mode));
-  document.querySelectorAll('.mode-button').forEach(button => button.classList.toggle('active', button.dataset.mode === mode));
-  $('modeLabel').textContent = ({ performance:'PERFORMANCE PLAY', patch:'PATCH EDIT', partial:'PARTIAL EDIT', sample:'SAMPLE EDIT', disk:'DISK / VOLUME', system:'SYSTEM' })[mode];
-}
-function renderWavImportState(state) {
-  const message = state.message || '';
-  $('mainMessage').textContent = message;
-  $('patchMessage').textContent = message;
-  $('partialMessage').textContent = message;
-  $('samplePageMessage').textContent = message;
-  $('footerStatus').textContent = message;
-  $('graphStatus').textContent = message;
-  if (state.status === 'reading' || state.status === 'decoding') {
-    $('sampleStatus').textContent = 'WAV IMPORT IN PROGRESS';
-  } else if (state.status === 'audition-ready') {
-    sampleInfo = state.info;
-    auditionMode = true;
-    $('sampleName').textContent = state.info.name.toUpperCase().slice(0, 28);
-    $('sampleChannels').textContent = String(state.info.channels);
-    $('sampleRate').textContent = state.info.sampleRate + ' HZ';
-    $('sampleFrames').textContent = state.info.frames.toLocaleString();
-    $('sampleDuration').textContent = state.info.duration.toFixed(2) + ' S';
-    $('sampleStatus').textContent = 'AUDITION WAV READY';
-    $('graphStatus').textContent = 'WAV DECODED · ' + (state.file.size / 1048576).toFixed(2) + ' MB · AUDITION ONLY';
-    $('mainMessage').textContent = 'SINGLE WAV READY · PRESS A MUSICAL KEY';
-    $('partialMessage').textContent = 'SINGLE WAV AUDITION';
-    $('samplePageMessage').textContent = 'AUDITION WAV READY';
-    $('footerStatus').textContent = 'WAV READY';
-    setAudioState(true);
-    showPage('performance');
-  } else if (state.status === 'bank-ready') {
-    auditionMode = false;
-    $('sampleStatus').textContent = 'SAMPLE BANK · ' + state.mappedTotal + ' / ' + (objectGraph?.samples.length || '?') + ' FILES MAPPED';
-    $('sampleName').textContent = 'BANK FILES INDEXED';
-    $('sampleChannels').textContent = 'LAZY';
-    $('sampleRate').textContent = 'ON KEY';
-    $('sampleFrames').textContent = '—';
-    $('sampleDuration').textContent = '—';
-    $('graphStatus').textContent = state.message;
-    $('mainMessage').textContent = state.message;
-    $('partialMessage').textContent = state.message;
-    $('samplePageMessage').textContent = state.message;
-    $('footerStatus').textContent = state.mappedTotal + ' FILES READY';
-    if (state.mappedTotal) showPage('performance');
-  } else if (state.status === 'error') {
-    $('sampleStatus').textContent = 'WAV IMPORT ERROR';
-    $('mainMessage').textContent = 'WAV LOAD FAILED · ' + message;
-    $('partialMessage').textContent = 'WAV LOAD FAILED · ' + message;
-    $('samplePageMessage').textContent = 'WAV LOAD FAILED · ' + message;
-    $('footerStatus').textContent = 'WAV LOAD ERROR';
-    $('graphStatus').textContent = 'WAV LOAD FAILED · ' + message;
-  }
-}
-async function handleWavFiles(files) {
-  const generation = ++wavImportGeneration;
-  await processWavFiles(files, {
-    isCurrent: () => generation === wavImportGeneration,
-    engine,
-    objectGraph,
-    sampleBank,
-    decodedSampleBank,
-    onState: renderWavImportState,
-  });
-}
-function onWavFileChange(event) {
-  const files = takeSelectedFiles(event.currentTarget);
-  void handleWavFiles(files);
-}
-fitStage();
-const scheduleStageFit = () => window.requestAnimationFrame(fitStage);
-window.addEventListener('resize', scheduleStageFit, { passive: true });
-window.addEventListener('orientationchange', scheduleStageFit, { passive: true });
-window.visualViewport?.addEventListener('resize', scheduleStageFit, { passive: true });
-window.visualViewport?.addEventListener('scroll', scheduleStageFit, { passive: true });
 
-// Render the musical keys before wiring optional controls. A missing optional
-// control must never prevent the FM-1 keyboard from being constructed.
-renderKeyboard();
-$('loadButton').addEventListener('click', () => { wavFile.value = ''; wavFile.click(); });
-const legacyImportButton = $('importFromDisk');
-if (legacyImportButton) legacyImportButton.addEventListener('click', () => { graphFile.value = ''; graphFile.click(); });
-$('importBankButton').addEventListener('click', () => { graphFile.value = ''; graphFile.click(); });
-wavFile.addEventListener('change', onWavFileChange);
-graphFile.addEventListener('change', onWavFileChange);
-$('volumeSelect').addEventListener('change', event => {
-  auditionMode = false;
-  selectedVolume = Number(event.target.value);
-  selectedPerformance = objectGraph.volumes[selectedVolume].performances[0] ?? 0;
-  selectedPart = objectGraph.performances[selectedPerformance]?.parts[0]?.[0] ?? 1;
-  renderGraphSelectors();
-});
-$('performanceSelect').addEventListener('change', event => {
-  auditionMode = false;
-  selectedPerformance = Number(event.target.value);
-  selectedPart = objectGraph.performances[selectedPerformance]?.parts[0]?.[0] ?? 1;
-  renderGraphSelectors();
-});
-$('partSelect').addEventListener('change', event => { auditionMode = false; selectedPart = Number(event.target.value); renderGraphSelectors(); });
-
-function chooseVolume(index) {
-  if (!objectGraph) return;
-  const count = objectGraph.volumes.length;
-  selectedVolume = (index + count) % count;
-  selectedPerformance = objectGraph.volumes[selectedVolume].performances[0] ?? 0;
-  selectedPart = objectGraph.performances[selectedPerformance]?.parts[0]?.[0] ?? 1;
-  auditionMode = false;
-  renderGraphSelectors();
-}
-function choosePerformance(offset) {
-  if (!objectGraph) return;
-  const performances = objectGraph.volumes[selectedVolume]?.performances ?? [];
-  if (!performances.length) return;
-  const current = Math.max(0, performances.indexOf(selectedPerformance));
-  selectedPerformance = performances[(current + offset + performances.length) % performances.length];
-  selectedPart = objectGraph.performances[selectedPerformance]?.parts[0]?.[0] ?? 1;
-  auditionMode = false;
-  renderGraphSelectors();
-}
-function choosePart(offset) {
-  if (!objectGraph) return;
-  const parts = objectGraph.performances[selectedPerformance]?.parts ?? [];
-  if (!parts.length) return;
-  const current = Math.max(0, parts.findIndex(([part]) => part === selectedPart));
-  selectedPart = parts[(current + offset + parts.length) % parts.length][0];
-  auditionMode = false;
-  renderGraphSelectors();
-}
-function setRootKey(value) {
-  engine.rootKey = Math.max(0, Math.min(127, Math.round(value)));
-  $('rootKey').value = String(engine.rootKey);
-  $('rootValue').textContent = noteName(engine.rootKey);
-}
-function setFineTune(value) {
-  engine.fineTuneCents = Math.max(-100, Math.min(100, Math.round(value)));
-  $('fineTune').value = String(engine.fineTuneCents);
-  $('tuneValue').textContent = `${engine.fineTuneCents > 0 ? '+' : ''}${engine.fineTuneCents} ct`;
-}
-function setMaster(value) {
-  const numeric = Math.max(0, Math.min(100, Math.round(value)));
-  engine.setMasterGain(numeric / 100);
-  $('master').value = String(numeric);
-  $('masterValue').textContent = `${numeric}%`;
-}
-function setVelocity(value) {
-  keyVelocity = Math.max(1, Math.min(127, Math.round(value)));
-}
-function setOctave(value) {
-  octaveShift = Math.max(-5, Math.min(3, Math.round(value)));
-  $('octaveValue').textContent = octaveShift > 0 ? `+${octaveShift}` : String(octaveShift);
-}
-const pageOrder = ['performance','patch','partial','sample','disk','system'];
-function adjustEncoder(name, direction) {
-  if (!direction) return;
-  if (name === 'master') setMaster(Number($('master').value) + direction * 2);
-  else if (name === 'select') showPage(pageOrder[(pageOrder.indexOf(activePage) + direction + pageOrder.length) % pageOrder.length]);
-  else if (name === 'presets') choosePerformance(direction);
-  else if (name === 'algorithm') choosePart(direction);
-  else if (name === 'root') setRootKey(engine.rootKey + direction);
-  else if (name === 'tune') setFineTune(engine.fineTuneCents + direction * 2);
-  else if (name === 'velocity') setVelocity(keyVelocity + direction * 2);
-  else if (name === 'loop') { engine.loopEnabled = !engine.loopEnabled; $('loopToggle').checked = engine.loopEnabled; }
-}
-document.querySelectorAll('[data-encoder]').forEach(knob => {
-  let lastY = 0;
-  let remainder = 0;
-  knob.addEventListener('pointerdown', event => {
-    event.preventDefault();
-    lastY = event.clientY;
-    remainder = 0;
-    knob.setPointerCapture?.(event.pointerId);
-    knob.dataset.active = 'true';
-  });
-  knob.addEventListener('pointermove', event => {
-    if (!knob.hasPointerCapture?.(event.pointerId)) return;
-    remainder += lastY - event.clientY;
-    lastY = event.clientY;
-    const steps = Math.trunc(remainder / 5);
-    if (steps) {
-      remainder -= steps * 5;
-      adjustEncoder(knob.dataset.encoder, steps);
-    }
-  });
-  const finish = event => {
-    if (knob.hasPointerCapture?.(event.pointerId)) knob.releasePointerCapture(event.pointerId);
-    delete knob.dataset.active;
-  };
-  knob.addEventListener('pointerup', finish);
-  knob.addEventListener('pointercancel', finish);
-  knob.addEventListener('keydown', event => {
-    if (['ArrowUp','ArrowRight'].includes(event.key)) { event.preventDefault(); adjustEncoder(knob.dataset.encoder, 1); }
-    if (['ArrowDown','ArrowLeft'].includes(event.key)) { event.preventDefault(); adjustEncoder(knob.dataset.encoder, -1); }
-  });
-});
-$('octaveDown').addEventListener('click', () => setOctave(octaveShift - 1));
-$('octaveUp').addEventListener('click', () => setOctave(octaveShift + 1));
-function stopAllNotes() {
-  heldKeys.clear();
-  engine.stopAll();
-  updateVoiceCount();
-  document.querySelectorAll('.key.active').forEach(key => key.classList.remove('active'));
-}
-document.querySelectorAll('[data-function]').forEach(button => button.addEventListener('click', () => {
-  const action = button.dataset.function;
-  if (action === 'select') showPage(pageOrder[(pageOrder.indexOf(activePage) + 1) % pageOrder.length]);
-  else if (action === 'edit') showPage('patch');
-  else if (action === 'global') showPage('system');
-  else if (action === 'home') showPage('performance');
-  else if (action === 'play-stop') stopAllNotes();
-  else setMessage(`${button.textContent} IS NOT IMPLEMENTED IN THE S-760 ALPHA PLAYER`);
-}));
-
-$('audioButton').addEventListener('click', async () => {
-  try { await engine.ensureAudio(); setAudioState(true); $('audioButton').textContent = 'AUDIO ENABLED'; }
-  catch (error) { setMessage(error.message); }
-});
-$('stopButton').addEventListener('click', () => { stopAllNotes(); });
-$('rootKey').addEventListener('input', event => {
-  setRootKey(Number(event.target.value));
-});
-$('fineTune').addEventListener('input', event => {
-  setFineTune(Number(event.target.value));
-});
-$('master').addEventListener('input', event => {
-  setMaster(Number(event.target.value));
-});
-$('loopToggle').addEventListener('change', event => { engine.loopEnabled = event.target.checked; });
-document.querySelectorAll('.mode-button').forEach(button => button.addEventListener('click', () => showPage(button.dataset.mode)));
-showPage(activePage);
-setOctave(0);
-setAudioState(false);
-setMessage('LOADING ORIGINAL S-760 CD-ROM OBJECT GRAPH');
-initializeObjectGraph();
