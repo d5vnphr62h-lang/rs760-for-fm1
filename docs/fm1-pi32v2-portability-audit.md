@@ -404,3 +404,27 @@ References:
 - https://github.com/zvenson/dinghy/blob/14cda7a85d867d9fce7fdc1359b811866cad360e/firmware/src/midi_uart.c
 
 No platform source was copied or vendored. No licence decision, firmware flash or merge was made.
+
+
+### Follow-up: TIMER5 / ALNK0 interrupt relationship (26 Dec 2026)
+
+Inspected the pinned Dinghy 0.6.1 HAL and ISR wrapper:
+
+- `platform.c` attaches TIMER5 at priority 4 and ALNK0 audio at priority 3.
+- `platform.c` explicitly documents TIMER5 as outranking the audio ISR and being able to nest during a render.
+- `fm1_isr.S` uses separate wrappers for both handlers; each saves the interrupt frame, calls its C body, restores state, executes `csync`, then `rti`.
+- `fm1_irq.h` encodes the configured priority in the per-IRQ ICFG nibble. The source comments establish the intended priority ordering; the exact hardware priority/pre-emption semantics should still be confirmed against the PI32v2/JieLi IRQ documentation or target behaviour.
+- In the non-UAC build, TIMER5 continues to call `usb_poll()` and `uart_midi_poll()` even when it interrupted an audio render. In the UAC build, when `in_audio` is set, the timer services the UAC path as applicable and returns without clearing `owed`; deferred USB/TRS polling is therefore retained for a later TIMER5 pass.
+- TIMER5's USB and TRS producer calls are sequential within one handler. ALNK0 does not enqueue to the MIDI input ring in the inspected code. The app/main-loop `midi_get()` path remains the consumer.
+
+**Current source-level conclusion:** the pinned implementation is designed as a single TIMER5 producer context feeding a main-loop consumer, with TIMER5 allowed to preempt ALNK0. It is not a two-producer ring. The host producer-refill test is useful for drain-loop behaviour but does not model this interrupt topology.
+
+**Remaining proof items:** confirm PI32v2 interrupt priority semantics and same-IRQ non-reentrancy from authoritative target documentation; inspect target disassembly for aligned 32-bit queue-index accesses and publication ordering; verify the compiler's treatment of volatile accesses and the empty-asm memory clobber. No target compiler or SDK was available in this execution, so no target assembly or link claim is made. Do not treat `volatile` or `RING_PUBLISH()` alone as a complete atomicity proof.
+
+References:
+- https://github.com/zvenson/dinghy/blob/14cda7a85d867d9fce7fdc1359b811866cad360e/firmware/src/platform.c
+- https://github.com/zvenson/dinghy/blob/14cda7a85d867d9fce7fdc1359b811866cad360e/firmware/hal/fm1_irq.h
+- https://github.com/zvenson/dinghy/blob/14cda7a85d867d9fce7fdc1359b811866cad360e/firmware/hal/fm1_isr.S
+- https://github.com/zvenson/dinghy/blob/14cda7a85d867d9fce7fdc1359b811866cad360e/firmware/hal/fm1_audio.h
+
+No platform source was copied or vendored. No licence decision, firmware flash or merge was made.
