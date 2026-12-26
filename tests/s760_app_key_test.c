@@ -208,6 +208,28 @@ static void test_lcd_idle_services_midi_only_during_s760_redraw(void)
     assert(screen_dirty == 1u); /* redraw event is not cleared by the active draw */
 }
 
+
+static void test_lcd_idle_drains_full_sustained_midi_burst(void)
+{
+    uint32_t i;
+    reset_fixture();
+    /* Fill the complete mock receive queue with alternating note traffic. */
+    for (i = 0u; i < 64u; ++i)
+        midi_queue_push((uint8_t)(0x90u | (i & 0x0Fu)),
+                        (uint8_t)(48u + (i % 48u)), 100u);
+
+    s760_drawing = 1u;
+    s760_lcd_idle();
+    s760_drawing = 0u;
+
+    assert(midi_in_read == 64u);
+    assert(midi_in_read == midi_in_write);
+    assert(midi_rx_seen == 1u);
+    assert(last_rx_channel == 15u);
+    assert(last_rx_note == (uint8_t)(48u + (63u % 48u)));
+    assert(screen_dirty == 1u);
+}
+
 int main(void)
 {
     test_normal_press_and_release();
@@ -217,6 +239,7 @@ int main(void)
     test_active_key_quick_tap_retires_old_before_new_pair();
     test_backup_stop_releases_all_active_notes();
     test_lcd_idle_services_midi_only_during_s760_redraw();
+    test_lcd_idle_drains_full_sustained_midi_burst();
     puts("S-760 app key integration tests: PASS");
     return 0;
 }
