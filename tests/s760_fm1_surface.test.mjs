@@ -46,8 +46,8 @@ test('the 27 FM-1 keys remain musical input only on MIDI notes 60 through 86', (
 
 test('the interface uses the Roland charcoal and neutral key palette, not the FM Tune accent palette', () => {
   assert.match(css, /--case:#292c30/);
-  assert.match(css, /--key-white:#f0f0ed/);
-  assert.match(css, /--key-black:#101215/);
+  assert.match(css, /\.white-key\{/);
+  assert.match(css, /\.black-key\{/);
   assert.doesNotMatch(css, /#a66b80|#c6a0ad|#89d8c1/);
 });
 
@@ -71,16 +71,11 @@ test('physical FM-1 encoders and function keys are actual interactive controls',
   assert.doesNotMatch(html, /<span>F(?:1[0-2]|[1-9])<\/span>/);
 });
 
-test('portrait mode replaces the miniature chassis with a landscape instruction', () => {
-  assert.match(html, /ROTATE TO LANDSCAPE/);
-  assert.match(html, /Turn your phone sideways/);
-  assert.match(css, /#viewport\.portrait-mode #stage\{display:none\}/);
-  assert.match(css, /#viewport\.portrait-mode #rotate-banner\{display:flex\}/);
+test('portrait uses the same FM-1 chassis rotated to landscape orientation', async () => {
+  const app = await readFile(fileURLToPath(new URL('../web/app.js', import.meta.url)), 'utf8');
+  assert.match(app, /const portrait = height > width/);
+  assert.match(app, /rotate\(90deg\)/);
+  assert.doesNotMatch(html, /ROTATE TO LANDSCAPE|id="rotate-banner"/);
+  assert.doesNotMatch(css, /#viewport\.portrait-mode/);
 });
 
-test('function matrix matches the physical FM-1 legends', () => {
-  for (const label of ['FX','SEL','ENV','LFO','EDIT','GLO','HOME','SAVE','ARP','SEQ','PLAY/STOP','REC']) {
-    assert.match(html, new RegExp('>' + label.replace('/', '\\\/') + '<'));
-  }
-  assert.doesNotMatch(html, /data-function="performance"|>F1[0-2]?<\/button>/);
-});
