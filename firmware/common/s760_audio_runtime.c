@@ -112,16 +112,15 @@ static void dispatch(s760_audio_runtime_t *r, const s760_audio_cmd_t *cmd)
         {
             uint32_t k;
             for (k = 0u; k < S760_AUDIO_RUNTIME_KEYS; ++k)
-                if (r->key_channels[k] == cmd->channel)
-                    r->key_handles[k] = S760_VOICE_HANDLE_INVALID;
+                r->key_handles[k] = S760_VOICE_HANDLE_INVALID;
         }
     } else if (cmd->type == S760_AUDIO_CMD_ALL_NOTES_OFF_CHANNEL) {
         (void)s760_pcm_all_notes_off_channel(&r->engine, cmd->channel);
-        /* Handles are invalidated conservatively; stale generations are rejected. */
         {
             uint32_t k;
             for (k = 0u; k < S760_AUDIO_RUNTIME_KEYS; ++k)
-                r->key_handles[k] = S760_VOICE_HANDLE_INVALID;
+                if (r->key_channels[k] == cmd->channel)
+                    r->key_handles[k] = S760_VOICE_HANDLE_INVALID;
         }
     }
 }
