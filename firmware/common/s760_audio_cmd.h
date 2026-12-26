@@ -7,6 +7,10 @@
 #define S760_AUDIO_CMD_MASK (S760_AUDIO_CMD_CAPACITY - 1u)
 #define S760_AUDIO_CMD_NO_KEY 0xFFu
 
+typedef char s760_audio_cmd_capacity_must_be_power_of_two[
+    (S760_AUDIO_CMD_CAPACITY != 0u &&
+     (S760_AUDIO_CMD_CAPACITY & (S760_AUDIO_CMD_CAPACITY - 1u)) == 0u) ? 1 : -1];
+
 typedef enum {
     S760_AUDIO_CMD_KEY_ON = 1,
     S760_AUDIO_CMD_KEY_OFF,
@@ -53,7 +57,7 @@ int s760_audio_cmd_push(s760_audio_cmd_queue_t *queue,
 int s760_audio_cmd_pop(s760_audio_cmd_queue_t *queue,
                        s760_audio_cmd_t *command);
 
-/* Audio-ISR consumer: returns 1 once when a dropped release requires panic. */
+/* Audio-ISR consumer: call after draining the queue; returns 1 once when a\n * dropped release requires all-notes-off to be applied last. */
 int s760_audio_cmd_take_panic(s760_audio_cmd_queue_t *queue);
 
 #endif
