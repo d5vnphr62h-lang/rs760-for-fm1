@@ -99,3 +99,50 @@ button{touch-action:manipulation}
   margin: 0;
   transform-origin: center center;
 }
+
+
+/* Physical-control interaction states and portrait orientation gate. */
+.knob-cap{
+  display:block;padding:0;cursor:ns-resize;touch-action:none;user-select:none;
+  -webkit-user-select:none;appearance:none;color:inherit;
+}
+.knob-cap:focus-visible,.function-plate button:focus-visible,.oct-row button:focus-visible{
+  outline:2px solid #e6e9ec;outline-offset:3px;
+}
+.knob-cap:active{filter:brightness(1.25)}
+.knob-cap i{pointer-events:none}
+.knob-cap:after{
+  content:"";position:absolute;inset:-5px;border-radius:50%;
+  border:1px solid transparent;pointer-events:none;
+}
+.knob-cap[data-active="true"]:after{border-color:#cdd2d8}
+.function-plate button{
+  height:38px;display:grid;place-items:center;border:1px solid #5b636d;
+  border-radius:5px;background:linear-gradient(180deg,#363c43,#20252b);
+  box-shadow:0 3px 4px #0009;color:#f0f1f2;font-size:11px;letter-spacing:.1em;
+  cursor:pointer;touch-action:manipulation;
+}
+.function-plate button:active,.oct-row button:active{transform:translateY(1px);filter:brightness(1.3)}
+.oct-row output{min-width:22px;text-align:center;color:#fff;font-size:10px}
+#rotate-banner{inset:0;left:0;top:0;transform:none;border:0;border-radius:0;
+  display:none;align-items:center;justify-content:center;flex-direction:column;
+  gap:14px;padding:32px;text-align:center;white-space:normal;
+  background:radial-gradient(ellipse at center,#252a30 0%,#090b0d 72%);
+  font-size:15px;letter-spacing:.12em;
+}
+#rotate-banner strong{font-size:22px;letter-spacing:.16em}
+#rotate-banner span{max-width:290px;color:#b9c0c7;font-size:12px;line-height:1.6;letter-spacing:.06em}
+#viewport.portrait-mode #stage{display:none}
+#viewport.portrait-mode #rotate-banner{display:flex}
+#viewport.portrait-mode #rotate-banner:before{
+  content:"FM";width:58px;height:58px;display:grid;place-items:center;
+  border:2px solid #747a82;border-radius:12px;background:#171a1e;
+  color:#f0f1f2;font-size:27px;font-weight:900;letter-spacing:.08em;
+}
+#viewport.portrait-mode #rotate-banner:after{
+  content:"↻";font-size:34px;color:#e3e6e9;line-height:1;
+}
+@media (orientation:portrait){
+  #rotate-banner{display:flex}
+  #stage{display:none}
+}
