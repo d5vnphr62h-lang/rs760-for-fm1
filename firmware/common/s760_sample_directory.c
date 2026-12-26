@@ -106,7 +106,8 @@ s760_sample_directory_result_t s760_sample_directory_parse(
             (flags & (uint16_t)~S760_SAMPLE_DIRECTORY_FLAG_LOOP) != 0u ||
             s->sample_page_count == 0u)
             return S760_SAMPLE_DIRECTORY_ERR_SAMPLE;
-        if (s->first_page_index != expected_first_page ||
+        if (expected_first_page > page_count ||
+            s->first_page_index != expected_first_page ||
             s->sample_page_count > page_count - expected_first_page)
             return S760_SAMPLE_DIRECTORY_ERR_SAMPLE;
         if ((flags & S760_SAMPLE_DIRECTORY_FLAG_LOOP) != 0u) {
@@ -145,7 +146,8 @@ s760_sample_directory_result_t s760_sample_directory_parse(
         for (j = 0u; j < s->sample_page_count; ++j) {
             const s760_sample_directory_page_t *pg =
                 &parsed.pages[s->first_page_index + j];
-            if (pg->sample_id != s->sample_id || pg->page_index != j ||
+            if (next_frame > s->total_frames ||
+                pg->sample_id != s->sample_id || pg->page_index != j ||
                 pg->first_frame != next_frame ||
                 pg->frame_count > s->total_frames - next_frame)
                 return S760_SAMPLE_DIRECTORY_ERR_PAGE;
