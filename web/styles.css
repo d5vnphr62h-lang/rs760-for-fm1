@@ -288,7 +288,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 .screen-action{min-height:23px;padding:3px 6px;border:1px solid #68717b;border-radius:3px;background:#292e34;color:#edf0f2;font-size:7px;letter-spacing:.05em}
 .screen-action.primary{background:#d7dce1;color:#171a1e;border-color:#f3f4f5}.screen-actions{width:100%;display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
 .screen-actions .screen-action{font-size:7px;padding:3px 2px}
-.function-plate{grid-template-columns:repeat(6,minmax(0,1fr));grid-template-rows:repeat(2,56px);gap:8px;padding:12px;border-radius:18px;background:#171c22}
+.function-plate{position:relative;z-index:3;grid-template-columns:repeat(6,minmax(0,1fr));grid-template-rows:repeat(2,56px);gap:8px;padding:12px;border-radius:18px;background:#171c22}
 .function-plate button{width:100%;height:56px;min-height:56px;padding:5px 4px;border:0;border-radius:10px;background:linear-gradient(180deg,#555b64 0%,#30343a 65%,#171a1e 100%);color:#f0f1f2;font-size:12px;font-weight:800;letter-spacing:.04em;box-shadow:0 4px 0 #171c22,0 6px 10px #0009,inset 0 1px 1px #ffffff38}
 .function-plate button:active{transform:translateY(2px)}
 .keybed-well{height:230px;flex:0 0 230px;position:relative;padding:8px 10px 10px;border:2px solid #555b64;border-radius:22px;background:linear-gradient(180deg,#41464e 0%,#30343a 55%,#25292e 100%);box-shadow:inset 0 2px 4px #ffffff35,0 6px 16px #000b}
