@@ -38,7 +38,12 @@ test('recognizes WAV by extension or supported MIME type and rejects unrelated f
 
 test('captures selected files and resets input so the same file can be selected again', () => {
   const file = makeFile('voice.wav');
-  const input = { files: [file], value: 'C:\\fakepath\\voice.wav' };
+  const input = {
+    files: [file],
+    _value: 'C:\\fakepath\\voice.wav',
+    get value() { return this._value; },
+    set value(next) { this._value = next; if (next === '') this.files = []; },
+  };
   assert.deepEqual(takeSelectedFiles(input), [file]);
   assert.equal(input.value, '');
   assert.deepEqual(takeSelectedFiles(input), []);
