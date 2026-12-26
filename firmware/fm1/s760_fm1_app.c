@@ -297,6 +297,20 @@ static int s760_voices_silent(void)
 #endif
 }
 
+/* Settings flash writes require a stable, quiescent audio snapshot. Mask the
+ * audio IRQ only while checking queue + voices; never hold it across the
+ * potentially long Dinghy settings_save() erase/write operation. The main
+ * loop is the sole queue producer, so no new local Note On can be queued
+ * between this check and settings_save(). */
+static int s760_settings_save_allowed(void)
+{
+    uint32_t irq_state = irq_save();
+    int allowed = s760_pcm_queue_is_empty(&s760_pcm_queue) &&
+                  s760_voices_silent();
+    irq_restore(irq_state);
+    return allowed;
+}
+
 #if defined(S760_DINGHY_PLATFORM_SOURCE)
 #include "s760_dinghy_slot_loader.inc"
 #endif
@@ -640,7 +654,7 @@ static void app_main(void)
 
         s760_midi_drain();
 
-        if (s760.save_requested && s760_voices_silent()) {
+        if (s760.save_requested && s760_settings_save_allowed()) {
             saved.magic = S760_SETTINGS_MAGIC;
             saved.version = S760_SETTINGS_VERSION;
             saved.octave = (uint8_t)((int32_t)s760.octave + 2);
