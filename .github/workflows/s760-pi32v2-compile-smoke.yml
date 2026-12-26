@@ -7,6 +7,7 @@ on:
     paths:
       - "firmware/common/s760_pcm.c"
       - "firmware/common/s760_pcm.h"
+      - "tests/s760_midi_queue_target_probe.c"
       - ".github/workflows/s760-pi32v2-compile-smoke.yml"
   pull_request:
     branches:
@@ -58,7 +59,12 @@ jobs:
           "$PI32V2_BIN/llvm-nm" -u "$RUNNER_TEMP/s760_pcm.pi32v2.o" > "$RUNNER_TEMP/undefined-symbols.txt"
           "$PI32V2_BIN/pi32v2-objdump" -dr "$RUNNER_TEMP/s760_pcm.pi32v2.o" > "$RUNNER_TEMP/s760_pcm.pi32v2.disasm"
           test -s "$RUNNER_TEMP/s760_pcm.pi32v2.disasm"
-          echo "Object compiled. Helper-symbol validation follows after evidence upload."
+          "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -std=c99 -Os -ffreestanding -Wall -Wextra -Werror \
+            -c tests/s760_midi_queue_target_probe.c -o "$RUNNER_TEMP/s760_midi_queue_target_probe.pi32v2.o"
+          "$PI32V2_BIN/llvm-nm" -u "$RUNNER_TEMP/s760_midi_queue_target_probe.pi32v2.o" > "$RUNNER_TEMP/midi-queue-undefined-symbols.txt"
+          "$PI32V2_BIN/pi32v2-objdump" -dr "$RUNNER_TEMP/s760_midi_queue_target_probe.pi32v2.o" > "$RUNNER_TEMP/s760_midi_queue_target_probe.pi32v2.disasm"
+          test -s "$RUNNER_TEMP/s760_midi_queue_target_probe.pi32v2.disasm"
+          echo "Queue access idiom compiled. This probe is not a hardware atomicity proof."
 
       - name: Upload object audit evidence
         if: always()
@@ -69,6 +75,9 @@ jobs:
             ${{ runner.temp }}/s760_pcm.pi32v2.o
             ${{ runner.temp }}/undefined-symbols.txt
             ${{ runner.temp }}/s760_pcm.pi32v2.disasm
+            ${{ runner.temp }}/s760_midi_queue_target_probe.pi32v2.o
+            ${{ runner.temp }}/midi-queue-undefined-symbols.txt
+            ${{ runner.temp }}/s760_midi_queue_target_probe.pi32v2.disasm
           if-no-files-found: error
           retention-days: 14
 
@@ -84,3 +93,12 @@ jobs:
             exit 1
           fi
           echo "No 64-bit division/modulo helper references in PCM object."
+          echo "PI32v2 MIDI queue access probe undefined symbols:"
+          cat "$RUNNER_TEMP/midi-queue-undefined-symbols.txt"
+          if grep -qE '__u?divdi3|__u?moddi3|__atomic|__sync' "$RUNNER_TEMP/midi-queue-undefined-symbols.txt"; then
+            echo "Unexpected helper/atomic runtime reference in MIDI queue probe" >&2
+            exit 1
+          fi
+          echo "PI32v2 MIDI queue probe disassembly:"
+          cat "$RUNNER_TEMP/s760_midi_queue_target_probe.pi32v2.disasm"
+          echo "Review the emitted loads/stores and index publication sequence; this remains a compiler-lowering probe, not hardware proof."
