@@ -133,13 +133,26 @@ jobs:
           #include "$upstream/firmware/src/platform.c"
           #include "$GITHUB_WORKSPACE/firmware/common/s760_sample_page.h"
           extern uint8_t s760_sample_slot_payload_buffers[8][S760_SAMPLE_PAGE_MAX_PAYLOAD_BYTES];
-          __attribute__((used, noinline))
-          int s760_slot_load_link_probe(uint32_t slot, uint32_t payload_length, uint16_t expected_index)
+          static uint32_t s760_probe_read_le32(const uint8_t *p)
           {
+              return (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
+                     ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+          }
+          __attribute__((used, noinline))
+          int s760_slot_load_link_probe(uint32_t slot, uint16_t expected_index)
+          {
+              uint8_t record_header[12];
+              uint32_t record_magic, payload_length;
               s760_pcm_sample_t sample;
-              if (slot >= NSLOT || payload_length > SLOT_MAX ||
-                  payload_length > S760_SAMPLE_PAGE_MAX_PAYLOAD_BYTES) return -1;
-              if (slot_load(slot, s760_sample_slot_payload_buffers[slot], payload_length) != 0) return -2;
+              if (slot >= NSLOT) return -1;
+              if (st_read(SLOTS_AT + slot * SLOT_SECT * 0x1000u, record_header, 12u) != 0) return -2;
+              record_magic = s760_probe_read_le32(record_header);
+              payload_length = s760_probe_read_le32(record_header + 4u);
+              if (record_magic != (SLOT_MAGIC ^ STORE_MAGIC) ||
+                  payload_length < S760_SAMPLE_PAGE_HEADER_BYTES ||
+                  payload_length > SLOT_MAX ||
+                  payload_length > S760_SAMPLE_PAGE_MAX_PAYLOAD_BYTES) return -3;
+              if (slot_load(slot, s760_sample_slot_payload_buffers[slot], payload_length) != 0) return -4;
               return s760_sample_page_parse(s760_sample_slot_payload_buffers[slot], payload_length,
                                             expected_index, &sample, 0);
           }
