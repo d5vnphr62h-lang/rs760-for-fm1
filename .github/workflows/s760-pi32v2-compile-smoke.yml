@@ -33,7 +33,7 @@ jobs:
           echo "cf889baf870ab959609343ba42bb5141dca731ed4fde96a24d8e8a97258a4257  $archive" | sha256sum --check
           mkdir -p "$RUNNER_TEMP/pi32v2"
           tar -xJf "$archive" -C "$RUNNER_TEMP/pi32v2"
-          compiler="$(find "$RUNNER_TEMP/pi32v2" -type f -path '*/bin/pi32v2-clang' -print -quit)"
+          compiler="$(find "$RUNNER_TEMP/pi32v2" -path '*/bin/pi32v2-clang' -print -quit)"
           test -n "$compiler"
           echo "PI32V2_BIN=$(dirname "$compiler")" >> "$GITHUB_ENV"
           "$compiler" --version
@@ -44,7 +44,7 @@ jobs:
           set -euo pipefail
           "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -std=c99 -Os -ffreestanding -Wall -Wextra -Werror \
             -Ifirmware/common -c firmware/common/s760_pcm.c -o "$RUNNER_TEMP/s760_pcm.pi32v2.o"
-          "$PI32V2_BIN/pi32v2-nm" -u "$RUNNER_TEMP/s760_pcm.pi32v2.o" | tee "$RUNNER_TEMP/undefined-symbols.txt"
+          "$PI32V2_BIN/llvm-nm" -u "$RUNNER_TEMP/s760_pcm.pi32v2.o" | tee "$RUNNER_TEMP/undefined-symbols.txt"
           if grep -E '__u?divdi3|__u?moddi3|__divdi3|__moddi3' "$RUNNER_TEMP/undefined-symbols.txt"; then
             echo "Unexpected 64-bit division/modulo helper reference in PCM object" >&2
             exit 1
