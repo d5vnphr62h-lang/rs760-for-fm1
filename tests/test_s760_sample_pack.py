@@ -77,6 +77,18 @@ class SamplePackTests(unittest.TestCase):
         with self.assertRaises(PackError):
             build_slot_image(7, sample, make_wav(frames=8200))
 
+
+    def test_rejects_raw_loop_fields_outside_sample_frame_range(self):
+        sample = sample_record(frames=4)
+        sample["sustain_loop_end_24_8"] = 5 << 8
+        with self.assertRaises(PackError):
+            build_slot_image(7, sample, make_wav(frames=4))
+
+        sample = sample_record(frames=4)
+        sample["start_point_24_8"] = -1
+        with self.assertRaises(PackError):
+            build_slot_image(7, sample, make_wav(frames=4))
+
     def test_rejects_stereo_and_non_pcm16(self):
         sample = sample_record(frames=4)
         with self.assertRaises(PackError):
