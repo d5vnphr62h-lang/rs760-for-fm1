@@ -338,3 +338,14 @@ Inspected the exact pinned upstream sources at zvenson/dinghy commit 14cda7a85d8
 Added a host-side producer model in tests/s760_app_key_test.c. It exercises the documented source semantics: at occupancy 40 a 16-event USB packet is accepted; a subsequent USB packet is held when fewer than 24 entries remain; the TRS producer can fill the reserved eight slots; the next TRS message is dropped at full capacity; s760_lcd_idle() drains the shared queue; and the held USB packet can then be accepted on retry.
 
 **Evidence boundary:** this is a host model transcribed from the pinned source, not a compilation of upstream platform.c / usb.c / midi_uart.c. It validates app callback behavior and the model's backpressure/drop expectations, but not target ISR interleavings, actual UART DMA timing, USB NAK timing, ring wraparound at uint32_t counter rollover, or physical MIDI traffic under LCD DMA. Upstream Dinghy source is GPL-3.0-only and was inspected only; no platform code was copied into the Roland repository. No licence decision, firmware flash or merge was made.
+
+
+### Follow-up: queue-model fixture wraparound correction
+
+The first CI attempt for the queue-pressure model failed in the app host test because the mock receive array used monotonically increasing indices without modulo wrap. The test intentionally drained 64 entries and then retried a held 16-event USB packet; the mock therefore asserted on index 64 even though the modeled ring should reuse freed slots. Corrected the fixture to use modulo-64 slot indexing and to assert occupancy (`write - read < 64`) before enqueue. This is a test-fixture correction, not a production app/platform change.
+
+- Initial failing CI run: `51872774801` (strict C99/app integration test failed at mock queue insertion after drain; benchmark and sanitizers skipped).
+- Corrective code commit: `a8b6b03b9da98aec89828033c048ac272a1cef1c`.
+- Exact-head push CI run: `51872832818` — success; strict C99 tests, deterministic benchmark, ASan/UBSan all passed.
+
+The queue-pressure regression now covers USB backpressure, TRS use of the reserved eight entries, one TRS drop at full capacity, LCD-idle draining, and successful retry of the held USB packet. It remains a host model based on the pinned upstream source, not a compiled target-platform integration test.
