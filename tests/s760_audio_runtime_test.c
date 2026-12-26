@@ -66,6 +66,23 @@ int main(void)
     assert(s760_audio_runtime_key_on(&runtime, 27u, 0u, 60u, 100u, 0, 0u) == -1);
     assert(s760_audio_runtime_midi_on(&runtime, 0u, 60u, 100u, 0, 1u) == -1);
 
+    /* Command dispatch is bounded per 256-frame audio block. A backlog
+     * remains queued for the next block rather than extending one ISR without
+     * a limit. */
+    {
+        uint32_t i;
+        assert(s760_audio_runtime_init(&runtime, 48000u, 20u, slots) == 0);
+        for (i = 0u; i < S760_AUDIO_RUNTIME_MAX_COMMANDS_PER_BLOCK + 4u; ++i)
+            assert(s760_audio_runtime_midi_off(&runtime, 0u, (uint8_t)(60u + i)) == 1);
+        assert(runtime.queue.write_index - runtime.queue.read_index ==
+               S760_AUDIO_RUNTIME_MAX_COMMANDS_PER_BLOCK + 4u);
+        assert(s760_audio_runtime_render(&runtime, out, 1u) == 0);
+        assert(runtime.queue.write_index - runtime.queue.read_index == 4u);
+        assert(!s760_audio_runtime_queue_empty(&runtime));
+        assert(s760_audio_runtime_render(&runtime, out, 1u) == 0);
+        assert(s760_audio_runtime_queue_empty(&runtime));
+    }
+
     /* Slot replacement is rejected while a voice or queued note references it,
      * and published only inside the supplied ISR-exclusion window. */
     {

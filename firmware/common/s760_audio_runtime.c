@@ -144,10 +144,18 @@ int s760_audio_runtime_render(s760_audio_runtime_t *r, int32_t *out, uint32_t fr
 {
     s760_audio_cmd_t cmd;
     uint32_t i, mask = 0u;
+    uint32_t commands_processed = 0u;
     int popped, result;
     if (r == NULL || !r->initialized || out == NULL) return -1;
-    while ((popped = s760_audio_cmd_pop(&r->queue, &cmd)) == 1) dispatch(r, &cmd);
-    if (s760_audio_cmd_take_panic(&r->queue)) {
+    while (commands_processed < S760_AUDIO_RUNTIME_MAX_COMMANDS_PER_BLOCK &&
+           (popped = s760_audio_cmd_pop(&r->queue, &cmd)) == 1) {
+        dispatch(r, &cmd);
+        ++commands_processed;
+    }
+    /* A release-overflow panic is applied only after all older queued
+     * commands have drained, so later queued Note Ons cannot undo the panic. */
+    if (r->queue.read_index == r->queue.write_index &&
+        s760_audio_cmd_take_panic(&r->queue)) {
         s760_pcm_all_notes_off(&r->engine);
         for (i = 0u; i < S760_AUDIO_RUNTIME_KEYS; ++i)
             r->key_handles[i] = S760_VOICE_HANDLE_INVALID;

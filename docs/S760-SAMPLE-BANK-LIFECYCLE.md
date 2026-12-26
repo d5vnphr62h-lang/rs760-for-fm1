@@ -234,3 +234,19 @@ The host benchmark's four-voice maximum case reports 0.022 ms maximum per
 256-frame block on the CI host. This is a host-only regression indicator and
 must not be extrapolated to PI32v2 timing. The 5.805 ms hardware block interval
 still needs target cycle instrumentation and physical FM-1 validation.
+
+
+## Bounded ISR command dispatch — 26 Dec 2026
+
+The runtime now processes at most
+`S760_AUDIO_RUNTIME_MAX_COMMANDS_PER_BLOCK = 16` queued commands per
+256-frame audio block. Remaining commands stay in the SPSC queue for the next
+block. A release-overflow panic is consumed only after the queue has drained,
+so it remains ordered after all older queued commands and cannot be undone by
+a later command from that same backlog. Host regression coverage verifies the
+16-command limit and backlog drain over the following block.
+
+This bounds command-dispatch count, not total ISR execution time. PCM rendering
+still processes up to four voices across 256 frames, and the platform then
+performs its own gain, USB-audio tap and output conversion. PI32v2 instruction
+inspection and eventual physical timing measurement remain necessary.

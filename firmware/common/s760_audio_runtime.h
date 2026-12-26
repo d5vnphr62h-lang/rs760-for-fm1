@@ -7,6 +7,8 @@
 
 #define S760_AUDIO_RUNTIME_KEYS 27u
 #define S760_AUDIO_RUNTIME_SLOTS 8u
+/* Bound command-dispatch work per 256-frame ALNK0 block. */
+#define S760_AUDIO_RUNTIME_MAX_COMMANDS_PER_BLOCK 16u
 
 typedef struct {
     s760_audio_cmd_queue_t queue;
