@@ -300,6 +300,9 @@ $('master').addEventListener('input', event => {
 });
 $('loopToggle').addEventListener('change', event => { engine.loopEnabled = event.target.checked; });
 document.querySelectorAll('.mode-button').forEach(button => button.addEventListener('click', () => showPage(button.dataset.mode)));
+$('fxButton').addEventListener('click', () => setMessage('FX EDITOR NOT IMPLEMENTED IN ALPHA 0.1'));
+$('envButton').addEventListener('click', () => setMessage('ENVELOPE EDITOR NOT IMPLEMENTED IN ALPHA 0.1'));
+$('lfoButton').addEventListener('click', () => setMessage('LFO EDITOR NOT IMPLEMENTED IN ALPHA 0.1'));
 $('homeButton').addEventListener('click', () => showPage('performance'));
 for (const id of ['saveButton', 'arpButton', 'seqButton', 'recButton']) {
   $(id).addEventListener('click', () => {
