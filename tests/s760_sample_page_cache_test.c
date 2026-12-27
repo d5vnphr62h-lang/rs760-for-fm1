@@ -179,6 +179,26 @@ static void test_unpin_handle_validation(void)
     assert(s760_page_cache_unpin(&cache, &handle) == S760_PAGE_CACHE_ERR_REFCOUNT);
 }
 
+
+static void test_pin_count_overflow(void)
+{
+    s760_page_cache_t cache;
+    uint8_t payload[1] = {0x3Cu};
+    uint8_t slot;
+    uint32_t token;
+    int created;
+    s760_page_cache_handle_t handle;
+
+    s760_page_cache_init(&cache, 9u);
+    assert(s760_page_cache_reserve(&cache, 9u, 4u, 0u, 1u,
+           crc32(payload, 1u), &slot, &token, &created) == S760_PAGE_CACHE_OK);
+    assert(s760_page_cache_complete(&cache, slot, 9u, token, payload, 1u) ==
+           S760_PAGE_CACHE_OK);
+    cache.slots[slot].pin_count = UINT32_MAX;
+    assert(s760_page_cache_pin(&cache, slot, &handle) == S760_PAGE_CACHE_ERR_REFCOUNT);
+    assert(cache.slots[slot].pin_count == UINT32_MAX);
+}
+
 int main(void)
 {
     test_load_publish_and_coalesce();
@@ -187,6 +207,7 @@ int main(void)
     test_no_evict_loading_and_capacity();
     test_generation_barrier_and_old_handles();
     test_unpin_handle_validation();
+    test_pin_count_overflow();
     puts("S-760 page-cache state-machine tests: PASS");
     return 0;
 }
