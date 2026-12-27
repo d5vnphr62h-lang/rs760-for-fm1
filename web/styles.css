@@ -47,6 +47,7 @@ button{touch-action:manipulation}
 .fbtn:active,.fbtn.down{transform:translateY(2px);box-shadow:0 1px 1px #000}
 .fbtn.active{background:#e0e3e6;color:#171a1e;border-color:#f5f6f7}
 .fbtn.primary{border-color:#aeb6bf}
+.btn-grid .fbtn{height:60px;border-radius:12px;font-size:12px;letter-spacing:.08em}
 .fbtn.oct{width:56px;height:34px;position:absolute}
 .btn-grid{left:580px;top:250px;width:450px;height:142px;display:grid;grid-template-columns:repeat(6,1fr);grid-template-rows:repeat(2,1fr);gap:12px 10px}
 
