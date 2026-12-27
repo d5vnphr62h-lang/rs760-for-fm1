@@ -65,7 +65,9 @@ int main(void)
 
     assert(irq_depth == 0u);
     assert(lock_calls == unlock_calls);
-    assert(lock_calls >= 7u);
+    /* Exactly six main-loop critical sections are expected in this fixture:
+     * reserve, complete publication, evict, reserve, fail, generation switch. */
+    assert(lock_calls == 6u);
     puts("S-760 target IRQ lock-balance test: PASS");
     return 0;
 }
