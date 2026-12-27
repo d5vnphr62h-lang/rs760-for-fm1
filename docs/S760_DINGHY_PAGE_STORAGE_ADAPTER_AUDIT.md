@@ -1,6 +1,6 @@
 # S-760 FM-1 page-storage adapter audit
 
-**Status:** Source audit complete; no page-storage adapter implemented. This is an integration gate, not hardware evidence. No flash writes, firmware flash, merge, or storage-map changes were performed.
+**Status:** Source audit complete; no page-storage adapter implemented. Owner selected Option A as the preferred logical architecture. Cross-firmware audit has since rejected the apparent 0xB7000–0xE0000 gap as unsafe; no generally safe internal FM-1 allocation is established. This is an integration gate, not hardware evidence. No flash writes, firmware flash, merge, or storage-map changes were performed.
 
 ## 1. Pinned Dinghy read path
 
@@ -77,3 +77,12 @@ This section records alternatives for review only. **No option is selected or au
 ### Current recommendation boundary
 
 The source evidence supports only a **host/package validator** at present. It does not establish free flash capacity, a safe target region, a bank replacement protocol, or a target-visible storage API. Therefore no target adapter, physical address constant, slot reassignment, writer, or flash operation should be implemented until the owner selects and approves the mapping and its lifecycle contract.
+
+
+## 7. Option A decision and cross-firmware conclusion
+
+The owner selected **Option A: a distinct platform-managed S7BC bank object**, separate from the existing eight Dinghy S7PG slots. This selects the logical architecture only; it does not allocate a physical range or authorize a Dinghy platform patch.
+
+A follow-up cross-firmware audit found that the apparent gap 0xB7000–0xE0000 is occupied by Felucca user samples and preset banks, and adjacent/other regions overlap Felucca autosave, M-VAVE V15 update staging, FM6 voice-bank, stock VM/BTIF and other community firmware data. The FM-1 community flash-storage documentation explicitly warns that maps differ by firmware and that gaps cannot be presumed free. The earlier 164 KiB estimate and two-20-sector A/B bank sizing scenario are withdrawn.
+
+**Current conclusion:** Option A is physically blocked until an exact supported firmware/bootloader baseline is chosen, a complete versioned flash ownership map is obtained, and a backup/migration/rollback contract is approved. No physical address, allow-list extension, slot/blob reassignment, writer, erase/program path or target adapter is authorized or implemented.
