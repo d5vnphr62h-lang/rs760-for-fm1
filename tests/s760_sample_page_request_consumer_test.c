@@ -46,6 +46,7 @@ static void test_load_and_duplicate_coalescing(void)
     s760_sample_directory_t directory;
     fake_storage_t storage;
     s760_page_request_consumer_stats_t stats;
+    s760_page_request_consumer_workspace_t workspace;
 
     memset(&storage, 0, sizeof storage);
     setup_directory(&directory, &storage);
@@ -53,7 +54,7 @@ static void test_load_and_duplicate_coalescing(void)
     s760_page_cache_init(&cache, 7u);
     assert(s760_page_request_queue_push_isr(&q, 7u, 42u, 0u));
     assert(s760_page_request_queue_push_isr(&q, 7u, 42u, 0u));
-    s760_page_request_consumer_process(&q, &directory, &cache,
+    s760_page_request_consumer_process(&q, &directory, &cache, &workspace,
                                        fake_read, &storage, &stats);
     assert(stats.drained == 2u);
     assert(stats.reserved == 1u);
