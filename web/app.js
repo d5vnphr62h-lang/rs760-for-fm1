@@ -1,4 +1,6 @@
 import { BrowserSampleEngine, keyboardNotes, noteName } from './s760-web-engine.js';
+import { wireEncoders } from './s760-knobs.js';
+import { computeStageFit } from './s760-stage-fit.js';
 import { loadS760ObjectGraph, resolveSampleForNote, sampleWavFilename } from './s760-object-graph.js';
 
 const $ = id => document.getElementById(id);
@@ -12,6 +14,7 @@ let objectGraph = null;
 let selectedVolume = 0;
 let selectedPerformance = 0;
 let selectedPart = 1;
+let keyBase = 60; // lowest of the 27 musical keys; octave buttons move it by 12 within MIDI 24..96
 const sampleBank = new Map();
 const decodedSampleBank = new Map();
 const MAX_DECODED_SAMPLES = 8;
@@ -31,34 +34,27 @@ function cacheDecodedSample(index, buffer) {
     decodedSampleBank.delete(oldest);
   }
 }
+let stageScale = 1;
+let stageOrientation = 'landscape';
+// Panel geometry. The FM-1 panel is drawn at 880x420 and scaled by one
+// transform. In landscape it is centered; in portrait the whole panel is
+// turned 90 degrees clockwise so it fills the phone. The translation is
+// computed explicitly (origin 0 0), so it never depends on grid/flex centering.
 function fitStage() {
   const viewport = $('viewport');
   const stage = $('stage');
   if (!viewport || !stage) return;
-
-  // Keep the fixed viewport anchored to the layout viewport. On mobile,
-  // visualViewport is a smaller/movable window inside it; changing the
-  // fixed element's own left/top can double-apply that offset in WebKit.
-  const visual = window.visualViewport;
-  const layoutWidth = document.documentElement.clientWidth;
-  const layoutHeight = document.documentElement.clientHeight;
-  const visibleWidth = visual?.width ?? layoutWidth;
-  const visibleHeight = visual?.height ?? layoutHeight;
-  const offsetLeft = visual?.offsetLeft ?? 0;
-  const offsetTop = visual?.offsetTop ?? 0;
-
   const styles = window.getComputedStyle(viewport);
-  const horizontalPadding = parseFloat(styles.paddingLeft) + parseFloat(styles.paddingRight);
-  const verticalPadding = parseFloat(styles.paddingTop) + parseFloat(styles.paddingBottom);
-  const availableWidth = Math.max(1, visibleWidth - horizontalPadding);
-  const availableHeight = Math.max(1, visibleHeight - verticalPadding);
-  const scale = Math.min(availableWidth / 1200, availableHeight / 675);
-
-  // The grid centers the unscaled 1200x675 stage in the layout viewport.
-  // Translate that center to the center of the currently visible viewport.
-  const translateX = offsetLeft + visibleWidth / 2 - layoutWidth / 2;
-  const translateY = offsetTop + visibleHeight / 2 - layoutHeight / 2;
-  stage.style.transform = `translate3d(${translateX}px, ${translateY}px, 0) scale(${Math.max(0.1, scale)})`;
+  const padX = parseFloat(styles.paddingLeft) + parseFloat(styles.paddingRight);
+  const padY = parseFloat(styles.paddingTop) + parseFloat(styles.paddingBottom);
+  const fit = computeStageFit(Math.max(1, viewport.clientWidth - padX), Math.max(1, viewport.clientHeight - padY));
+  // clientWidth/Height include the padding, so shift by the left/top inset.
+  const dx = parseFloat(styles.paddingLeft);
+  const dy = parseFloat(styles.paddingTop);
+  stageScale = fit.scale;
+  stageOrientation = fit.portrait ? 'portrait' : 'landscape';
+  stage.dataset.orientation = stageOrientation;
+  stage.style.transform = `translate(${dx}px, ${dy}px) ${fit.transform}`;
 }
 function setMessage(message) {
   $('mainMessage').textContent = message;
@@ -133,7 +129,7 @@ function resolveKeyboardSample(note) {
 }
 function renderKeyboard() {
   keyboard.replaceChildren();
-  for (const item of keyboardNotes()) {
+  for (const item of keyboardNotes(keyBase)) {
     const key = document.createElement('button');
     key.type = 'button';
     key.className = `key ${item.black ? 'black' : 'white'}`;
@@ -256,7 +252,6 @@ const scheduleStageFit = () => window.requestAnimationFrame(fitStage);
 window.addEventListener('resize', scheduleStageFit, { passive: true });
 window.addEventListener('orientationchange', scheduleStageFit, { passive: true });
 window.visualViewport?.addEventListener('resize', scheduleStageFit, { passive: true });
-window.visualViewport?.addEventListener('scroll', scheduleStageFit, { passive: true });
 
 // Render the musical keys before wiring optional controls. A missing optional
 // control must never prevent the FM-1 keyboard from being constructed.
@@ -299,6 +294,18 @@ $('master').addEventListener('input', event => {
 });
 $('loopToggle').addEventListener('change', event => { engine.loopEnabled = event.target.checked; });
 document.querySelectorAll('.mode-button').forEach(button => button.addEventListener('click', () => showPage(button.dataset.mode)));
+function shiftOctave(delta) {
+  const next = Math.max(24, Math.min(96, keyBase + delta * 12));
+  if (next === keyBase) return;
+  engine.stopAll();
+  keyBase = next;
+  renderKeyboard();
+  updateVoiceCount();
+  setMessage(`KEYS C${Math.floor(keyBase / 12) - 1} – ${noteName(keyBase + 26)}`);
+}
+$('octDown').addEventListener('click', () => shiftOctave(-1));
+$('octUp').addEventListener('click', () => shiftOctave(1));
+wireEncoders({ getScale: () => stageScale, getOrientation: () => stageOrientation });
 showPage(activePage);
 setAudioState(false);
 setMessage('LOADING ORIGINAL S-760 CD-ROM OBJECT GRAPH');

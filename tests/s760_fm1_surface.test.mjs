@@ -3,32 +3,55 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { keyboardNotes } from '../web/s760-web-engine.js';
+import { computeStageFit, PANEL_W, PANEL_H } from '../web/s760-stage-fit.js';
+import { ENCODER_ACTIONS } from '../web/s760-knobs.js';
 
-const html = await readFile(fileURLToPath(new URL('../web/index.html', import.meta.url)), 'utf8');
-const css = await readFile(fileURLToPath(new URL('../web/styles.css', import.meta.url)), 'utf8');
+const read = name => readFile(fileURLToPath(new URL('../web/' + name, import.meta.url)), 'utf8');
+const html = await read('index.html');
+const css = await read('styles.css');
 
-test('FM-1 surface uses the fixed 1200x675 chassis and central 240px display', () => {
+test('FM-1 panel is a single 880x420 chassis with the display in the bezel', () => {
+  assert.equal(PANEL_W, 880);
+  assert.equal(PANEL_H, 420);
   assert.match(html, /id="stage"/);
   assert.match(html, /class="fm1-chassis"/);
-  assert.match(html, /class="screen-well"/);
   assert.match(html, /class="screen-frame"/);
-  assert.match(css, /#stage\{width:1200px;height:675px/);
-  assert.match(css, /\.screen-frame\{width:256px;height:256px/);
+  assert.match(css, /#stage\{[^}]*width:880px;[^}]*height:420px/);
+  assert.match(css, /transform-origin:0 0/);
+  assert.doesNotMatch(css, /#stage\{[^}]*1200px/);
 });
 
-test('the chassis is centered in the visual viewport without moving the fixed viewport itself', async () => {
-  const app = await readFile(fileURLToPath(new URL('../web/app.js', import.meta.url)), 'utf8');
-  assert.match(html, /name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/);
-  assert.doesNotMatch(html, /maximum-scale=1/);
-  assert.ok(app.includes('window.visualViewport'));
-  assert.ok(app.includes('visual?.width'));
-  assert.ok(app.includes('visual?.height'));
-  assert.ok(app.includes('offsetLeft + visibleWidth / 2 - layoutWidth / 2'));
-  assert.ok(app.includes('offsetTop + visibleHeight / 2 - layoutHeight / 2'));
-  assert.ok(app.includes('stage.style.transform = `translate3d('));
-  assert.doesNotMatch(app, /viewport\.style\.(left|top|width|height)/);
-  assert.ok(app.includes("visualViewport?.addEventListener('resize'"));
-  assert.ok(app.includes("visualViewport?.addEventListener('scroll'"));
+test('landscape fit: chassis fully visible and centred for real phone/desktop viewports', () => {
+  for (const [w, h] of [[844, 390], [667, 375], [932, 430], [1280, 800], [1920, 1080]]) {
+    const fit = computeStageFit(w, h);
+    assert.equal(fit.portrait, false);
+    const drawnW = PANEL_W * fit.scale, drawnH = PANEL_H * fit.scale;
+    assert.ok(drawnW <= w + 1e-6 && drawnH <= h + 1e-6, `${w}x${h} overflows`);
+    assert.ok(fit.left >= -1e-6 && fit.top >= -1e-6, `${w}x${h} cropped left/top`);
+    assert.ok(Math.abs(fit.left - (w - drawnW) / 2) < 1e-6);
+    assert.ok(Math.abs(fit.top - (h - drawnH) / 2) < 1e-6);
+  }
+});
+
+test('portrait fit: panel is rotated 90deg and fully inside the viewport', () => {
+  for (const [w, h] of [[390, 844], [360, 740], [768, 1024]]) {
+    const fit = computeStageFit(w, h);
+    assert.equal(fit.portrait, true);
+    assert.match(fit.transform, /rotate\(90deg\)/);
+    // After rotation the drawn box is PANEL_H wide and PANEL_W tall (times scale).
+    const drawnW = PANEL_H * fit.scale, drawnH = PANEL_W * fit.scale;
+    assert.ok(drawnW <= w + 1e-6 && drawnH <= h + 1e-6, `${w}x${h} overflows`);
+    assert.ok(fit.left >= -1e-6 && fit.top >= -1e-6);
+    assert.ok(Math.abs(fit.left - (w - drawnW) / 2) < 1e-6);
+    assert.ok(Math.abs(fit.top - (h - drawnH) / 2) < 1e-6);
+  }
+});
+
+test('the old grid-centred / visualViewport-offset approach is gone', async () => {
+  const app = await read('app.js');
+  assert.doesNotMatch(css, /#viewport\{[^}]*place-items:center/);
+  assert.doesNotMatch(app, /offsetLeft \+ visibleWidth/);
+  assert.ok(app.includes("from './s760-stage-fit.js'"));
 });
 
 test('all six S-760 pages remain reachable inside the display', () => {
@@ -48,18 +71,55 @@ test('the 27 FM-1 keys remain musical input only on MIDI notes 60 through 86', (
   assert.match(html, /id="keyboard"/);
 });
 
-test('the interface uses the Roland charcoal and neutral key palette, not the FM Tune accent palette', () => {
+test('palette stays Roland charcoal, not the FM Tune accent palette', () => {
   assert.match(css, /--case:#292c30/);
   assert.match(css, /--key-white:#f0f0ed/);
   assert.match(css, /--key-black:#101215/);
   assert.doesNotMatch(css, /#a66b80|#c6a0ad|#89d8c1/);
 });
 
-test('all app-required controls and status nodes exist in the FM-1 display', () => {
+test('all app-required controls and status nodes exist', () => {
   const required = ['audioDot','audioState','modeLabel','dirtyState','performanceName','partDisplay','patchName','voiceCount',
     'mainMessage','patchPageName','patchMessage','partialMessage','sampleName','sampleRate','sampleFrames',
     'sampleDuration','sampleChannels','samplePageMessage','sampleStatus','graphStatus','graphCounts','volumeSelect',
     'performanceSelect','partSelect','importBankButton','systemMessage','rootValue','rootKey','tuneValue','fineTune',
-    'masterValue','master','loopToggle','audioButton','stopButton','loadButton','wavFile','wavBank','footerStatus','keyboard'];
+    'masterValue','master','loopToggle','audioButton','stopButton','loadButton','wavFile','wavBank','footerStatus','keyboard',
+    'octDown','octUp'];
   for (const id of required) assert.match(html, new RegExp('id="' + id + '"'), 'missing #' + id);
+});
+
+test('every encoder in the markup has an action (knobs are not decoration)', () => {
+  const used = [...html.matchAll(/data-enc="(\w+)"/g)].map(m => m[1]);
+  assert.ok(used.length >= 8, 'expected 8 encoders, found ' + used.length);
+  for (const name of used) assert.equal(typeof ENCODER_ACTIONS[name], 'function', 'no action for ' + name);
+});
+
+function fakeInput({ min, max, step = 1, value }) {
+  const events = [];
+  return { min: String(min), max: String(max), step: String(step), value: String(value), events,
+    dispatchEvent(e) { events.push(e.type); return true; } };
+}
+function fakeSelect(n, idx) {
+  const events = [];
+  return { options: { length: n }, selectedIndex: idx, events, dispatchEvent(e) { events.push(e.type); return true; } };
+}
+
+test('encoder actions change the real controls and clamp at the ends', () => {
+  const master = fakeInput({ min: 0, max: 100, value: 50 });
+  const root = fakeInput({ min: 0, max: 127, value: 60 });
+  const perf = fakeSelect(3, 0);
+  const lookup = { master, rootKey: root, performanceSelect: perf };
+  const $ = id => lookup[id];
+  assert.equal(ENCODER_ACTIONS.master(1, $), true);
+  assert.equal(master.value, '52');
+  assert.deepEqual(master.events, ['input']);
+  assert.equal(ENCODER_ACTIONS.root(-1, $), true);
+  assert.equal(root.value, '59');
+  assert.equal(ENCODER_ACTIONS.select(1, $), true);
+  assert.equal(perf.selectedIndex, 1);
+  assert.deepEqual(perf.events, ['change']);
+  perf.selectedIndex = 0;
+  assert.equal(ENCODER_ACTIONS.select(-1, $), false);
+  master.value = '100';
+  assert.equal(ENCODER_ACTIONS.master(1, $), false);
 });
