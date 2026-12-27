@@ -112,3 +112,15 @@ Option A remains the selected logical architecture. Its physical implementation 
 The next safe engineering step is to obtain a complete, versioned flash ownership map for the exact firmware/bootloader baseline intended for the S-760 FM-1 product, then define a backup/migration/rollback contract. Until that exists, keep S7BC host-only and do not add target address constants, widen flash allow-lists, repurpose existing slots/blobs, add a writer, erase/program flash, integrate playback, or flash firmware.
 
 No change to the external Dinghy or Felucca repositories is included or implied by this proposal.
+
+
+## 9. External source references used in the cross-firmware audit
+
+These sources are supporting code/documentation evidence, not a substitute for an exact device dump and platform-owner approval:
+
+- [FM-1 Firmware Developers' Wiki — Flash Storage](https://fm1-dev.github.io/wiki/Flash-Storage.html): stock map, V15/V16 differences, Felucca-family and other firmware uses, update-loader overlaps, and the warning not to infer free space from one firmware's map.
+- [Felucca `firmware/src/storage.c`](https://github.com/hugelton/Felucca/blob/main/firmware/src/storage.c): explicit Felucca map for projects, user sample slots, user preset banks, FM6 patch copies, autosave, voice bank and settings.
+- [Dinghy `docs/API.md`](https://github.com/zvenson/dinghy/blob/14cda7a85d867d9fce7fdc1359b811866cad360e/docs/API.md): eight existing 4-sector slots, eight one-sector blobs, app storage model and explicit warning that other FM-1 family firmwares use `0x97000..0xFBFFF`.
+- [FM-1 Firmware Developers' Wiki — Recovery](https://fm1-dev.github.io/wiki/Recovery.html): full-flash backup requirement and V15/V16 data-layout incompatibility evidence.
+
+The wiki is a community-maintained technical source, not an official M-VAVE flash-allocation guarantee. The Felucca and Dinghy repositories describe their own firmware implementations; their layouts must not be generalized to all FM-1 firmware.
