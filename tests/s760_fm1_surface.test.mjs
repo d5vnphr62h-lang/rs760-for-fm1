@@ -10,16 +10,29 @@ const read = name => readFile(fileURLToPath(new URL('../web/' + name, import.met
 const html = await read('index.html');
 const css = await read('styles.css');
 
-test('FM-1 panel is a single 880x420 chassis with the display in the bezel', () => {
-  assert.equal(PANEL_W, 880);
-  assert.equal(PANEL_H, 420);
+test('FM-1 panel is a single 1080x660 chassis with the display in the bezel', () => {
+  assert.equal(PANEL_W, 1080);
+  assert.equal(PANEL_H, 660);
   assert.match(html, /id="viewport"/);
   assert.match(html, /id="safe"/);
   assert.match(html, /id="stage"/);
   assert.match(html, /class="fm1-chassis"/);
   assert.match(html, /class="screen-frame"/);
-  assert.match(css, /#stage\{[^}]*width:880px;[^}]*height:420px/);
+  assert.match(css, /#stage\{[^}]*width:1080px;[^}]*height:660px/);
   assert.doesNotMatch(css, /#stage\{[^}]*1200px/);
+});
+
+test('physical FM-1 control geometry is represented by the markup and grid', () => {
+  assert.match(html, /id="encMaster"[^>]*left:58px;top:58px/);
+  assert.match(html, /id="encSelect"[^>]*left:170px;top:58px/);
+  assert.match(html, /id="encBank"[^>]*left:58px;top:190px/);
+  assert.match(html, /id="encPart"[^>]*left:170px;top:190px/);
+  assert.match(html, /data-enc="root"[^>]*left:590px;top:58px/);
+  assert.match(html, /data-enc="tune"[^>]*left:700px;top:58px/);
+  assert.match(html, /data-enc="loop"[^>]*left:810px;top:58px/);
+  assert.match(html, /data-enc="page"[^>]*left:920px;top:58px/);
+  assert.match(css, /grid-template-columns:repeat\(6,1fr\);grid-template-rows:repeat\(2,1fr\)/);
+  assert.match(css, /\.keyboard\{left:34px;top:430px;width:1010px;height:196px;/);
 });
 
 test('position comes from CSS centring, never from viewport offsets', async () => {
