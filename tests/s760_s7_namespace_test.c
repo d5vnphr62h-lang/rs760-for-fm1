@@ -1,4 +1,4 @@
-#include "s760_s7_sysex.h"
+#include "../firmware/common/s760_s7_sysex.h"
 #include <assert.h>
 #include <stddef.h>
 #include <stdint.h>
