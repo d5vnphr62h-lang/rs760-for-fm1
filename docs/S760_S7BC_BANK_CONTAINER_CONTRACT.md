@@ -1,6 +1,6 @@
 # S7DR bank-container and storage-mapping contract
 
-**Status:** Design proposal v0.1 — documentation only; not owner-approved and not target-integrated.
+**Status:** Design proposal v0.1 plus host-only validator implementation. Not owner-approved for target storage and not target-integrated.
 
 **Scope:** Define a portable, host-side container for S7DR v1 directory metadata and page payloads, and define the safety boundary between directory-relative offsets and physical FM-1 storage. This document does not allocate flash, redefine Dinghy slots, change S7DR v1 bytes, or authorize a writer.
 
@@ -164,4 +164,21 @@ Current evidence:
 - The pinned Dinghy source audit establishes existing slot ownership and the static read path.
 - PI32v2 run #287 on the latest documentation head passed the non-flashing application compile/link probe. This does not validate S7BC, a target storage adapter, target RAM fit, runtime latency, or hardware behavior.
 
-Next safe implementation step, after this design is reviewed: add a host-only S7BC parser/validator and tests, without changing the existing packer default or any firmware storage path. Target mapping remains a separate owner-approval gate.
+### Host-only validator implementation
+
+Implemented in:
+- `firmware/common/s760_s7bc.h`
+- `firmware/common/s760_s7bc.c`
+- `tests/s760_s7bc_test.c`
+
+The API validates an in-memory complete container using caller-owned directory scratch storage. It checks the fixed header, version, reserved fields, bounded directory/payload lengths, exact total file length, directory CRC32, S7DR parsing, payload CRC32, every page extent against the payload blob, and every page CRC32. The output view is published only after all checks pass. The payload remains caller-owned; the validator performs no allocation or I/O.
+
+The strict C99 regression runner now compiles and executes the S7BC tests. CI run #550 passed:
+- strict C99 regression suite;
+- Dinghy entry-wrapper contract check;
+- deterministic host benchmark;
+- AddressSanitizer / UndefinedBehaviorSanitizer.
+
+The first run (#549) exposed a strict-C99 `-Wtype-limits` portability warning in a redundant 64-bit size comparison. That guard was made conditional for 32-bit `size_t`; run #550 passed afterward.
+
+**Boundary:** this is host-only validation. It does not prove a PI32v2 build of the S7BC component, target RAM fit, storage latency, or hardware behavior. The separate PI32v2 application probe #294 is still running and does not compile/link S7BC into the application. Target mapping remains a separate owner-approval gate.
