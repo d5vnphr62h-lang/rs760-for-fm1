@@ -8,7 +8,7 @@
 #define DIR_BYTES (24u + 32u + 28u)
 #define PAYLOAD_BYTES 4u
 #define TOTAL_BYTES (32u + DIR_BYTES + PAYLOAD_BYTES)
-static union { uint32_t align; uint8_t bytes[TOTAL_BYTES]; } fixture;
+static union { uint32_t align; uint8_t bytes[TOTAL_BYTES + 1u]; } fixture;
 
 static void put16(uint8_t *p, uint16_t v)
 { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
@@ -71,6 +71,10 @@ static void test_rejections_preserve_view(void)
 
     make_valid(); fixture.bytes[24] = 1u;
     assert(s760_s7bc_validate(fixture.bytes, TOTAL_BYTES, &scratch, &view) == S760_S7BC_ERR_HEADER);
+    assert(memcmp(&view, &before, sizeof view) == 0);
+
+    make_valid(); put32(fixture.bytes + 12u, S760_S7BC_MAX_PAYLOAD_BYTES + 1u);
+    assert(s760_s7bc_validate(fixture.bytes, TOTAL_BYTES, &scratch, &view) == S760_S7BC_ERR_LIMIT);
     assert(memcmp(&view, &before, sizeof view) == 0);
 
     make_valid(); fixture.bytes[32u + 24u] ^= 1u;
