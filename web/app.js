@@ -262,7 +262,8 @@ window.addEventListener('orientationchange', scheduleStageFit, { passive: true }
 // Render the musical keys before wiring optional controls. A missing optional
 // control must never prevent the FM-1 keyboard from being constructed.
 renderKeyboard();
-$('loadButton').addEventListener('click', () => wavFile.click());
+const loadButton = $('loadButton');
+if (loadButton) loadButton.addEventListener('click', () => wavFile.click());
 const legacyImportButton = $('importFromDisk');
 if (legacyImportButton) legacyImportButton.addEventListener('click', () => graphFile.click());
 $('importBankButton').addEventListener('click', () => graphFile.click());
@@ -300,6 +301,13 @@ $('master').addEventListener('input', event => {
 });
 $('loopToggle').addEventListener('change', event => { engine.loopEnabled = event.target.checked; });
 document.querySelectorAll('.mode-button').forEach(button => button.addEventListener('click', () => showPage(button.dataset.mode)));
+$('homeButton').addEventListener('click', () => showPage('performance'));
+for (const id of ['saveButton', 'arpButton', 'seqButton', 'recButton']) {
+  $(id).addEventListener('click', () => {
+    const labels = { saveButton: 'SAVE', arpButton: 'ARPEGGIATOR', seqButton: 'SEQUENCER', recButton: 'RECORD' };
+    setMessage(`${labels[id]} FUNCTION NOT IMPLEMENTED IN ALPHA 0.1`);
+  });
+}
 function shiftOctave(delta) {
   const next = Math.max(24, Math.min(96, keyBase + delta * 12));
   if (next === keyBase) return;
