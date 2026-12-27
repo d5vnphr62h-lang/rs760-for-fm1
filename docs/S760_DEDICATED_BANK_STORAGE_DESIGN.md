@@ -2,6 +2,7 @@
 
 **Status:** Owner-selected preferred architecture; feasibility audit found no currently defensible free internal FM-1 flash range for this design. Option A remains the logical architecture, but it is **not presently allocatable on the stock 1 MiB FM-1 flash without an explicit cross-firmware repartition and data-migration decision**. No platform files, flash constants, writers, or firmware paths are changed by this document.
 
+**Owner-confirmed device firmware:** FM-1 V16. This identifies the intended starting firmware only; the installed bootloader identity and exact device flash contents have not yet been read back.
 **Pinned S-760/Dinghy platform:** `zvenson/dinghy` commit `14cda7a85d867d9fce7fdc1359b811866cad360e`.
 **Cross-firmware evidence:** Felucca main source (`firmware/src/storage.c`, `eng_sample.c`, `upreset.c`); FM-1 Firmware Developers' Wiki, Flash Storage page; Felucca flash-storage implementation.
 
@@ -33,7 +34,18 @@ Cross-firmware source findings:
 | `0xFC000–0xFEFFF` | Dinghy/Felucca settings and globals; FM-1 stock/user-resource history differs by firmware | Owned / protected |
 | `0xFF000–0xFFFFF` | Unit key/MAC reservation | Never use |
 
-The community flash-storage audit also records materially different layouts in M-VAVE FM1 Open and V16. The same numeric range may be application data in one firmware and VM, Bluetooth, calibration, update staging, user resources or firmware data in another. Some update loaders can erase sectors beyond the app image they install. Therefore a range cannot be declared safe solely from a Dinghy or Felucca map.
+### 2.1 Confirmed V16 baseline — package evidence, not device readback
+
+The owner confirms that the intended FM-1 is running V16. The published V16 package analysis gives the following baseline facts:
+
+- The identified stock V16 `.fwsc` package is 718,196 bytes, with `flash.bin` extending through `0xA8FFF` (length `0xA9000`). Its `app.bin` begins at `0x4140` and is 597,928 bytes. The referenced package SHA-256 begins `d017fb65`; this is package-reference evidence, not a hash read from the user's device.
+- The V16 region table is reported to place VM at `0xBA000`, SEQ64 at `0xDA000`, and BTIF at `0xEC000`; the V16 regions end at `0xECFFF`. These offsets differ materially from the stock V15 map.
+- A full-flash comparison on one device found that running V16 also changed bytes in V15's former user area `0xF2000–0xFBFFF`, including a settings record. This is single-device hardware evidence, not a guarantee that every V16 unit has identical contents.
+- The analyzed V16 package contains a different bootloader from V15: JieLi AC79 SDK 1.2.13 versus V15's SDK 1.1.9. The actual bootloader currently installed on the target FM-1 remains unverified; firmware label alone does not establish it.
+
+Consequently, do not apply the V15 stock region map or assume that areas beyond the V16 package's `flash.bin` end are unused. The V16 package image ending at `0xA9000` does not prove that the remaining physical flash is free. Before any repartition, obtain a labelled, full 1 MiB backup/readback from this exact unit and identify its bootloader and region-table contents. Do not write, erase, or restore anything as part of this inspection.
+
+The community flash-storage audit also records materially different layouts in M-VAVE FM1 Open and other firmware. The same numeric range may be application data in one firmware and VM, Bluetooth, calibration, update staging, user resources or firmware data in another. Some update loaders can erase sectors beyond the app image they install. Therefore a range cannot be declared safe solely from a Dinghy or Felucca map.
 
 ### Consequence
 
@@ -96,6 +108,7 @@ The S7BC file must never carry an authority-bearing absolute flash address. The 
 |---|---|---|
 | Dinghy map audit | Pinned Dinghy map and allow-list reviewed | Done for pinned commit |
 | Cross-firmware map audit | Felucca, stock V15/V16, FM1 Open and community firmware uses compared | Partial; enough to reject former candidate, not enough to certify a universal free range |
+| V16 device identity | Owner confirms V16; installed bootloader and exact flash readback | Firmware label confirmed; bootloader/readback missing |
 | Exclusive-region proof | Platform-owner-approved map for exact supported firmware/bootloader baseline | Missing |
 | Migration/rollback contract | Backup, migration and rollback preserve existing user data | Not designed |
 | Capacity model | Two banks + metadata fit in approved exclusive region | Blocked on region approval |
@@ -109,18 +122,19 @@ The S7BC file must never carry an authority-bearing absolute flash address. The 
 
 Option A remains the selected logical architecture. Its physical implementation is currently blocked: no safe internal flash allocation has been demonstrated. The `0xB7000–0xE0000` candidate and the associated 164 KiB / two-20-sector-bank arithmetic are explicitly withdrawn.
 
-The next safe engineering step is to obtain a complete, versioned flash ownership map for the exact firmware/bootloader baseline intended for the S-760 FM-1 product, then define a backup/migration/rollback contract. Until that exists, keep S7BC host-only and do not add target address constants, widen flash allow-lists, repurpose existing slots/blobs, add a writer, erase/program flash, integrate playback, or flash firmware.
+The next safe engineering step is a read-only, full 1 MiB backup/readback from the exact V16 unit, with the file labelled to that physical unit, followed by inspection of its boot area, region descriptors and data ownership. Then define a backup/migration/rollback contract. Until that exists, keep S7BC host-only and do not add target address constants, widen flash allow-lists, repurpose existing slots/blobs, add a writer, erase/program flash, integrate playback, or flash firmware.
 
 No change to the external Dinghy or Felucca repositories is included or implied by this proposal.
-
 
 ## 9. External source references used in the cross-firmware audit
 
 These sources are supporting code/documentation evidence, not a substitute for an exact device dump and platform-owner approval:
 
 - [FM-1 Firmware Developers' Wiki — Flash Storage](https://fm1-dev.github.io/wiki/Flash-Storage.html): stock map, V15/V16 differences, Felucca-family and other firmware uses, update-loader overlaps, and the warning not to infer free space from one firmware's map.
+- [FM-1 Firmware Developers' Wiki — Firmware Package Format](https://fm1-dev.github.io/wiki/Firmware-Package-Format.html): V15/V16 package sizes, image boundaries and app offsets.
+- [m-bootloader — STOCK-V15-V16.md](https://github.com/jvitkauskas/m-bootloader/blob/main/docs/STOCK-V15-V16.md): package hashes, bootloader binary/version differences and single-device boot-probe measurements.
+- [FM-1 Firmware Developers' Wiki — Recovery](https://fm1-dev.github.io/wiki/Recovery.html): full-flash backup requirement and V15/V16 data-layout incompatibility evidence.
 - [Felucca `firmware/src/storage.c`](https://github.com/hugelton/Felucca/blob/main/firmware/src/storage.c): explicit Felucca map for projects, user sample slots, user preset banks, FM6 patch copies, autosave, voice bank and settings.
 - [Dinghy `docs/API.md`](https://github.com/zvenson/dinghy/blob/14cda7a85d867d9fce7fdc1359b811866cad360e/docs/API.md): eight existing 4-sector slots, eight one-sector blobs, app storage model and explicit warning that other FM-1 family firmwares use `0x97000..0xFBFFF`.
-- [FM-1 Firmware Developers' Wiki — Recovery](https://fm1-dev.github.io/wiki/Recovery.html): full-flash backup requirement and V15/V16 data-layout incompatibility evidence.
 
 The wiki is a community-maintained technical source, not an official M-VAVE flash-allocation guarantee. The Felucca and Dinghy repositories describe their own firmware implementations; their layouts must not be generalized to all FM-1 firmware.
