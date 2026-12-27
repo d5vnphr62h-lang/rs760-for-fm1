@@ -51,3 +51,43 @@ These software checks establish neither S7 throughput nor sample-transfer reliab
 ## Adoption gate
 
 This note is documentation only. It does not change S7 source, firmware, sample assets, flash behavior, license or deployment. Any future shared transport proposal must be separate, pin exact versions/commits, define protocol demultiplexing, preserve S7's larger transfer and integrity contract, and pass Roland-specific tests and hardware acceptance. No merge or hardware validation is implied.
+
+
+## Central validation hub cross-reference — Roland-specific disposition (27 Dec 2026)
+
+The central validation work is maintained separately in [fm1-interop-specs PR #19](https://github.com/d5vnphr62h-lang/fm1-interop-specs/pull/19), exact central HEAD `d68847e1684b23eae6fbf2081cd9b39ef99a4360`. The central PR remains Draft/open/unmerged. Its catalogue, synthetic adapter fixtures and evidence register are references; they are not a runtime dependency and do not replace Roland-owned tests.
+
+### Roland adapter lifecycle mapping
+
+The central synthetic contract `ADAPTER-001` covers six reference cases: unambiguous selection, ambiguous selection, explicit no-port selection, Note Off using the Note On owner, same-ID reconnect, and no silent failover. These cases are synthetic reference fixtures only.
+
+Roland's app-level scope is different:
+
+| Behavior | Roland implementation/test status | Transfer disposition |
+|---|---|---|
+| Physical key Note On/Off ownership | The app captures note and channel at Note On; Note Off releases that captured note/channel even after route settings change. Project host tests cover normal release, short taps, forced release, suppressed held keys, retrigger ordering and backup-stop release. | **PROJECT-IMPLEMENTATION** evidence only; keep Roland tests authoritative. |
+| Host MIDI port selection / ambiguity | The reviewed S-760 app calls the platform `midi_send` / `midi_get` APIs. It does not enumerate host MIDI ports or implement a Web MIDI selection state machine. | **NOT-APPLICABLE at this app layer**; do not import generic port-selection requirements into this app without a platform/API requirement. |
+| Disconnect / reconnect / failover | The reviewed app has no app-level port identity state machine. Platform USB/TRS queue behavior is tested separately with mocks. | **NOT-TRANSFERABLE** from the synthetic lifecycle model; platform-specific behavior needs its own evidence. |
+| USB-MIDI / BLE-MIDI transport | The application delegates transport to the selected base firmware. The reviewed app does not implement BLE-MIDI GATT. | Generic transport fixtures can inform test design, but do not prove Roland transport or hardware behavior. |
+| Mapping profile | The central Roland mapping profile remains a proposal with an empty mapping list; no guessed CC or encoder mapping is asserted. | No mapping is promoted to hardware-verified. |
+
+The central source review was performed against Roland `main` snapshot `04d502291ac5858332b512bccf198064a9c63f97`. It records the 27-key model, base note 53 (F3), octave shift and MIDI 0–127 clamp, Note On status `0x90 | channel`, velocity 100, and Note Off using the captured channel/note with velocity 0. Its source/test inventory includes `firmware/fm1/s760_fm1_app.c`, `firmware/common/s760_key_state.h`, `tests/s760_app_key_test.c` and `tests/s760_key_state_test.c`. This is a pinned source-review snapshot, not a claim that the current feature branches have identical contents.
+
+### Current Roland project-CI checkpoint
+
+Roland PR [#2 — S-760 PCM lifecycle, pitch overflow and host benchmark](https://github.com/d5vnphr62h-lang/rs760-for-fm1/pull/2) is still Draft/open/unmerged. Its exact branch HEAD at this checkpoint is `1c95df40a05c12b3e900203c462ec139fbb11c80`.
+
+- [Host C99 / deterministic benchmark / ASan / UBSan run 51955365185](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51955365185): SUCCESS on that exact HEAD.
+- [PI32v2 AC791N compile, app/platform link, memory audit and helper-symbol rejection run 51955365197](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51955365197): SUCCESS on that exact HEAD.
+
+These are Roland project-CI and target-toolchain build/link results, not central synthetic-test results. The PI32v2 result is not a physical execution test, installable firmware package, or proof of MIDI behavior on a connected FM-1. Physical USB/BLE, MIDI routing, audio and hardware timing remain separately gated.
+
+### What is deliberately not copied into Roland
+
+- No central Python validator, JSON schema, catalogue runner or synthetic reference implementation is imported into firmware.
+- No generic v0.3 framing, 0–16-byte frame limit, 2032-byte assembled-message limit or XOR checksum is substituted for Roland S7 SysEx v1.
+- No generic adapter lifecycle fixture is represented as a Roland production-adapter test.
+- No central HOST-CI record is relabelled as Roland PROJECT-CI, HOST-INTEGRATION or PHYSICAL-TESTED evidence.
+- No S7BC storage layout, flash address, writer, erase/program path or sample-playback behavior is changed by this interop cross-reference.
+
+The central hub may index and cross-reference Roland tests, but Roland remains the owner of its application, platform integration, S7 protocol, storage contract and hardware acceptance. No runtime dependency, firmware change, merge, flash, licence change or deployment is introduced by this document.
