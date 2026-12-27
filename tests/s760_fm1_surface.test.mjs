@@ -50,7 +50,8 @@ test('visual viewport offsets are included without changing local centring', () 
   const fit = computeStageFit(600, 300, 17, 29);
   assert.equal(fit.left, 0);
   assert.ok(Math.abs(fit.top - 6.818181818181813) < 1e-9);
-  assert.match(fit.transform, /^translate\\(17px, 35\\.\\d+px\\) scale\\(/);
+  assert.ok(fit.transform.startsWith('translate(17px, 35.'));
+  assert.ok(fit.transform.includes('px) scale('));
   const portrait = computeStageFit(390, 844, 11, 23);
   assert.equal(portrait.originX, 11);
   assert.equal(portrait.originY, 23);
