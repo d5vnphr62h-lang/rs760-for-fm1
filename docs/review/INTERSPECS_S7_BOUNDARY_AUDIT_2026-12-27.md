@@ -16,11 +16,13 @@ Do not compare this feature branch to `main` as though `main` were its intended 
 - `web/s760-stage-fit.js` is a pure geometry module. It computes a centred fit in landscape and a 90-degree rotated fit in portrait.
 - `web/app.js` uses that module and schedules refits on resize, orientation change, and visualViewport resize.
 - `web/s760-knobs.js` maps eight physical-style encoders to existing DOM controls through pointer drag, wheel, and arrow-key input.
-- `tests/s760_fm1_surface.test.mjs` now tests geometry bounds/centering, portrait rotation, the 27-key 16-white/11-black keyboard, six pages, required controls, palette and encoder actions.
+- `tests/s760_fm1_surface.test.mjs` tests geometry bounds/centering, portrait rotation, the 27-key 16-white/11-black keyboard, six pages, required controls, palette and encoder actions.
 
-The existing layout review note records 29/29 passing `npm run test:web` tests and a manual Playwright/Chromium render across six viewport sizes, including interaction checks. Those are repository-recorded results; this audit did not independently execute the browser or reproduce the manual run. The two committed screenshots evidence only 844×390 landscape and 390×844 portrait.
+The existing layout review note records 29/29 passing `npm run test:web` tests and a manual Playwright/Chromium render across six viewport sizes, including interaction checks. The new exact-branch web CI independently confirms 29/29 `npm run test:web` tests. The CI also passes syntax checks, runtime graph integrity, seven CD-ROM graph tests and the PCM/key-state/sample-packer host tests. Run #290 is green on exact code commit `b391836b15a9b8403f7fbd2494e8786503e4c005`: https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52097749045
 
-The web-host workflow previously did not trigger for this feature branch. Its push trigger has now been extended to `fix/s760-fm1-layout-2026-12-26`, so subsequent commits can produce exact-branch host CI. This workflow runs syntax checks, `npm run test:web`, CD-ROM graph tests and PCM host tests; it does not itself run Playwright or establish iOS Safari/hardware behavior.
+The manual six-viewport Playwright render remains repository-recorded evidence, not independently reproduced by this audit. The two committed screenshots evidence only 844×390 landscape and 390×844 portrait. The web-host workflow does not itself run Playwright or establish iOS Safari/hardware behavior.
+
+A separate `tests/browser/s760_responsive_layout.py` exists on `main`, but is not present on this feature branch. It belongs to the different main-branch layout baseline and is not used as evidence for this 880 × 420 branch. Do not mix its 1200 × 675 assumptions or selectors into this branch's assessment.
 
 ## 3. Interspecs v0.3 versus Roland S7 SysEx v1
 
@@ -63,7 +65,19 @@ The generic v0.3 XOR checksum is not equivalent to S7's CRC16/CRC32. The two pro
 
 `firmware/common/s760_s7_sysex.c` checks the complete-message prefix `F0 7D 53 37` before decoding the S7 version, command, fields or CRC. A generic v0.3 frame beginning `F0 7D 03` is therefore ignored by this S7 handler. The handler is a complete-message S7 parser; there is no generic Interspecs v0.3 parser or shared dispatcher in this Roland branch.
 
-The generic v0.3 fixture TV-01 is used as a negative namespace test. This first firmware-side step is deliberately host-only: it asserts that a generic v0.3 frame produces no S7 response and changes no S7 transaction state. The S7 protocol test runner and S7 workflow have been extended to run this regression, and the S7 workflow push filter includes this layout branch. The web-host workflow also now includes this branch.
+The generic v0.3 fixture TV-01 is used as a negative namespace test. This first firmware-side step is deliberately host-only: it asserts that a generic v0.3 frame produces no S7 response and changes no S7 transaction state. The S7 protocol test runner and S7 workflow have been extended to run this regression, and the S7 workflow push filter includes this layout branch. The web-host workflow also includes this branch.
+
+### Exact-head CI
+
+The first S7 workflow run (#129) failed because the new test used a header include path not resolvable from the `tests/` directory. The include was corrected to a source-relative path. The corrected run #130 passes on exact commit `b391836b15a9b8403f7fbd2494e8786503e4c005`: https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52097749036
+
+Run #130 evidence:
+- Strict C99 S7 state-machine tests: pass.
+- New S7 namespace-isolation regression: pass.
+- Python S7 protocol/uploader suite: 20/20 pass.
+- AddressSanitizer and UndefinedBehaviorSanitizer: both S7 state-machine and namespace tests pass.
+
+The web-host run #290 on the same exact commit also passes, including 29/29 web tests. The initial failed run is retained in history; the corrected exact-head runs are green.
 
 ## 4. Explicit non-adoption and open work
 
@@ -75,9 +89,8 @@ The generic v0.3 fixture TV-01 is used as a negative namespace test. This first 
 
 ## 5. Evidence classification
 
-- **Repository inspected:** layout feature branch, Roland S7 protocol document, S7 C parser/header and host tests, Interspecs v0.3 specification, fixture catalogue, buffer/concurrency contract, test matrix and integration-boundary register.
-- **Repository-recorded but not independently reproduced here:** 29/29 web host tests and six-viewport manual Playwright render.
-- **CI pending:** new exact-branch runs after the workflow and regression-test changes.
+- **CI-proven on exact commit `b391836b15a9b8403f7fbd2494e8786503e4c005`:** S7 strict C99, S7 namespace isolation, 20 Python S7 tests, ASan/UBSan, 29 web tests, syntax checks, graph tests and PCM/key-state host tests.
+- **Repository-recorded manual evidence:** six-viewport Playwright/Chromium render and interaction checks; not independently reproduced here.
 - **Not established:** iOS Safari, Android WebView, physical FM-1 controls/audio, real USB/BLE SysEx transport, target flash mapping or flash writes.
 
 No merge to main, firmware flash, physical storage allocation, or user-data modification was performed.
