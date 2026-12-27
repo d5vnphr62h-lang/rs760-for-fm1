@@ -1,0 +1,38 @@
+name: S-760 S7 SysEx protocol tests
+
+on:
+  push:
+    branches:
+      - work/s760-s7-sysex-protocol
+    paths:
+      - "firmware/common/s760_s7_sysex.*"
+      - "tools/s760_s7_upload.py"
+      - "tests/s760_s7_*"
+      - "tests/test_s760_s7_protocol.py"
+      - "tests/run_s760_s7_tests.sh"
+      - "docs/s760-s7-sysex-protocol.md"
+      - ".github/workflows/s760-s7-sysex-tests.yml"
+  pull_request:
+    branches:
+      - work/s760-fm1-platform-p0-p1-patch
+      - ci/s760-p1-baseline-30086922
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  s7-host-and-firmware-core:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Strict C99 and Python protocol tests
+        run: sh tests/run_s760_s7_tests.sh
+      - name: AddressSanitizer and UndefinedBehaviorSanitizer
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror -pedantic -O1 \
+            -fsanitize=address,undefined -fno-omit-frame-pointer \
+            tests/s760_s7_sysex_test.c firmware/common/s760_s7_sysex.c \
+            -o /tmp/s760_s7_sysex_sanitized
+          /tmp/s760_s7_sysex_sanitized
