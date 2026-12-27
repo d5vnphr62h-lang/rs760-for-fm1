@@ -89,8 +89,8 @@ void s760_page_request_consumer_process(
         }
         ++stats->reserved;
 
-        if (!storage_read(storage_context, page->storage_offset, workspace->payload,
-                          page->payload_bytes)) {
+        if (storage_read(storage_context, page->storage_offset, workspace->payload,
+                         page->payload_bytes) != (int32_t)page->payload_bytes) {
             (void)s760_page_cache_fail(cache, slot, request->generation, token);
             ++stats->storage_errors;
             continue;
