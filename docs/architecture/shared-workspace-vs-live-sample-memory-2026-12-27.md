@@ -83,3 +83,11 @@ Inspection baseline: `rs760-for-fm1` PR #20, branch `integration/s760-followups-
 3. Measure live AudioBuffer retention across cache eviction and active voice completion.
 4. Add a byte-based cache budget and a global decode admission limit only as a separately approved implementation proposal; do not infer those changes from this audit.
 5. Keep firmware stream rings, sample heads, transport buffers and audio I/O in a separate hardware RAM budget.
+## Cross-project audit applicability boundary
+
+Cross-project audit governance (2026-12-27):
+- Transferable principles to inspect: bounded host/receive/reassembly buffers, explicit memory and concurrency ownership, validation before processing/commit, ACK only after successful application commit, clear error classification/counters, and deterministic transport tests.
+- These remain review prompts until checked against Roland's own host, sample/preset-transfer and future firmware-port source. They are not confirmed Roland defects.
+- Interspecs v0.3 manufacturer ID, frame format, message codes, cache/rejected-slot rules, payload limit and stop-and-wait rules do not apply unless Roland explicitly adopts that protocol. Preserve the Roland S-760 object hierarchy and project-specific transport contract.
+- A finding in Interspecs or another project must not be copied as a Roland implementation finding without exact source-level evidence.
+- No product implementation, merge, flash or licence change is authorized by this audit note.
