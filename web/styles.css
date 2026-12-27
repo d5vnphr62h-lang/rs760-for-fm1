@@ -12,7 +12,7 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#070809;col
 button,input,select{font:inherit}
 button{touch-action:manipulation}
 
-/* Layout. The FM-1 panel is drawn at its natural 880x420 and scaled by one
+/* Layout. The FM-1 panel is drawn at its natural 1080x660 and scaled by one
  * transform. Position comes from CSS only: #stage sits at the centre of #safe
  * and translate(-50%,-50%) pulls its own centre onto that point, so no browser
  * viewport number can displace it. JS sets only the scale (and the 90 degree
@@ -27,7 +27,7 @@ button{touch-action:manipulation}
  box-shadow:0 24px 60px #000d,inset 0 2px 3px #ffffff20,inset 0 -4px 12px #000b;overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:none}
 .fm1-chassis>*{position:absolute}
 
-.brand{left:286px;top:348px;display:flex;align-items:center;gap:10px;width:270px;letter-spacing:.15em}
+.brand{left:430px;top:350px;display:flex;align-items:center;gap:10px;width:270px;letter-spacing:.15em}
 .brand-mark{width:38px;height:38px;flex:none;display:grid;place-items:center;border:2px solid #747a82;border-radius:8px;background:#171a1e;font-size:19px;font-weight:900}
 .brand strong{display:block;font-size:15px}.brand small{display:block;font-size:7.5px;line-height:1.5;color:#b3b7bd;letter-spacing:.1em;margin-top:3px}
 .hw-state{left:600px;top:410px;display:flex;align-items:center;gap:8px;color:#c0c4c9;font-size:10px;letter-spacing:.14em}
