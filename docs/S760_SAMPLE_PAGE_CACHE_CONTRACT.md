@@ -134,20 +134,22 @@ If the cache cannot guarantee a page is resident before use, underrun remains a 
 
 The pinned Dinghy platform contract says `app_audio()` runs in the audio interrupt, while `app_main()` owns the polling loop. Its rules require sharing through volatile variables with one writer each and explicitly warn that a struct is not an atomic publication unit. The pinned HAL exposes `fm1_irq_off()` and `fm1_irq_on()` in `firmware/hal/fm1_irq.h`.
 
-The next target adapter must therefore establish, and test, this ownership split before runtime integration:
+The reference implementation now has a compile-time FM-1 path (`S760_PAGE_CACHE_FM1_TARGET`) that uses the pinned HAL's `fm1_irq_off()` / `fm1_irq_on()` around bounded main-loop metadata transitions. The target compile probe builds this path with the pinned PI32v2 compiler.
 
-- Main loop is the sole writer of slot identity, load metadata, payload bytes, and state transitions.
-- Audio callback is the sole writer of voice pin/unpin accounting. It may read a page only after observing READY and must retain a valid handle until its final read.
-- Main-loop eviction and generation activation must mask interrupts around the complete pin-count check and slot invalidation; checking pin_count and clearing the slot in separate unprotected operations is unsafe.
-- READY publication must include a compiler-visible publication barrier after payload/metadata writes. The audio side must observe the READY publication before consuming payload bytes.
-- Critical sections must remain bounded and must not include storage I/O, CRC calculation, or payload copying.
-- The target implementation must verify whether the platform/compiler requires any additional memory-ordering primitive beyond the compiler barrier and interrupt masking.
+The required ownership split is:
 
-This is a target-specific design requirement, not a claim that the current host model implements volatile publication, interrupt masking, or ISR-safe pin accounting. The host model remains single-threaded. Relevant pinned platform references: [Dinghy RULES.md](https://github.com/zvenson/dinghy/blob/14cda7a85d867d9fce7fdc1359b811866cad360e/docs/RULES.md), [Dinghy API.md](https://github.com/zvenson/dinghy/blob/14cda7a85d867d9fce7fdc1359b811866cad360e/docs/API.md), and [fm1_irq.h](https://github.com/zvenson/dinghy/blob/14cda7a85d867d9fce7fdc1359b811866cad360e/firmware/hal/fm1_irq.h).
+- Main loop only: `init`, `reserve`, `complete`, `fail`, `evict`, and `activate_generation`.
+- Audio ISR only: `pin` and `unpin`. The ISR is the sole writer of pin accounting.
+- Main-loop eviction and generation activation mask interrupts around pin-count checks and metadata invalidation. The slot metadata is cleared without touching the 1024-byte payload while interrupts are masked.
+- Payload copy and CRC validation occur while the slot remains LOADING and outside the critical section. READY is published only after a compiler-visible barrier and a short interrupt-masked final state transition.
+- The ISR observes the volatile READY state, executes a compiler barrier, then uses the payload. Main-loop invalidation cannot race an ISR pin/unpin because it masks interrupts.
+- Critical sections are bounded to scans of eight slots and small metadata updates; they contain no storage I/O, CRC calculation, or payload copy.
+
+This is still not a target-runtime validation. The host test build uses no-op critical-section macros and remains single-threaded. The PI32v2 compile probe verifies the HAL-backed code path compiles, but it does not demonstrate audio-interrupt timing, actual concurrent execution, or hardware behavior. Relevant pinned platform references: [Dinghy RULES.md](https://github.com/zvenson/dinghy/blob/14cda7a85d867d9fce7fdc1359b811866cad360e/docs/RULES.md), [Dinghy API.md](https://github.com/zvenson/dinghy/blob/14cda7a85d867d9fce7fdc1359b811866cad360e/docs/API.md), and [fm1_irq.h](https://github.com/zvenson/dinghy/blob/14cda7a85d867d9fce7fdc1359b811866cad360e/firmware/hal/fm1_irq.h).
 
 ## 11. Current reference implementation boundary
 
-`firmware/common/s760_sample_page_cache.c/.h` implements a fixed eight-slot, 1024-byte-per-slot host reference model. It covers reservation/coalescing, token-checked completion, exact-length and CRC validation, pin/unpin handles, explicit eviction, and a conservative generation barrier. It intentionally does not choose an eviction policy or perform storage I/O.
+`firmware/common/s760_sample_page_cache.c/.h` implements a fixed eight-slot, 1024-byte-per-slot host reference model. It covers reservation/coalescing, token-checked completion, exact-length and CRC validation, pin/unpin handles, explicit eviction, and a conservative generation barrier. It intentionally does not choose an eviction policy or perform storage I/O. The FM-1 compile path masks interrupts for main-loop metadata transitions; API call contexts are constrained as stated in section 10.
 
 This code is not yet a production cache: state ownership is single-threaded in the model, and the READY publication comment requires a platform-specific bounded synchronization mechanism before concurrent audio consumption. Do not call it ISR-safe or wire it into voices until the concurrency contract is implemented and target-reviewed.
 
