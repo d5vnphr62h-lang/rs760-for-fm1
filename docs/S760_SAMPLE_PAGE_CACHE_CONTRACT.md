@@ -181,3 +181,20 @@ A host model is necessary but does not establish target concurrency safety or re
 ## 13. Explicit non-goals
 
 This proposal does not implement a cache, storage backend, DMA path, page scheduler, voice integration, stereo SMT, multi-partial routing, compression, sample-pack conversion, licensed SysEx, iOS transfer, or hardware validation. It does not authorize changing existing S7PG playback semantics.
+
+
+## Bounded ISR-to-main-loop page request queue
+
+The page request queue is a separate single-producer/single-consumer primitive:
+
+- Producer: audio ISR only.
+- Consumer: main loop only.
+- Queue capacity: 16 entries allocated, 15 usable (one slot distinguishes full from empty).
+- Entry: generation, sample ID, page index; no payload pointers.
+- Main-loop drain is capped at 8 entries per call.
+- On full queue, the producer returns failure and increments an overflow counter. Existing queued requests remain intact; no blocking, allocation, storage access, or cache mutation occurs in the ISR.
+- Initialize before enabling audio interrupts.
+
+The queue deliberately does not deduplicate requests. The main-loop consumer must use the page cache's keyed reserve/coalescing operation to collapse duplicate requests and must discard stale-generation requests before storage I/O. Queue overflow is a measurable prefetch-admission miss; it must not be hidden as successful loading. Playback underrun policy and any silence/hold behavior remain a separate integration layer.
+
+The new queue is host-tested for FIFO ordering, bounded drain, capacity/overflow, wraparound/reuse, and invalid arguments. It is also compiled as a standalone PI32v2 object by the non-flashing target probe. It is not yet wired into the live audio callback or storage service.
