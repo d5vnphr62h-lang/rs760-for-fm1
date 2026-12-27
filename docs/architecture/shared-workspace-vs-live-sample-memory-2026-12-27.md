@@ -47,3 +47,39 @@ The formula is a planning model; actual maximum concurrency, sizes and memory us
 6. Prove no arena reset can invalidate memory still referenced by an active voice or transport callback.
 
 Do not copy Plaits' 16 KiB size. No Roland arena size or RAM saving is currently established. This note does not authorize implementation, merge, firmware flash or licence changes.
+## Source-level inventory — current browser sampler candidate
+
+Inspection baseline: `rs760-for-fm1` PR #20, branch `integration/s760-followups-2026-12-25`, HEAD `888fcec53568ab2e94120504d6da7ad2a83a93ad`. This is the browser/WebPlayer implementation, not FM-1 firmware or hardware evidence.
+
+### Proven from source
+
+- `web/s760-decoded-cache.js`: decoded sample cache is an LRU capped at **8 entries**, but the cap is by entry count, not decoded bytes.
+- `web/s760-web-engine.js`: browser engine defaults to **4 voices**. Each voice stores its own `source`; `source.buffer` references the decoded AudioBuffer until the source ends and disconnects.
+- `web/s760-playback.js`: `replaceSource()` deletes the cache reference only; its own comment explicitly says playing voices retain their buffer. `beginBank()` clears source/cache/pending maps and increments a bank epoch, while already-started engine voices are not stopped by that method.
+- `web/s760-zip-bank.js`: each ZIP sample is inflated on demand. A decompressed entry is capped at **16 MiB**. The central directory is copied into an ArrayBuffer with no explicit size cap in this implementation.
+- `web/s760-web-engine.js`: `decodeSample()` makes an additional `arrayBuffer.slice(0)` before calling `decodeAudioData()`. The decoded PCM is browser-managed AudioBuffer storage; its exact physical allocation and temporary decoder copies are not exposed by this source.
+- `web/app.js`: the archive Blob remains captured by per-entry source closures returned from `openS760SampleZip()`; selected source entries therefore keep their backing archive object reachable while those entries remain in the loader source map.
+
+### Derived memory consequences
+
+- The eight-entry LRU is **not a hard upper bound** on all live decoded audio. A voice can retain an AudioBuffer after its cache entry is evicted. With four voices, the source permits up to four additional voice-held buffers beyond the eight cache entries, depending on access/eviction order. This is a structural upper-bound scenario, not a measured runtime peak.
+- Concurrent note requests for different sample slots can initiate distinct asynchronous loads/decodes. The pending map deduplicates requests per slot but has no global in-flight count or byte budget. Maximum simultaneous decode work is therefore not bounded by the eight-entry cache limit in the inspected code.
+- During ZIP decode, compressed bytes, inflated payload, the copied ArrayBuffer passed to Web Audio, decoder-internal temporaries and the final AudioBuffer may overlap in lifetime. Exact overlap and peak bytes are browser/runtime-dependent and not measured.
+- The 16 MiB ZIP entry limit bounds one declared uncompressed entry, not aggregate import/decode memory.
+- A shared scratch arena cannot replace the cache, voice-held AudioBuffers, or archive backing data. It could only be considered for a demonstrably serial parse/convert phase after its consumers finish.
+
+### Not proven / outstanding
+
+- No actual decoded sample sizes or duration/channel distribution have been measured from the real S-760 library.
+- No heap/RSS/AudioBuffer peak has been measured on iOS Safari, Android Chrome or FM-1 firmware.
+- No proof exists that asynchronous decode concurrency is safe under a bounded RAM budget.
+- No real-time FM-1 stream ring or transport buffer exists in this browser source baseline; those remain firmware architecture requirements, not measured allocations here.
+- The source does not establish a safe fixed arena size or any RAM saving from arena reuse.
+
+### Required next measurements
+
+1. Inventory actual sample frame counts, channel counts, rates and decoded byte sizes from the real sample library.
+2. Measure worst-case simultaneous decode requests and peak transient allocation under rapid multi-key input and bank replacement.
+3. Measure live AudioBuffer retention across cache eviction and active voice completion.
+4. Add a byte-based cache budget and a global decode admission limit only as a separately approved implementation proposal; do not infer those changes from this audit.
+5. Keep firmware stream rings, sample heads, transport buffers and audio I/O in a separate hardware RAM budget.
