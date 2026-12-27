@@ -130,7 +130,8 @@ test('FM-1 registry covers every physical encoder, function key, octave key and 
   assert.equal(registry.musicalKeyboard.noteCount, 27);
   for (const control of [...registry.encoders, ...registry.functionKeys, ...registry.octaveButtons]) {
     assert.ok(control.id && control.action && control.status, 'incomplete registry entry');
-    assert.match(html, new RegExp('id="' + control.id + '"'), 'missing physical control ' + control.id);
+    if (registry.encoders.includes(control)) assert.match(html, new RegExp('data-enc="' + control.id + '"'), 'missing encoder ' + control.id);
+    else assert.match(html, new RegExp('id="' + control.id + '"'), 'missing physical control ' + control.id);
   }
   assert.equal(registry.protocol.exactButtonNotes, null);
   assert.equal(registry.protocol.exactEncoderCCAssignments, null);
