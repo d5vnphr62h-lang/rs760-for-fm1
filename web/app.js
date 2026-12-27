@@ -282,10 +282,9 @@ $('performanceSelect').addEventListener('change', event => {
 });
 $('partSelect').addEventListener('change', event => { selectedPart = Number(event.target.value); renderGraphSelectors(); });
 $('audioButton').addEventListener('click', async () => {
-  try { await engine.ensureAudio(); setAudioState(true); $('audioButton').textContent = 'AUDIO ENABLED'; }
+  try { await engine.ensureAudio(); setAudioState(true); if (engine.voices.some(voice => voice.active)) { engine.stopAll(); document.querySelectorAll('.key.active').forEach(key => key.classList.remove('active')); } setMessage('AUDIO READY · PLAY A MUSICAL KEY'); }
   catch (error) { setMessage(error.message); }
 });
-$('stopButton').addEventListener('click', () => { engine.stopAll(); updateVoiceCount(); document.querySelectorAll('.key.active').forEach(key => key.classList.remove('active')); });
 $('rootKey').addEventListener('input', event => {
   engine.rootKey = Number(event.target.value);
   $('rootValue').textContent = noteName(engine.rootKey);
