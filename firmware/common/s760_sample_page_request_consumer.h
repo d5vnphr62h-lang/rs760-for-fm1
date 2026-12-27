@@ -10,8 +10,10 @@
 extern "C" {
 #endif
 
-typedef int (*s760_page_storage_read_fn)(void *context, uint32_t offset,
-                                         void *destination, uint32_t bytes);
+/* Return the exact byte count on success; return a negative value on I/O
+ * failure. Short reads are rejected rather than treated as valid payloads. */
+typedef int32_t (*s760_page_storage_read_fn)(void *context, uint32_t offset,
+                                             void *destination, uint32_t bytes);
 
 typedef struct {
     /* Caller-owned fixed workspace; keep the 1024-byte staging buffer out of
@@ -32,7 +34,7 @@ typedef struct {
 
 /* Main-loop only. Performs at most eight requests and synchronous storage
  * reads only for newly reserved cache entries. The storage callback must
- * return nonzero only after filling exactly 'bytes' stable bytes. */
+ * return exactly 'bytes' after filling that many stable bytes; negative values indicate failure. */
 void s760_page_request_consumer_process(
     s760_page_request_queue_t *queue,
     const s760_sample_directory_t *directory,
