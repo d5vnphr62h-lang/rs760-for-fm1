@@ -1,6 +1,6 @@
 # S-760 sample page-cache contract (proposal)
 
-**Status:** Contract plus a bounded host reference state-machine implementation and host tests. The reference model is not connected to playback, has no platform concurrency primitives, and is not target-runtime or hardware validated. The PI32v2 workflow compiles it as an isolated object only. This document extends the proposed S7DR v1 directory format; it does not change S7PG v1, the current slot loader, or existing playback behavior.
+**Status:** Contract plus a bounded host reference state-machine implementation and host tests. The cache is not connected to playback and is not target-runtime or hardware validated. The PI32v2 workflow compiles the HAL-backed cache object as a separate probe object and independently links the S-760 application entry; the cache object is not yet linked into that application. This document extends the proposed S7DR v1 directory format; it does not change S7PG v1, the current slot loader, or existing playback behavior.
 
 ## 1. Purpose and boundary
 
@@ -134,12 +134,14 @@ If the cache cannot guarantee a page is resident before use, underrun remains a 
 
 The pinned Dinghy platform contract says `app_audio()` runs in the audio interrupt, while `app_main()` owns the polling loop. Its rules require sharing through volatile variables with one writer each and explicitly warn that a struct is not an atomic publication unit. The pinned HAL exposes `fm1_irq_off()` and `fm1_irq_on()` in `firmware/hal/fm1_irq.h`.
 
-The reference implementation now has a compile-time FM-1 path (`S760_PAGE_CACHE_FM1_TARGET`) that uses the pinned HAL's `fm1_irq_off()` / `fm1_irq_on()` around bounded main-loop metadata transitions. The target compile probe builds this path with the pinned PI32v2 compiler.
+The reference implementation now has a compile-time FM-1 path (`S760_PAGE_CACHE_FM1_TARGET`) that uses the pinned HAL's `fm1_irq_off()` / `fm1_irq_on()` around bounded main-loop metadata transitions. The target compile probe builds this path with the pinned PI32v2 compiler. `fm1_irq_on()` unconditionally enables interrupts, so callers of main-loop APIs must enter with interrupts enabled and must not be nested inside another IRQ-disabled critical section.
 
 The required ownership split is:
 
-- Main loop only: `init`, `reserve`, `complete`, `fail`, `evict`, and `activate_generation`.
+- `init` must run before audio interrupts are enabled and before any ISR can call `pin` or `unpin`.
+- Main loop only: `reserve`, `complete`, `fail`, `evict`, and `activate_generation`. These calls are non-reentrant and must enter with interrupts enabled; do not call them from a nested/previously masked critical section because `fm1_irq_on()` unconditionally enables interrupts.
 - Audio ISR only: `pin` and `unpin`. The ISR is the sole writer of pin accounting.
+- `complete` requires its source payload to remain stable for the whole call and not overlap the destination cache-slot payload.
 - Main-loop eviction and generation activation mask interrupts around pin-count checks and metadata invalidation. The slot metadata is cleared without touching the 1024-byte payload while interrupts are masked.
 - Payload copy and CRC validation occur while the slot remains LOADING and outside the critical section. READY is published only after a compiler-visible barrier and a short interrupt-masked final state transition.
 - The ISR observes the volatile READY state, executes a compiler barrier, then uses the payload. Main-loop invalidation cannot race an ISR pin/unpin because it masks interrupts.
