@@ -17,12 +17,12 @@ void s760_page_request_consumer_process(
     s760_page_request_queue_t *queue,
     const s760_sample_directory_t *directory,
     s760_page_cache_t *cache,
+    s760_page_request_consumer_workspace_t *workspace,
     s760_page_storage_read_fn storage_read,
     void *storage_context,
     s760_page_request_consumer_stats_t *stats)
 {
     s760_page_request_t requests[CONSUMER_BATCH];
-    uint8_t payload[S760_PAGE_CACHE_PAYLOAD_BYTES];
     uint32_t count, i;
 
     if (stats == 0) return;
@@ -34,7 +34,10 @@ void s760_page_request_consumer_process(
     stats->loaded = 0u;
     stats->storage_errors = 0u;
     stats->cache_errors = 0u;
-    if (queue == 0 || directory == 0 || cache == 0 || storage_read == 0)
+    if (queue == 0 || directory == 0 || cache == 0 || workspace == 0 ||
+        storage_read == 0 ||
+        directory->sample_count > S760_SAMPLE_DIRECTORY_MAX_SAMPLES ||
+        directory->page_count > S760_SAMPLE_DIRECTORY_MAX_PAGES)
         return;
 
     count = s760_page_request_queue_drain(queue, requests, CONSUMER_BATCH,
@@ -86,14 +89,14 @@ void s760_page_request_consumer_process(
         }
         ++stats->reserved;
 
-        if (!storage_read(storage_context, page->storage_offset, payload,
+        if (!storage_read(storage_context, page->storage_offset, workspace->payload,
                           page->payload_bytes)) {
             (void)s760_page_cache_fail(cache, slot, request->generation, token);
             ++stats->storage_errors;
             continue;
         }
         result = s760_page_cache_complete(cache, slot, request->generation,
-                                          token, payload, page->payload_bytes);
+                                          token, workspace->payload, page->payload_bytes);
         if (result != S760_PAGE_CACHE_OK) {
             ++stats->cache_errors;
             continue;
