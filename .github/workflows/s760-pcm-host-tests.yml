@@ -70,9 +70,9 @@ jobs:
             tests/s760_sample_prefetch_test.c firmware/common/s760_sample_prefetch.c \
             firmware/common/s760_sample_page.c -o /tmp/s760_sample_prefetch_test_sanitized
           /tmp/s760_sample_prefetch_test_sanitized
-          cc -std=c99 -Wall -Wextra -Werror -pedantic -O1 \\
-            -fsanitize=address,undefined -fno-omit-frame-pointer \\
-            tests/s760_page_request_queue_test.c firmware/common/s760_page_request_queue.c \\
+          cc -std=c99 -Wall -Wextra -Werror -pedantic -O1 \
+            -fsanitize=address,undefined -fno-omit-frame-pointer \
+            tests/s760_page_request_queue_test.c firmware/common/s760_page_request_queue.c \
             -o /tmp/s760_page_request_queue_test_sanitized
           /tmp/s760_page_request_queue_test_sanitized
           cc -std=c99 -Wall -Wextra -Werror -pedantic -O1 \
