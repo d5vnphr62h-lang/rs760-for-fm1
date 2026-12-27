@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { keyboardNotes } from '../web/s760-web-engine.js';
 import { computeStageFit, PANEL_W, PANEL_H } from '../web/s760-stage-fit.js';
 import { ENCODER_ACTIONS } from '../web/s760-knobs.js';
+import { FM1_CONTROL_REGISTRY } from '../web/fm1-control-registry.js';
 
 const read = name => readFile(fileURLToPath(new URL('../web/' + name, import.meta.url)), 'utf8');
 const html = await read('index.html');
@@ -119,6 +120,21 @@ test('all app-required controls and status nodes exist', () => {
     'masterValue','master','loopToggle','audioButton','homeButton','saveButton','arpButton','seqButton','recButton','wavFile','wavBank','footerStatus','keyboard',
     'octDown','octUp'];
   for (const id of required) assert.match(html, new RegExp('id="' + id + '"'), 'missing #' + id);
+});
+
+test('FM-1 registry covers every physical encoder, function key, octave key and musical key', () => {
+  const registry = FM1_CONTROL_REGISTRY;
+  assert.equal(registry.encoders.length, 8);
+  assert.equal(registry.functionKeys.length, 12);
+  assert.equal(registry.octaveButtons.length, 2);
+  assert.equal(registry.musicalKeyboard.noteCount, 27);
+  for (const control of [...registry.encoders, ...registry.functionKeys, ...registry.octaveButtons]) {
+    assert.ok(control.id && control.action && control.status, 'incomplete registry entry');
+    assert.match(html, new RegExp('id="' + control.id + '"'), 'missing physical control ' + control.id);
+  }
+  assert.equal(registry.protocol.exactButtonNotes, null);
+  assert.equal(registry.protocol.exactEncoderCCAssignments, null);
+  assert.equal(registry.protocol.mappingStatus, 'SOURCE_VERIFICATION_REQUIRED');
 });
 
 test('every encoder in the markup has an action (knobs are not decoration)', () => {
