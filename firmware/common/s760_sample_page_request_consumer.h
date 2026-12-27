@@ -14,6 +14,12 @@ typedef int (*s760_page_storage_read_fn)(void *context, uint32_t offset,
                                          void *destination, uint32_t bytes);
 
 typedef struct {
+    /* Caller-owned fixed workspace; keep the 1024-byte staging buffer out of
+     * the main-loop stack. One workspace is required per consumer instance. */
+    uint8_t payload[S760_PAGE_CACHE_PAYLOAD_BYTES];
+} s760_page_request_consumer_workspace_t;
+
+typedef struct {
     uint32_t drained;
     uint32_t stale_generation;
     uint32_t invalid_request;
@@ -31,6 +37,7 @@ void s760_page_request_consumer_process(
     s760_page_request_queue_t *queue,
     const s760_sample_directory_t *directory,
     s760_page_cache_t *cache,
+    s760_page_request_consumer_workspace_t *workspace,
     s760_page_storage_read_fn storage_read,
     void *storage_context,
     s760_page_request_consumer_stats_t *stats);
