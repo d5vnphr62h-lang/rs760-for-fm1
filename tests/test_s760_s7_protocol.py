@@ -1,7 +1,11 @@
+import hashlib
+import io
 import json
 import struct
+import wave
 import tempfile
 import unittest
+from unittest.mock import patch
 import warnings
 import zipfile
 import zlib
@@ -27,11 +31,14 @@ def valid_slot():
     image[12:12 + len(payload)] = payload
     return bytes(image)
 
-from tools.s760_sample_pack import validate_loop_metadata as validate_packer_loop_metadata
+from tools.s760_sample_pack import (
+    MAX_MANIFEST_BYTES, MAX_WAV_FILE_BYTES, MAX_ZIP_ARCHIVE_BYTES, MAX_ZIP_ENTRIES, PackError, build_bank,
+    validate_loop_metadata as validate_packer_loop_metadata,
+)
 
 
 class FakePort:
-    def __init__(self, slot_delta=0, header_delta=0, payload_delta=0, drop_first=0, drop_command=None, drop_command_count=0):
+    def __init__(self, slot_delta=0, header_delta=0, payload_delta=0, drop_first=0, drop_command=None, drop_command_count=0, nak_command=None, nak_status=0, nak_command_count=0, nak_header_delta=0, nak_payload_delta=0):
         self.sent = []
         self.last = None
         self.slot_delta = slot_delta
@@ -40,6 +47,11 @@ class FakePort:
         self.drop_remaining = drop_first
         self.drop_command = drop_command
         self.drop_command_remaining = drop_command_count
+        self.nak_command = nak_command
+        self.nak_status = nak_status
+        self.nak_command_remaining = nak_command_count
+        self.nak_header_delta = nak_header_delta
+        self.nak_payload_delta = nak_payload_delta
 
     def send(self, message):
         self.last = message
@@ -59,16 +71,38 @@ class FakePort:
             ack_offset = SLOT_BYTES
         else:
             ack_offset = 0
+        if command == self.nak_command and self.nak_command_remaining:
+            self.nak_command_remaining -= 1
+            nak_payload_offset = ack_offset + self.nak_payload_delta
+            nak_header_offset = ack_offset + self.nak_header_delta
+            nak_payload = bytes([self.nak_status, (nak_payload_offset >> 14) & 0x7F,
+                                 (nak_payload_offset >> 7) & 0x7F, nak_payload_offset & 0x7F])
+            return encode_frame(0x71, session, seq, slot, nak_header_offset, nak_payload)
         header_offset = ack_offset + self.header_delta
         payload_offset = ack_offset + self.payload_delta
         return encode_frame(ACK, session, seq, slot + self.slot_delta, header_offset,
                             bytes([0, (payload_offset >> 14) & 0x7F, (payload_offset >> 7) & 0x7F, payload_offset & 0x7F]))
 
 
+def tiny_wav(frames=2):
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(2)
+        wav.setframerate(44100)
+        wav.writeframes(b"\x00\x00" * frames)
+    return buffer.getvalue()
+
+
 class ProtocolTests(unittest.TestCase):
     def test_7bit_all_byte_values(self):
         raw = bytes(range(256))
         self.assertEqual(unpack7(pack7(raw), len(raw)), raw)
+
+    def test_shared_c_python_golden_hello_frame(self):
+        golden = bytes.fromhex("f07d5337010148685602237f0000000000014d7ff7")
+        self.assertEqual(encode_frame(HELLO, 0x123456, 0x123, 0x7F), golden)
+        self.assertEqual(decode_frame(golden), (HELLO, 0x123456, 0x123, 0x7F, 0, b""))
 
     def test_frame_roundtrip_and_crc(self):
         raw = bytes(range(192))
@@ -132,6 +166,36 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(abort[4], 0)
         self.assertEqual(abort[5], b"")
 
+    def test_uploader_retries_commit_after_temporary_not_silent_nak(self):
+        port = FakePort(nak_command=COMMIT, nak_status=27, nak_command_count=1)
+        upload(port, [(0, valid_slot())], STORE_MAGIC, timeout=0.01, retries=1)
+        commits = [frame for frame in port.sent if decode_frame(frame)[0] == COMMIT]
+        self.assertEqual(len(commits), 2)
+        self.assertEqual(commits[0], commits[1])
+
+    def test_uploader_rejects_retryable_commit_nak_offset_mismatches(self):
+        ports = (
+            FakePort(nak_command=COMMIT, nak_status=27, nak_command_count=1,
+                     nak_header_delta=1),
+            FakePort(nak_command=COMMIT, nak_status=27, nak_command_count=1,
+                     nak_payload_delta=1),
+        )
+        for port in ports:
+            with self.subTest(port=port):
+                with self.assertRaises(ProtocolError):
+                    upload(port, [(0, valid_slot())], STORE_MAGIC, timeout=0.01, retries=1)
+                commands = [decode_frame(frame)[0] for frame in port.sent]
+                self.assertEqual(commands.count(COMMIT), 1)
+                self.assertEqual(commands[-1], 5)  # ABORT after invalid retryable NAK
+
+    def test_uploader_does_not_retry_fatal_commit_nak(self):
+        port = FakePort(nak_command=COMMIT, nak_status=28, nak_command_count=1)
+        with self.assertRaises(ProtocolError):
+            upload(port, [(0, valid_slot())], STORE_MAGIC, timeout=0.01, retries=3)
+        commands = [decode_frame(frame)[0] for frame in port.sent]
+        self.assertEqual(commands.count(COMMIT), 1)
+        self.assertEqual(commands[-1], 5)  # ABORT after fatal flash error
+
     def test_uploader_rejects_ack_slot_and_offset_mismatches(self):
         for port in (FakePort(slot_delta=-1), FakePort(header_delta=1), FakePort(payload_delta=1)):
             with self.assertRaises(ProtocolError):
@@ -165,6 +229,85 @@ class ProtocolTests(unittest.TestCase):
             struct.pack_into("<I", image, 8, zlib.crc32(image[12:12 + length]) & 0xFFFFFFFF)
             with self.assertRaises(ProtocolError):
                 validate_slot(bytes(image), STORE_MAGIC)
+
+    def test_sample_packer_validates_manifest_structure_and_wav_names(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            wav_zip = root / "samples.zip"
+            with zipfile.ZipFile(wav_zip, "w") as archive:
+                archive.writestr("one.wav", tiny_wav())
+            manifest = root / "manifest.json"
+            output = root / "out.s7bank"
+
+            manifest.write_text("[]", encoding="utf-8")
+            with self.assertRaises(PackError):
+                build_bank(manifest, wav_zip, [1], output)
+
+            sample = {"index": 1, "wav": "one.wav", "frames": 2, "bytes": 4}
+            manifest.write_text(json.dumps({"samples": [sample, sample]}), encoding="utf-8")
+            with self.assertRaises(PackError):
+                build_bank(manifest, wav_zip, [1], output)
+
+            unsafe = dict(sample, wav="../one.wav")
+            manifest.write_text(json.dumps({"samples": [unsafe]}), encoding="utf-8")
+            with self.assertRaises(PackError):
+                build_bank(manifest, wav_zip, [1], output)
+
+            manifest.write_text(json.dumps({"samples": [sample]}), encoding="utf-8")
+            result = build_bank(manifest, wav_zip, [1], output)
+            self.assertEqual(result["slots_used"], 1)
+            self.assertEqual(result["source_manifest_sha256"],
+                             hashlib.sha256(manifest.read_bytes()).hexdigest())
+            self.assertTrue(output.exists())
+
+    def test_sample_packer_rejects_oversized_zip_before_parsing_directory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            wav_zip = root / "oversized.zip"
+            with wav_zip.open("wb") as archive_file:
+                archive_file.truncate(MAX_ZIP_ARCHIVE_BYTES + 1)
+            manifest = root / "manifest.json"
+            manifest.write_text(json.dumps({
+                "samples": [{"index": 1, "wav": "one.wav", "frames": 2, "bytes": 4}]
+            }), encoding="utf-8")
+            with patch("tools.s760_sample_pack.zipfile.ZipFile") as zip_open:
+                with self.assertRaises(PackError):
+                    build_bank(manifest, wav_zip, [1], root / "out.s7bank")
+                zip_open.assert_not_called()
+
+    def test_sample_packer_rejects_excessive_zip_entry_count(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            wav_zip = root / "samples.zip"
+            with zipfile.ZipFile(wav_zip, "w") as archive:
+                for index in range(MAX_ZIP_ENTRIES + 1):
+                    archive.writestr(f"unused/{index:05d}.bin", b"")
+            manifest = root / "manifest.json"
+            manifest.write_text(json.dumps({
+                "samples": [{"index": 1, "wav": "one.wav", "frames": 2, "bytes": 4}]
+            }), encoding="utf-8")
+            with self.assertRaises(PackError):
+                build_bank(manifest, wav_zip, [1], root / "out.s7bank")
+
+    def test_sample_packer_rejects_oversized_manifest_and_wav(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            wav_zip = root / "samples.zip"
+            with zipfile.ZipFile(wav_zip, "w") as archive:
+                archive.writestr("one.wav", tiny_wav())
+            manifest = root / "manifest.json"
+            output = root / "out.s7bank"
+            manifest.write_bytes(b" " * (MAX_MANIFEST_BYTES + 1))
+            with self.assertRaises(PackError):
+                build_bank(manifest, wav_zip, [1], output)
+
+            manifest.write_text(json.dumps({
+                "samples": [{"index": 1, "wav": "one.wav", "frames": 2, "bytes": 4}]
+            }), encoding="utf-8")
+            with zipfile.ZipFile(wav_zip, "w") as archive:
+                archive.writestr("one.wav", b"X" * (MAX_WAV_FILE_BYTES + 1))
+            with self.assertRaises(PackError):
+                build_bank(manifest, wav_zip, [1], output)
 
     def test_packer_uses_same_24_8_bounds(self):
         validate_packer_loop_metadata(1, 256, 1, 256, 0, 0)

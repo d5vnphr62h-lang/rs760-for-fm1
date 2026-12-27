@@ -67,7 +67,8 @@ typedef int (*s760_s7_storage_quiesce_fn)(void *user, uint32_t timeout_ms);
 /* 1 only when normal audio/MIDI admission is fully restored; failure must
  * leave the platform in its safest gated/muted state. */
 typedef int (*s760_s7_storage_restore_fn)(void *user);
-/* Must map slot 0..7 only to its approved four-sector region, write the full
+/* Must map slot 0..7 only to a separately verified target region (no flash map is
+ * approved by this portable protocol), write the full
  * 16 KiB image, and verify readback before returning success. No address is
  * accepted from the wire. */
 typedef int (*s760_s7_write_slot_fn)(void *user, uint8_t slot,
@@ -106,7 +107,11 @@ typedef struct {
  * recovery requires a controlled platform reset after safe-state verification. */
 void s760_s7_init(s760_s7_context_t *ctx, uint8_t *staging,
                   size_t staging_capacity, const s760_s7_ops_t *ops);
-/* Discard an in-progress RAM transaction; never touches flash or clears FAULTED. */
+/* Discard an in-progress RAM transaction; never touches flash or clears FAULTED.
+ * All calls to s760_s7_handle() and s760_s7_abort() must be serialized by one
+ * platform-owned executor/lock. Do not call concurrently from MIDI, timer,
+ * disconnect, or storage callbacks. Queue abort requests to that owner context.
+ * Calls re-entering during QUIESCE_REQUESTED..RESTORE are ignored. */
 void s760_s7_abort(s760_s7_context_t *ctx);
 /* Handles one complete MIDI SysEx message including F0/F7. Returns 1 when a
  * reply was written, 0 for an ignored/empty input, and -1 for no reply space. */

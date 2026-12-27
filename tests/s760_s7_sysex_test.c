@@ -3,7 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 
-typedef struct { int quiesce_result; int restore_result; int write_result; unsigned restores; unsigned writes; uint8_t slot; } fake_t;
+typedef struct { int quiesce_result; int restore_result; int write_result; unsigned restores; unsigned writes; unsigned abort_during_write; uint8_t slot; s760_s7_context_t *ctx; } fake_t;
 static int quiesce_fn(void *p, uint32_t timeout_ms)
 {
     fake_t *f = (fake_t *)p;
@@ -21,7 +21,12 @@ static int write_fn(void *p, uint8_t slot, const uint8_t *image, size_t n, uint3
     fake_t *f = (fake_t *)p;
     assert(slot < 8u && n == S760_S7_SLOT_BYTES);
     assert(s760_s7_crc32(image, n) == crc);
-    ++f->writes; f->slot = slot; return f->write_result;
+    ++f->writes; f->slot = slot;
+    if (f->abort_during_write && f->ctx != NULL) {
+        f->abort_during_write = 0u;
+        s760_s7_abort(f->ctx); /* re-entrant abort must be ignored during STORAGE_ACTIVE */
+    }
+    return f->write_result;
 }
 static void put7(uint8_t *p, unsigned n, uint32_t v)
 {
@@ -80,13 +85,73 @@ static int rejects_abort(s760_s7_context_t *ctx, uint8_t *chunk,
            == S760_S7_CMD_NAK;
 }
 
+static int accepts_golden_hello(s760_s7_context_t *ctx)
+{
+    static const uint8_t frame[] = {
+        0xF0u,0x7Du,0x53u,0x37u,0x01u,0x01u,0x48u,0x68u,0x56u,0x02u,
+        0x23u,0x7Fu,0x00u,0x00u,0x00u,0x00u,0x00u,0x01u,0x4Du,0x7Fu,0xF7u
+    };
+    uint8_t reply[64]; size_t reply_bytes=0u;
+    return s760_s7_handle(ctx,frame,sizeof frame,reply,sizeof reply,&reply_bytes)==1 &&
+           reply_bytes>=21u && reply[5]==S760_S7_CMD_ACK &&
+           reply[18]==S760_S7_STATUS_OK;
+}
+
+static int rejects_unknown_version(s760_s7_context_t *ctx)
+{
+    uint8_t frame[21]={0}, reply[64]; size_t reply_bytes=0u; uint16_t crc;
+    frame[0]=0xF0u; frame[1]=0x7Du; frame[2]=0x53u; frame[3]=0x37u;
+    frame[4]=2u; frame[5]=S760_S7_CMD_HELLO;
+    put7(&frame[6],3u,1u); put7(&frame[9],2u,0u);
+    frame[11]=0x7Fu; put7(&frame[12],3u,0u); put7(&frame[15],2u,0u);
+    crc=s760_s7_crc16(&frame[4],13u); put7(&frame[17],3u,crc);
+    frame[20]=0xF7u;
+    return s760_s7_handle(ctx,frame,sizeof frame,reply,sizeof reply,&reply_bytes)==1 &&
+           reply_bytes>=21u && reply[5]==S760_S7_CMD_NAK &&
+           reply[18]==S760_S7_ERR_VERSION;
+}
+
+static void assert_rejected_record(s760_s7_context_t *ctx, uint8_t *image,
+                                   uint8_t *chunk, uint8_t *begin,
+                                   uint32_t session, int repair_payload_crc)
+{
+    uint32_t crc, off=0u;
+    uint16_t seq=1u;
+    if (repair_payload_crc) {
+        uint32_t length=(uint32_t)image[4] | ((uint32_t)image[5]<<8) |
+                        ((uint32_t)image[6]<<16) | ((uint32_t)image[7]<<24);
+        crc=s760_s7_crc32(&image[12],length);
+        image[8]=(uint8_t)crc; image[9]=(uint8_t)(crc>>8);
+        image[10]=(uint8_t)(crc>>16); image[11]=(uint8_t)(crc>>24);
+    }
+    crc=s760_s7_crc32(image,S760_S7_SLOT_BYTES);
+    begin[2]=(uint8_t)crc; begin[3]=(uint8_t)(crc>>8);
+    begin[4]=(uint8_t)(crc>>16); begin[5]=(uint8_t)(crc>>24);
+    assert(send(ctx,S760_S7_CMD_BEGIN,session,0u,2u,0u,begin,6u)==S760_S7_CMD_ACK);
+    while (off<S760_S7_SLOT_BYTES) {
+        uint16_t n=(uint16_t)((S760_S7_SLOT_BYTES-off)>192u?192u:S760_S7_SLOT_BYTES-off);
+        memcpy(chunk,&image[off],n);
+        assert(send(ctx,S760_S7_CMD_DATA,session,seq++,2u,off,chunk,n)==S760_S7_CMD_ACK);
+        off+=n;
+    }
+    assert(send(ctx,S760_S7_CMD_COMMIT,session,seq,2u,S760_S7_SLOT_BYTES,NULL,0u)==S760_S7_CMD_NAK);
+    assert(last_reply_status==S760_S7_ERR_RECORD || last_reply_status==S760_S7_ERR_CRC);
+    /* A rejected COMMIT leaves the RAM transaction available for explicit ABORT. */
+    assert(ctx->storage_state==S760_S7_STORAGE_NORMAL && ctx->active!=0u);
+    s760_s7_abort(ctx);
+    assert(ctx->active==0u && ctx->received==0u);
+}
+
 int main(void)
 {
     uint8_t stage[S760_S7_SLOT_BYTES], image[S760_S7_SLOT_BYTES], bad[S760_S7_SLOT_BYTES];
-    uint8_t begin[6], chunk[192]; fake_t f={1,1,1,0u,0u,0u};
+    uint8_t begin[6], chunk[192]; fake_t f={1,1,1,0u,0u,0u,0u,NULL};
     s760_s7_ops_t ops={quiesce_fn,restore_fn,write_fn,&f}; s760_s7_context_t c;
     uint32_t crc; uint32_t off; uint16_t seq;
     s760_s7_init(&c,stage,sizeof stage,&ops);
+    f.ctx=&c;
+    assert(accepts_golden_hello(&c));
+    assert(rejects_unknown_version(&c));
     assert(rejects_noncanonical_frame(&c,0x02u,0));
     assert(rejects_noncanonical_frame(&c,0x00u,1));
 
@@ -163,10 +228,12 @@ int main(void)
     assert(c.next_sequence == 16383u && seq == 16383u);
     f.quiesce_result=0;
     assert(send(&c,S760_S7_CMD_COMMIT,0x1234u,seq,3u,S760_S7_SLOT_BYTES,NULL,0u)==S760_S7_CMD_NAK);
+    assert(last_reply_status==S760_S7_ERR_NOT_SILENT);
     assert(f.writes==0u && c.storage_state==S760_S7_STORAGE_NORMAL);
-    f.quiesce_result=1;
+    f.quiesce_result=1; f.abort_during_write=1u;
     assert(send(&c,S760_S7_CMD_COMMIT,0x1234u,seq,3u,S760_S7_SLOT_BYTES,NULL,0u)==S760_S7_CMD_ACK);
     assert(f.writes==1u && f.slot==3u && c.storage_state==S760_S7_STORAGE_NORMAL);
+    assert(last_reply_status==S760_S7_STATUS_OK && c.active==0u && c.completed==1u);
     assert(send(&c,S760_S7_CMD_COMMIT,0x1234u,seq,3u,S760_S7_SLOT_BYTES,NULL,0u)==S760_S7_CMD_ACK);
     /* Replayed ABORT after COMMIT cannot alter the completed-transaction cache. */
     assert(send(&c,S760_S7_CMD_ABORT,0x1234u,seq,3u,0u,NULL,0u)==S760_S7_CMD_NAK);
@@ -206,6 +273,37 @@ int main(void)
     assert(f.writes==1u);
     s760_s7_abort(&c); assert(!c.active && c.received==0u);
 
+    /* Cross-language negative fixtures: C record validation must reject the
+     * same malformed S7PG metadata that the Python uploader rejects. */
+    {
+        unsigned fixture;
+        for (fixture=0u; fixture<9u; ++fixture) {
+            memcpy(bad,image,sizeof bad);
+            switch (fixture) {
+            case 0u: /* start point beyond frames << 8 */
+                bad[32]=1u; bad[33]=1u; break; /* 257 */
+            case 1u: /* sustain loop half-zero */
+                bad[36]=1u; break;
+            case 2u: /* release loop half-zero */
+                bad[44]=1u; break;
+            case 3u: /* equal non-zero loop bounds */
+                bad[36]=1u; bad[40]=1u; break;
+            case 4u: /* reversed loop bounds */
+                bad[36]=2u; bad[40]=1u; break;
+            case 5u: /* PCM byte count inconsistent with frame count */
+                bad[52]=4u; break;
+            case 6u: /* loop end beyond frames << 8 */
+                bad[36]=1u; bad[40]=1u; bad[41]=1u; break; /* 1..257 */
+            case 7u: /* frame count overflows 24.8 coordinate range */
+                bad[24]=0u; bad[25]=0u; bad[26]=0u; bad[27]=1u; break;
+            default: /* payload CRC mismatch; leave inner CRC unchanged */
+                bad[54]^=1u; break;
+            }
+            assert_rejected_record(&c,bad,chunk,begin,0x2300u+fixture,fixture!=8u);
+            assert(f.writes==1u);
+        }
+    }
+
     crc=s760_s7_crc32(image,sizeof image);
     begin[2]=(uint8_t)crc; begin[3]=(uint8_t)(crc>>8);
     begin[4]=(uint8_t)(crc>>16); begin[5]=(uint8_t)(crc>>24);
@@ -221,6 +319,7 @@ int main(void)
         off+=n;
     }
     assert(send(&c,S760_S7_CMD_COMMIT,0x3333u,seq,1u,S760_S7_SLOT_BYTES,NULL,0u)==S760_S7_CMD_NAK);
+    assert(last_reply_status==S760_S7_ERR_QUIESCE);
     assert(c.storage_state==S760_S7_STORAGE_NORMAL && f.writes==1u && f.restores==2u);
 
     /* A writer failure still passes through RESTORE and returns to NORMAL. */
@@ -234,6 +333,7 @@ int main(void)
         off+=n;
     }
     assert(send(&c,S760_S7_CMD_COMMIT,0x4444u,seq,1u,S760_S7_SLOT_BYTES,NULL,0u)==S760_S7_CMD_NAK);
+    assert(last_reply_status==S760_S7_ERR_FLASH);
     assert(c.storage_state==S760_S7_STORAGE_NORMAL && f.writes==2u && f.restores==3u);
 
     /* A failed restore is latched and blocks later transactions. */
@@ -247,9 +347,12 @@ int main(void)
         off+=n;
     }
     assert(send(&c,S760_S7_CMD_COMMIT,0x5555u,seq,1u,S760_S7_SLOT_BYTES,NULL,0u)==S760_S7_CMD_NAK);
+    assert(last_reply_status==S760_S7_ERR_RESTORE);
     assert(c.storage_state==S760_S7_STORAGE_FAULTED && f.writes==3u && f.restores==4u);
     assert(send(&c,S760_S7_CMD_BEGIN,0x6666u,0u,1u,0u,begin,6u)==S760_S7_CMD_NAK);
+    assert(last_reply_status==S760_S7_ERR_RESTORE);
     assert(send(&c,S760_S7_CMD_ABORT,0x5555u,0u,1u,0u,NULL,0u)==S760_S7_CMD_NAK);
+    assert(last_reply_status==S760_S7_ERR_RESTORE);
     s760_s7_abort(&c);
     assert(c.storage_state==S760_S7_STORAGE_FAULTED);
     puts("S7 SysEx firmware state-machine tests passed");

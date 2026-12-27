@@ -3,15 +3,15 @@
 Date: 2026-12-21  
 Protocol: S7 SysEx v1  
 Status: protocol design checkpoint; platform adapter and hardware validation remain open.  
-Scope: offline transfer of complete 16 KiB S-760/FM-1 slot images to the eight approved sample slots only.
+Scope: offline transfer of complete 16 KiB S-760/FM-1 slot images to eight logical sample slots; physical slot mapping remains provisional pending target validation.
 
 ## 1. Safety boundary
 
-The wire protocol carries a **logical slot number 0..7**, never a flash address. The firmware platform adapter maps that number to exactly four 4 KiB sectors in the approved range \`0x97000..0xB6FFF\`:
+The wire protocol carries a **logical slot number 0..7**, never a flash address. The firmware platform adapter must map that number to exactly four 4 KiB sectors in a separately verified target range. The historical candidate `0x97000..0xB6FFF` is **not approved for implementation** and must not be treated as an allocated or validated flash region:
 
-\`slot_address = 0x97000 + slot_index * 0x4000\`
+Candidate formula for investigation only: `slot_address = 0x97000 + slot_index * 0x4000`
 
-No wire field can select settings (\`0xFC000\`), blobs (\`0xF4000\`), OTA staging (\`0xE0000..0xE4FFF\`), or the unallocated gap. The handler API intentionally exposes \`write_slot(slot, ...)\`, not \`write(address, ...)\`. The adapter must independently range-check \`slot < 8\` and perform readback verification.
+No wire field can select settings (`0xFC000`), blobs (`0xF4000`), OTA staging (`0xE0000..0xE4FFF`), or the unallocated gap. The handler API intentionally exposes `write_slot(slot, ...)`, not `write(address, ...)`. The eventual adapter must independently range-check `slot < 8`, verify the real flash map and sector boundaries against target documentation/linker output, and perform readback verification. No physical flash address is approved by this protocol document.
 
 BEGIN only stages a transaction in RAM; it does not request silence or storage access. Immediately before COMMIT, the core uses the storage-quiescence contract below. The existing unconditional `s760_voices_silent()` placeholder (always returns 1) remains explicitly unsuitable for physical integration. No flash call is permitted from the audio ISR.
 
@@ -55,14 +55,14 @@ ACK status \`0\` is success; \`1\` is an idempotent duplicate. Error statuses ar
 4. A repeated identical BEGIN is ACKed while the same transaction remains active. A repeated COMMIT after a successful commit is ACKed from a one-entry completed-transaction cache, making lost ACK recovery safe.
 5. COMMIT checks complete length, full-image CRC32, expected outer record magic, payload length, payload CRC32, and all-\`0xFF\` padding. It rechecks voice silence, then calls the slot-only platform callback.
 6. The platform callback must erase/write only the selected four sectors and verify the full image by readback before reporting success. The handler does not accept or calculate a flash address from host input.
-7. On disconnect/reset before COMMIT, no flash erase has occurred; the previous slot image remains intact. The incomplete RAM transaction is discarded on reset or by the platform inactivity timer calling \`s760_s7_abort()\`. Host restarts from BEGIN.
+7. On disconnect/reset before COMMIT, no flash erase has occurred; the previous slot image remains intact. The incomplete RAM transaction is discarded on reset or by an inactivity timer that queues a serialized `s760_s7_abort()` request on the protocol owner context. Host restarts from BEGIN.
 8. ABORT is accepted only for the active session and matching slot, with an empty payload, zero offset, and sequence between the original BEGIN sequence and current next-expected sequence, inclusive. This bounded range permits recovery if the BEGIN or most recent DATA ACK was lost. Wrong-slot ABORT returns `ERR_SLOT`; non-empty payload returns `ERR_LENGTH`; nonzero offset returns `ERR_OFFSET`; stale/future sequence returns `ERR_SEQUENCE`; and stale-session ABORT returns `ERR_SESSION`. Rejected ABORT frames do not change staging or the completed-transaction cache. A valid ABORT discards the RAM transaction and flash remains untouched. ABORT cannot clear the FAULTED latch. `s760_s7_init()` is boot-time initialization only, not a runtime recovery hook; it must never be called to clear FAULTED. Recovery requires a controlled platform reset after the platform has independently restored and verified a safe state.
 
 **Power-loss limitation:** once COMMIT begins, a power failure during sector erase/program may invalidate the selected slot. The eight-slot map has no spare journal sector in this design, so v1 does not promise preservation of the old contents across power loss during COMMIT. A future dual-bank/journal design would be needed for that stronger guarantee. A host retry can restore the slot after reboot.
 
 ## 5. Slot image validation
 
-The transferred image is the existing 16 KiB slot image produced by \`tools/s760_sample_pack.py\`:
+The transferred image is the existing 16 KiB slot image produced by \`tools/s760_sample_pack.py\`. The packer checks the opened source ZIP's compressed file size before passing its handle to \`zipfile.ZipFile\`, limiting the archive to **512 MiB** before central-directory parsing. It additionally limits the central directory to 10,000 entries and aggregate uncompressed member size to 512 MiB; selected WAV inputs are individually bounded. These checks constrain archive parsing and extraction, but do not make arbitrary untrusted archives safe against every parser/runtime defect.
 - bytes 0..3: little-endian \`SLOT_MAGIC ^ STORE_MAGIC\` (\`0x64797B00\` for current constants);
 - bytes 4..7: payload length, little-endian, maximum 16,372;
 - bytes 8..11: CRC32 of payload, little-endian;
@@ -81,25 +81,27 @@ The portable core tracks `NORMAL → QUIESCE_REQUESTED → QUIESCED → STORAGE_
 - `storage_restore(user)`: return 1 only after audio/MIDI admission is fully restored. On failure it must leave the platform in its safest gated/muted state; the core latches `FAULTED` and rejects later BEGIN/COMMIT operations.
 - Every successful quiesce is followed by RESTORE whether the writer succeeds or fails. An uncertain quiesce result also invokes RESTORE. Failed restore is reported as `ERR_RESTORE`, not success or NORMAL. Timeout is the sole direct return to NORMAL because the callback contract requires rollback before returning; the complete RAM-staged image remains available for a later COMMIT retry.
 - Storage write is synchronous; ABORT applies only before COMMIT enters QUIESCE_REQUESTED.
+- The platform must serialize every call to `s760_s7_handle()` and `s760_s7_abort()` through one owner task or lock. MIDI receive, inactivity timers, disconnect handlers, and storage callbacks must enqueue abort requests rather than call the API concurrently or re-entrantly. The core ignores a re-entrant abort while storage state is `QUIESCE_REQUESTED`, `QUIESCED`, `STORAGE_ACTIVE`, or `RESTORE`; this guard is defense in depth and does not replace platform serialization.
 - No physical adapter is implemented by this change.
 
 ## 7. Firmware integration contract
 
 The portable core (\`firmware/common/s760_s7_sysex.c\`) owns framing, 7-bit decoding, CRCs, session/sequence validation, staging, record validation, and command state. It has no Dinghy dependency and no direct flash calls.
 
+Current integration audit (25 Dec 2026): the checked-in `firmware/fm1/s760_fm1_app.c` polling loop calls `midi_get(&st, &d1, &d2)` and handles Note On/Note Off messages only. This interface exposes three-byte channel-message fields; the application contains no call to `s760_s7_handle()`, no SysEx byte-stream reassembly, and no serialized S7 owner context. The repository's platform verification record also states, based on the inspected upstream Dinghy `platform.c` / `dinghy.c`, that updater SysEx does not reach the application. Therefore the portable S7 core is **not connected to the FM-1 application MIDI receive path**, and simply adding a call beside `midi_get()` cannot provide a working S7 transport. The host protocol tests do not close this integration gap. Before implementation, the exact pinned platform source must establish a supported application-level SysEx ingress (or a deliberately reviewed platform change must add one without breaking updater ownership). No such API is currently verified in this repository.
+
 The target wrapper must provide:
 - an atomic quiescence implementation that blocks new Note On events, counts active voices and release tails, and safely cancels on timeout;
-- a \`write_slot()\` adapter with a closed slot-index allow-list, sector boundary checks, no settings/blob access, safe IRQ/flash sequencing, and readback verification;
-- a static 16 KiB staging buffer placed in an approved RAM region;
+- a `write_slot()` adapter with a closed slot-index allow-list, verified target flash map (not the historical candidate above), sector boundary checks, no settings/blob access, safe IRQ/flash sequencing, and readback verification;
 - MIDI SysEx receive routing outside the audio ISR;
-- timeout policy and a call to \`s760_s7_abort()\` on inactivity timeout/link loss;
+- timeout policy that queues a serialized `s760_s7_abort()` request on inactivity timeout/link loss;
 - explicit integration with backup-stop / voice mute before any storage write.
 
 Do not wire the current \`s760_voices_silent()\` placeholder to this API. Do not copy or link Dinghy's GPL-3.0-only \`kit_backup.h\`.
 
 ## 8. Host uploader
 
-\`tools/s760_s7_upload.py\` validates \`.s7bank\` before connecting, emits protocol frames, waits for ACK/NAK, retries unacknowledged packets, checks ACK slot, header offset, and payload accepted-offset fields for HELLO/BEGIN/DATA/COMMIT, and transfers slots in bank order. It uses optional \`mido\` + \`python-rtmidi\` for a duplex MIDI port. The uploader is not an iOS browser uploader; the iPhone/WebMIDI limitation remains.
+\`tools/s760_s7_upload.py\` validates \`.s7bank\` before connecting, emits protocol frames, waits for ACK/NAK, retries unacknowledged packets, checks ACK slot, header offset, and payload accepted-offset fields for HELLO/BEGIN/DATA/COMMIT, and transfers slots in bank order. A COMMIT NAK is retryable only for \`ERR_NOT_SILENT\`; before retrying, the uploader also requires both NAK offset fields to equal the full accepted slot length (16,384 bytes). It uses optional \`mido\` + \`python-rtmidi\` for a duplex MIDI port. The uploader is not an iOS browser uploader; the iPhone/WebMIDI limitation remains.
 
 ## 9. Test gates
 
