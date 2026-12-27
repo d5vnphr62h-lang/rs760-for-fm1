@@ -9,6 +9,7 @@ typedef struct {
     uint8_t bytes[64];
     uint32_t reads;
     int fail;
+    int32_t short_read;
 } fake_storage_t;
 
 static int fake_read(void *context, uint32_t offset, void *destination,
@@ -17,9 +18,9 @@ static int fake_read(void *context, uint32_t offset, void *destination,
     fake_storage_t *storage = (fake_storage_t *)context;
     ++storage->reads;
     if (storage->fail || offset > sizeof storage->bytes ||
-        bytes > sizeof storage->bytes - offset) return 0;
+        bytes > sizeof storage->bytes - offset) return -1;
     memcpy(destination, storage->bytes + offset, bytes);
-    return 1;
+    return storage->short_read ? (int32_t)bytes - 1 : (int32_t)bytes;
 }
 
 static void setup_directory(s760_sample_directory_t *d, fake_storage_t *s)
@@ -109,6 +110,14 @@ static void test_storage_failure_and_crc_failure(void)
     assert(cache.slots[0].state == S760_PAGE_CACHE_EMPTY);
 
     storage.fail = 0;
+    storage.short_read = 1;
+    assert(s760_page_request_queue_push_isr(&q, 2u, 42u, 0u));
+    s760_page_request_consumer_process(&q, &directory, &cache, &workspace,
+                                       fake_read, &storage, &stats);
+    assert(stats.storage_errors == 1u);
+    assert(cache.slots[0].state == S760_PAGE_CACHE_EMPTY);
+
+    storage.short_read = 0;
     directory.pages[0].payload_crc32 ^= 1u;
     assert(s760_page_request_queue_push_isr(&q, 2u, 42u, 0u));
     s760_page_request_consumer_process(&q, &directory, &cache,
