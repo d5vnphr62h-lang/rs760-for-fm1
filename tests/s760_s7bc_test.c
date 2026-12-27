@@ -69,8 +69,18 @@ static void test_rejections_preserve_view(void)
     assert(s760_s7bc_validate(fixture.bytes, TOTAL_BYTES, &scratch, &view) == S760_S7BC_ERR_VERSION);
     assert(memcmp(&view, &before, sizeof view) == 0);
 
+    make_valid(); fixture.bytes[24] = 1u;
+    assert(s760_s7bc_validate(fixture.bytes, TOTAL_BYTES, &scratch, &view) == S760_S7BC_ERR_HEADER);
+    assert(memcmp(&view, &before, sizeof view) == 0);
+
+    make_valid(); fixture.bytes[32u + 24u] ^= 1u;
+    assert(s760_s7bc_validate(fixture.bytes, TOTAL_BYTES, &scratch, &view) == S760_S7BC_ERR_DIRECTORY_CRC);
+    assert(memcmp(&view, &before, sizeof view) == 0);
+
     make_valid();
     assert(s760_s7bc_validate(fixture.bytes, TOTAL_BYTES - 1u, &scratch, &view) == S760_S7BC_ERR_LENGTH);
+    assert(memcmp(&view, &before, sizeof view) == 0);
+    assert(s760_s7bc_validate(fixture.bytes, TOTAL_BYTES + 1u, &scratch, &view) == S760_S7BC_ERR_LENGTH);
     assert(memcmp(&view, &before, sizeof view) == 0);
 
     make_valid(); fixture.bytes[32u + DIR_BYTES] ^= 0x80u;
