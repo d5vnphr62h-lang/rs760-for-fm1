@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#17191c">
+  <meta name="description" content="Roland S-760 sampler engine presented in the M-VAVE FM-1 control-surface layout.">
+  <title>Roland S-760 × FM-1</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div id="viewport">
+    <div id="safe"><div id="stage" data-orientation="landscape">
+      <main class="fm1-chassis" aria-label="M-VAVE FM-1 control surface with Roland S-760 sampler engine">
+        <div class="brand"><span class="brand-mark">FM</span><div><strong>M·VAVE FM-1</strong><small>ROLAND S-760 · VIRTUAL INSTRUMENT<br>ALPHA 0.1 · not affiliated with Roland or M-VAVE</small></div></div>
+        <div class="hw-state"><i class="status-dot" id="audioDot"></i><span id="audioState">AUDIO STANDBY</span></div>
+
+        <div class="enc pot" id="encMaster" data-enc="master" style="left:24px;top:30px" tabindex="0" role="slider" aria-label="MASTER level"><i></i></div><span class="lab" style="left:17px;top:92px">MASTER</span>
+        <div class="enc" id="encSelect" data-enc="select" style="left:104px;top:30px" tabindex="0" role="slider" aria-label="SELECT performance"><i></i></div><span class="lab" style="left:97px;top:92px">PERF</span>
+        <div class="enc" id="encBank" data-enc="bank" style="left:184px;top:30px" tabindex="0" role="slider" aria-label="BANK volume"><i></i></div><span class="lab" style="left:177px;top:92px">BANK</span>
+        <div class="enc" id="encPart" data-enc="part" style="left:24px;top:130px" tabindex="0" role="slider" aria-label="PART select"><i></i></div><span class="lab" style="left:17px;top:192px">PART</span>
+        <button class="fbtn oct" id="octDown" type="button" style="left:114px;top:146px" aria-label="Octave down">OCT −</button>
+        <button class="fbtn oct" id="octUp" type="button" style="left:186px;top:146px" aria-label="Octave up">OCT +</button>
+
+        <section class="bezel" aria-label="240 by 240 pixel instrument display">
+          <section class="screen-frame">
+            <div class="screen-top"><span id="modeLabel">PERFORMANCE</span><span id="dirtyState">VOL 01 · PERF 01</span></div>
+            <div class="screen-content">
+                <section class="screen-page active" data-page="performance">
+                  <div class="screen-heading"><span>PERFORMANCE</span><strong id="performanceName">READING DISC INDEX…</strong></div>
+                  <div class="screen-grid">
+                    <div class="screen-cell"><small>PART</small><strong id="partDisplay">01 / 32</strong></div>
+                    <div class="screen-cell"><small>PATCH</small><strong id="patchName">—</strong></div>
+                    <div class="screen-cell"><small>CHANNEL</small><strong>LOCAL</strong></div>
+                    <div class="screen-cell"><small>VOICES</small><strong id="voiceCount">00 / 04</strong></div>
+                  </div>
+                  <div class="screen-message" id="mainMessage">READING S-760 OBJECT INDEX</div>
+                  <div class="compact-controls">
+                    <label>ROOT <output id="rootValue">C4</output><input id="rootKey" type="range" min="0" max="127" value="60"></label>
+                    <label>TUNE <output id="tuneValue">0 ct</output><input id="fineTune" type="range" min="-100" max="100" value="0"></label>
+                    <label>LEVEL <output id="masterValue">80%</output><input id="master" type="range" min="0" max="100" value="80"></label>
+                    <label class="loop-control"><input id="loopToggle" type="checkbox"> LOOP</label>
+                  </div>
+                </section>
+                <section class="screen-page" data-page="patch"><div class="screen-heading"><span>PATCH</span><strong id="patchPageName">S-760 KEYMAP</strong></div><p>Patch key zones resolve to Partials and Samples from the original disk metadata.</p><div class="screen-message" id="patchMessage">SELECT A PERFORMANCE PART</div></section>
+                <section class="screen-page" data-page="partial"><div class="screen-heading"><span>PARTIAL</span><strong>PCM PLAYBACK</strong></div><p>Partial sample slots and key-zone assignments.</p><div class="screen-message" id="partialMessage">NO SAMPLE ASSIGNED</div></section>
+                <section class="screen-page" data-page="sample"><div class="screen-heading"><span>SAMPLE BANK</span><strong id="sampleName">NO SAMPLE</strong></div><div class="sample-stats"><span>RATE <b id="sampleRate">—</b></span><span>FRAMES <b id="sampleFrames">—</b></span><span>LENGTH <b id="sampleDuration">—</b></span><span>CHANNELS <b id="sampleChannels">—</b></span></div><div class="screen-message" id="samplePageMessage">SAMPLE BANK: EMPTY</div></section>
+                <section class="screen-page" data-page="disk">
+                  <div class="screen-heading"><span>DISK / VOLUME</span><strong>CD-ROM INDEX</strong></div>
+                  <div class="graph-selectors">
+                    <label>VOLUME<select id="volumeSelect"></select></label>
+                    <label>PERFORMANCE<select id="performanceSelect"></select></label>
+                    <label>PART / PATCH<select id="partSelect"></select></label>
+                  </div>
+                  <div class="screen-message" id="graphStatus">READING OBJECT INDEX…</div>
+                  <div class="screen-message graph-counts" id="graphCounts">10 VOL · 10 PERF · 93 PATCH · 376 PARTIAL · 562 SAMPLE</div>
+                  <button class="screen-action" id="importBankButton">IMPORT WAV BANK</button>
+                </section>
+                <section class="screen-page" data-page="system"><div class="screen-heading"><span>SYSTEM</span><strong>BROWSER AUDIO</strong></div><p>Audio is rendered locally with Web Audio. CD-ROM metadata and PCM sample files are separate resources.</p><div class="screen-message" id="systemMessage">AUDIO CONTEXT NOT STARTED</div></section>
+              </div>
+              
+            <div class="screen-bottom"><span id="sampleStatus">SAMPLE BANK · EMPTY</span><span id="footerStatus">INDEX PENDING</span></div>
+            
+          </section>
+        </section>
+
+        <div class="enc" data-enc="root" style="left:584px;top:30px" tabindex="0" role="slider" aria-label="KNOB 1 root key"><i></i></div><span class="lab" style="left:577px;top:92px">ROOT</span>
+        <div class="enc" data-enc="tune" style="left:654px;top:30px" tabindex="0" role="slider" aria-label="KNOB 2 fine tune"><i></i></div><span class="lab" style="left:647px;top:92px">TUNE</span>
+        <div class="enc" data-enc="loop" style="left:724px;top:30px" tabindex="0" role="slider" aria-label="KNOB 3 loop"><i></i></div><span class="lab" style="left:717px;top:92px">LOOP</span>
+        <div class="enc" data-enc="page" style="left:794px;top:30px" tabindex="0" role="slider" aria-label="KNOB 4 display page"><i></i></div><span class="lab" style="left:787px;top:92px">PAGE</span>
+
+        <nav class="btn-grid" aria-label="Display pages and transport">
+          <button class="fbtn mode-button active" data-mode="performance" type="button">PERF</button>
+          <button class="fbtn mode-button" data-mode="patch" type="button">PATCH</button>
+          <button class="fbtn mode-button" data-mode="partial" type="button">PART</button>
+          <button class="fbtn mode-button" data-mode="sample" type="button">SAMPLE</button>
+          <button class="fbtn mode-button" data-mode="disk" type="button">DISK</button>
+          <button class="fbtn mode-button" data-mode="system" type="button">SYSTEM</button>
+          <button class="fbtn primary" id="audioButton" type="button">AUDIO</button>
+          <button class="fbtn" id="stopButton" type="button">STOP</button>
+          <button class="fbtn" id="loadButton" type="button">LOAD WAV</button>
+        </nav>
+
+        <div class="keyboard" id="keyboard" role="group" aria-label="27 musical keys, MIDI 60 to 86"></div>
+        <input id="wavFile" type="file" accept="audio/wav,.wav" hidden>
+        <input id="wavBank" type="file" accept="audio/wav,.wav" multiple hidden>
+      </main>
+    </div></div>
+  </div>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

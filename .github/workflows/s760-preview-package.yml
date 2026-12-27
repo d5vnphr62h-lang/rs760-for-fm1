@@ -1,0 +1,34 @@
+name: S-760 FM-1 preview package
+
+on:
+  push:
+    branches:
+      - fix/s760-fm1-layout-2026-12-26
+
+permissions:
+  contents: read
+
+jobs:
+  package-preview:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out preview branch
+        uses: actions/checkout@v4
+      - name: Package static webplayer
+        run: |
+          test -f web/index.html
+          test -f web/app.js
+          test -f web/styles.css
+          mkdir -p dist
+          cp -R web/. dist/
+          cd dist
+          zip -qr ../s760-fm1-preview.zip .
+          cd ..
+          sha256sum s760-fm1-preview.zip
+      - name: Upload preview package
+        uses: actions/upload-artifact@v4
+        with:
+          name: s760-fm1-preview
+          path: s760-fm1-preview.zip
+          if-no-files-found: error
+          retention-days: 7

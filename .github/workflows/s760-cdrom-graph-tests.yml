@@ -1,0 +1,23 @@
+name: S-760 CD-ROM graph decoder tests
+
+on:
+  push:
+    branches:
+      - work/s760-virtual-instrument-alpha-0.1
+  pull_request:
+    branches:
+      - work/s7-pr6-followup-2026-12-22
+
+permissions:
+  contents: read
+
+jobs:
+  mr25a-graph:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run synthetic MR25A decoder tests
+        run: python -m unittest discover -s tests -p 'test_s760_cdrom_graph.py' -v

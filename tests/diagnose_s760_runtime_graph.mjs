@@ -1,0 +1,24 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { gunzipSync } from 'node:zlib';
+import { validateS760ObjectGraph } from '../web/s760-object-graph.js';
+
+const encoded = (await readFile(new URL('../web/data/s760-cdrom-graph.json.gz.b64', import.meta.url), 'utf8')).trim();
+assert.equal(encoded.length, 13476);
+assert.equal(encoded.length % 4, 0);
+assert.match(encoded, /^[A-Za-z0-9+/]+={0,2}$/);
+const compressed = Buffer.from(encoded, 'base64');
+assert.equal(createHash('sha256').update(compressed).digest('hex'), '3017b9e904c1a10ef02a68d779ad0de1d2e29d1eb7e0574801cc5116bb6d25db');
+const raw = gunzipSync(compressed);
+assert.equal(raw.length, 71387);
+assert.equal(createHash('sha256').update(raw).digest('hex'), '3157cbc6f4894192cfbd69190d11b5bffb3df9e5fee66e763c15f430d382ee5f');
+const graph = JSON.parse(raw.toString('utf8'));
+assert.equal(validateS760ObjectGraph(graph), true);
+assert.equal(graph.source_sha256, '1e3e25be27366d9499927417cf9a8194cc66269bca263466ce576e26b8291618');
+assert.deepEqual(graph.counts, { volumes: 10, performances: 10, patches: 93, partials: 376, samples: 562 });
+const nullSlots = graph.partials.reduce((sum, partial) => sum + partial.sample_slots.filter(slot => slot === null).length, 0);
+assert.equal(nullSlots, 890);
+assert.ok(graph.partials.every(partial => partial.sample_slots.some(slot => slot !== null)));
+assert.deepEqual(graph.summary.orphan_counts, { performances: 0, patches: 0, partials: 0, samples: 0 });
+console.log('PASS: canonical CD-ROM runtime graph gzip, hashes, object counts, references and explicit null SMT slots.');

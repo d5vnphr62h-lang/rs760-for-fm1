@@ -1,0 +1,97 @@
+{
+  "format": "Roland S-7xx MR25A SCSI/CD-ROM",
+  "source": {
+    "file": "CDROM2.iso",
+    "size_bytes": 606709760,
+    "sha256": "1e3e25be27366d9499927417cf9a8194cc66269bca263466ce576e26b8291618",
+    "system": "S-760 System Disk Ver. 2.24"
+  },
+  "counts": {
+    "volumes": 10,
+    "performances": 10,
+    "patches": 93,
+    "partials": 376,
+    "samples": 562
+  },
+  "volume_names": [
+    "K4 :KAWAI K4",
+    "U20:Roland U220",
+    "HS5:Yamaha HS5",
+    "ABS:Analog Bass",
+    "VL :YAMAHA PLGVL",
+    "BST:B-Station",
+    "CRY:Crystal",
+    "NGH:NoteGraphica",
+    "SW8:SuperWave P8",
+    "DRC:Drumatic"
+  ],
+  "extraction": {
+    "pcm_bytes": 55553192,
+    "format": "16-bit little-endian mono PCM",
+    "sample_rates_hz": [
+      44100,
+      24000,
+      32000,
+      22050
+    ],
+    "rate_code_mapping": "provisional",
+    "fat_chain_errors": 0,
+    "distinct_clusters_referenced": 6100
+  },
+  "partial_sample_links": {
+    "partial_records_parsed": 376,
+    "field_offsets_bytes": [
+      16,
+      32,
+      48,
+      64
+    ],
+    "resolved_references": 614,
+    "unresolved_references": 0,
+    "unique_samples_referenced": 562
+  },
+  "archive": {
+    "filename": "S760CD_562_samples_ratecode.zip",
+    "sha256": "14f03de74af5123afb680d72fa9a688715dc924441f3d90e2be96a4091301029",
+    "wav_count": 562,
+    "zip_integrity_test": "PASS",
+    "committed_to_repo": false,
+    "reason": "PCM redistribution/licensing review pending"
+  },
+  "caveats": [
+    "No de-emphasis applied.",
+    "Sample-rate-code mapping remains provisional.",
+    "The object-reference graph is decoded and validated; complete Roland parameter semantics, sample-rate-code mapping and stereo L/R interpretation remain partially provisional.",
+    "Stereo L/R interpretation remains provisional.",
+    "Not hardware-validated.",
+    "The runtime graph is a validated metadata projection; null in a Partial SMT sample slot means that slot is unused, not that the Sample reference is missing."
+  ],
+  "extraction_baseline": "2026-12-22",
+  "object_graph": {
+    "schema_version": 1,
+    "compact_json_bytes": 71387,
+    "compact_json_sha256": "3157cbc6f4894192cfbd69190d11b5bffb3df9e5fee66e763c15f430d382ee5f",
+    "deterministic_gzip_bytes": 10107,
+    "deterministic_gzip_sha256": "3017b9e904c1a10ef02a68d779ad0de1d2e29d1eb7e0574801cc5116bb6d25db",
+    "base64_characters": 13476,
+    "volumes": 10,
+    "performances": 10,
+    "patches": 93,
+    "partials": 376,
+    "samples": 562,
+    "volume_performance_edges": 10,
+    "performance_patch_assignments": 93,
+    "patch_key_partial_assignments": 6790,
+    "partial_sample_references": 614,
+    "unused_smt_slots": 890,
+    "invalid_references": 0,
+    "orphan_counts": {
+      "performances": 0,
+      "patches": 0,
+      "partials": 0,
+      "samples": 0
+    },
+    "source_sha256": "1e3e25be27366d9499927417cf9a8194cc66269bca263466ce576e26b8291618",
+    "hardware_validated": false
+  }
+}
