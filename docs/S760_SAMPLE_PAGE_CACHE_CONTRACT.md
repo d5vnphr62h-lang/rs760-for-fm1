@@ -198,3 +198,20 @@ The page request queue is a separate single-producer/single-consumer primitive:
 The queue deliberately does not deduplicate requests. The main-loop consumer must use the page cache's keyed reserve/coalescing operation to collapse duplicate requests and must discard stale-generation requests before storage I/O. Queue overflow is a measurable prefetch-admission miss; it must not be hidden as successful loading. Playback underrun policy and any silence/hold behavior remain a separate integration layer.
 
 The new queue is host-tested for FIFO ordering, bounded drain, capacity/overflow, wraparound/reuse, and invalid arguments. It is also compiled as a standalone PI32v2 object by the non-flashing target probe. It is not yet wired into the live audio callback or storage service.
+
+
+## Main-loop page request consumer — reference implementation
+
+`s760_sample_page_request_consumer.c/.h` now provides the next bounded layer between the ISR queue, immutable S7DR directory metadata, the page cache, and a storage-read callback.
+
+- Drains at most eight queue entries per call.
+- Rejects requests whose generation differs from the cache's active generation before any storage access.
+- Resolves sample ID and per-sample page index through the validated directory; checks the resulting global page index and page identity.
+- Calls `s760_page_cache_reserve()`; duplicate LOADING/READY keys coalesce and do not trigger another read.
+- Reads only newly reserved pages into a fixed 1024-byte main-loop scratch buffer. Storage access is never performed by the ISR.
+- Calls `complete()` for exact-length/CRC validation and READY publication; read failures call `fail()`.
+- Reports per-call counters for stale and invalid requests, coalescing, reservations, successful loads, storage errors, and cache errors.
+
+The storage callback is synchronous in this reference implementation and must fill exactly the requested number of stable bytes on success. This is a deliberately narrow adapter contract, not yet a production storage scheduler: worst-case read latency, asynchronous I/O, cancellation, retry policy, eviction selection, and contention are not solved here. A request that coalesces with an existing LOADING entry is not treated as loaded; the original owner remains responsible for completion.
+
+Host tests cover successful load, duplicate coalescing, stale-generation rejection, invalid sample/page references, storage failure, and CRC failure. The host workflow runs the consumer under ASan/UBSan; the PI32v2 probe compiles it as a separate object. It is not linked into the application or connected to live playback. No physical flash read/write or firmware flash has been performed.
