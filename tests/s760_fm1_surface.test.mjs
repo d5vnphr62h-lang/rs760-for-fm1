@@ -39,8 +39,8 @@ test('twelve physical function keys are present in two rows of six', () => {
   for (const label of ['FX','SEL','ENV','LFO','EDIT','GLO','HOME','SAVE','ARP','SEQ','PLAY/STOP','REC']) {
     assert.match(html, new RegExp('>' + label.replace('/', '\\/') + '<'));
   }
-  const nav = html.match(/<nav class="btn-grid"[\\s\\S]*?<\\/nav>/)?.[0] || '';
-  assert.equal((nav.match(/<button\\b/g) || []).length, 12);
+  const nav = html.match(/<nav class="btn-grid"[\s\S]*?<\/nav>/)?.[0] || '';
+  assert.equal((nav.match(/<button\b/g) || []).length, 12);
 });
 
 test('position comes from CSS centring, never from viewport offsets', async () => {
