@@ -22,12 +22,12 @@ The physical FM-1 is the reference. The webplayer is the development and validat
 | KNOB2 | Context parameter 2 | Context-sensitive parameter; target default is TVF resonance where that editor exists | Currently fine tune |
 | KNOB3 | Context parameter 3 | Context-sensitive parameter; target default is TVA attack where that editor exists | Currently loop toggle |
 | KNOB4 | Context parameter 4 | Context-sensitive parameter; target default is TVA release where that editor exists | Currently page stepping |
-| FX | Effects context | Enter effect controls only when effect implementation exists | UI key present; effect function not implemented |
+| FX | Effects context | Enter effect controls only when effect implementation exists | UI key present; currently reports effect editor unavailable |
 | SEL | Selection context | Enter/confirm selection workflow | Currently opens performance page |
-| ENV | Envelope context | Open envelope editing and expose envelope parameters | UI key present; envelope editor not implemented in this alpha |
-| LFO | Modulation context | Open LFO editing/routing when implemented | UI key present; LFO editor not implemented in this alpha |
+| ENV | Envelope context | Open envelope editing and expose envelope parameters | UI key present; currently reports envelope editor unavailable |
+| LFO | Modulation context | Open LFO editing/routing when implemented | UI key present; currently reports LFO editor unavailable |
 | EDIT | Edit context | Enter the current patch/partial/sample editor | UI key present; currently mapped to sample page |
-| GLO | Global context | Open global/system settings | Currently opens disk page; mapping needs correction |
+| GLO | Global context | Open global/system settings | Currently opens system page |
 | HOME | Home/performance | Return to performance overview | Implemented |
 | SAVE | Save | Persist supported state/preset with explicit success/failure feedback | Not implemented |
 | ARP | Arpeggiator | Toggle/configure arpeggiator only if supported by firmware/audio engine | Not implemented |
