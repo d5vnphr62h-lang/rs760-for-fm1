@@ -38,7 +38,6 @@ test('portrait fit: panel is rotated 90deg and fully inside the viewport', () =>
     const fit = computeStageFit(w, h);
     assert.equal(fit.portrait, true);
     assert.match(fit.transform, /rotate\(90deg\)/);
-    // After rotation the drawn box is PANEL_H wide and PANEL_W tall (times scale).
     const drawnW = PANEL_H * fit.scale, drawnH = PANEL_W * fit.scale;
     assert.ok(drawnW <= w + 1e-6 && drawnH <= h + 1e-6, `${w}x${h} overflows`);
     assert.ok(fit.left >= -1e-6 && fit.top >= -1e-6);
@@ -47,11 +46,27 @@ test('portrait fit: panel is rotated 90deg and fully inside the viewport', () =>
   }
 });
 
-test('the old grid-centred / visualViewport-offset approach is gone', async () => {
+test('visual viewport offsets are included without changing local centring', () => {
+  const fit = computeStageFit(600, 300, 17, 29);
+  assert.equal(fit.left, 0);
+  assert.equal(fit.top, 6.818181818181813);
+  assert.match(fit.transform, /^translate\(17px, 35\.81818181818181px\) scale\(/);
+  const portrait = computeStageFit(390, 844, 11, 23);
+  assert.equal(portrait.originX, 11);
+  assert.equal(portrait.originY, 23);
+  assert.match(portrait.transform, /^translate\(/);
+  assert.match(portrait.transform, /rotate\(90deg\)/);
+});
+
+test('mobile fit uses visual viewport dimensions, offsets, and scroll/resize events', async () => {
   const app = await read('app.js');
-  assert.doesNotMatch(css, /#viewport\{[^}]*place-items:center/);
-  assert.doesNotMatch(app, /offsetLeft \+ visibleWidth/);
-  assert.ok(app.includes("from './s760-stage-fit.js'"));
+  assert.match(app, /visible\?\.width/);
+  assert.match(app, /visible\?\.height/);
+  assert.match(app, /visible\?\.offsetLeft/);
+  assert.match(app, /visible\?\.offsetTop/);
+  assert.match(app, /visualViewport\?\.addEventListener\('resize'/);
+  assert.match(app, /visualViewport\?\.addEventListener\('scroll'/);
+  assert.match(app, /screen\?\.orientation\?\.addEventListener/);
 });
 
 test('all six S-760 pages remain reachable inside the display', () => {
