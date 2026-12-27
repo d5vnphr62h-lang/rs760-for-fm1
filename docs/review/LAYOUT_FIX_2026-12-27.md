@@ -32,3 +32,19 @@ Branch: `fix/s760-fm1-layout-2026-12-26` (gebaseerd op `work/s760-virtual-instru
 - Niet getest op een fysiek toestel of in Safari/iOS; alleen Chromium.
 - Geluid via Web Audio niet beluisterd in deze omgeving.
 - Geen vergelijking met echte FM-1-foto's of -maten; geometrie is een benadering uit eerder geaccepteerd paneel.
+
+
+## Follow-up viewport correction (2026-12-27)
+
+The iPhone Chrome screenshot supplied after the original layout work showed the chassis positioned partly outside the visible landscape viewport. The original implementation used `viewport.clientWidth/clientHeight` and only subscribed to `visualViewport.resize`; it did not use the visual viewport's dimensions or offsets.
+
+The follow-up changes:
+- `fitStage()` now uses `visualViewport.width/height` when available, falling back to the viewport element dimensions.
+- The visual viewport's `offsetLeft/offsetTop` are included in the stage origin.
+- Safe-area padding is subtracted from the available dimensions and added to the origin.
+- Refit is scheduled on window resize, orientation change, visual viewport resize and visual viewport scroll, plus screen orientation changes.
+- Refit events are coalesced through one `requestAnimationFrame`.
+
+New tests cover non-zero viewport origins and mobile viewport event wiring. The first two CI attempts exposed brittle test expectations (floating-point exactness and a malformed regex); these were corrected. The final web-host workflow run #297 is green on exact commit `abcff2ea8279fc9d92d5fc6ae7367e1863d66f07`: https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52099806628
+
+**Evidence boundary:** CI verifies the pure fit calculation, source wiring and existing host suites. It does not prove the actual iPhone Chrome/Safari visual viewport behavior. A physical-device check in both browsers and orientations remains required before replacing the published version.
