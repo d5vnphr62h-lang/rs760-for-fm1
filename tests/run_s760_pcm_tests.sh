@@ -17,8 +17,9 @@ REQUEST_OUT=${TMPDIR:-/tmp}/s760_sample_load_request_test
 PREFETCH_OUT=${TMPDIR:-/tmp}/s760_sample_prefetch_test
 PAGE_REQUEST_OUT=${TMPDIR:-/tmp}/s760_page_request_queue_test
 CONSUMER_OUT=${TMPDIR:-/tmp}/s760_sample_page_request_consumer_test
+S7BC_OUT=${TMPDIR:-/tmp}/s760_s7bc_test
 LOADER_OUT=${TMPDIR:-/tmp}/s760_dinghy_slot_loader_test
-trap 'rm -f "$OUT" "$KEY_OUT" "$APP_OUT" "$APP_SILENT_OUT" "$PAGE_OUT" "$SLOT_OUT" "$DIRECTORY_OUT" "$CACHE_OUT" "$CACHE_IRQ_OUT" "$QUEUE_OUT" "$BANK_OUT" "$REQUEST_OUT" "$LOADER_OUT" "$PREFETCH_OUT" "$PAGE_REQUEST_OUT" "$CONSUMER_OUT"' EXIT HUP INT TERM
+trap 'rm -f "$OUT" "$KEY_OUT" "$APP_OUT" "$APP_SILENT_OUT" "$PAGE_OUT" "$SLOT_OUT" "$DIRECTORY_OUT" "$CACHE_OUT" "$CACHE_IRQ_OUT" "$QUEUE_OUT" "$BANK_OUT" "$REQUEST_OUT" "$LOADER_OUT" "$PREFETCH_OUT" "$PAGE_REQUEST_OUT" "$CONSUMER_OUT" "$S7BC_OUT"' EXIT HUP INT TERM
 $CC $CFLAGS tests/s760_dinghy_slot_loader_test.c firmware/common/s760_sample_bank.c firmware/common/s760_sample_slot.c firmware/common/s760_pcm_queue.c firmware/common/s760_pcm.c firmware/common/s760_sample_load_request.c -o "$LOADER_OUT" -lm
 "$LOADER_OUT"
 $CC $CFLAGS tests/s760_sample_bank_test.c firmware/common/s760_sample_bank.c firmware/common/s760_sample_slot.c -o "$BANK_OUT"
@@ -45,6 +46,8 @@ $CC $CFLAGS tests/s760_sample_slot_test.c firmware/common/s760_sample_slot.c -o 
 "$SLOT_OUT"
 $CC $CFLAGS tests/s760_sample_directory_test.c firmware/common/s760_sample_directory.c -o "$DIRECTORY_OUT"
 "$DIRECTORY_OUT"
+$CC $CFLAGS tests/s760_s7bc_test.c firmware/common/s760_s7bc.c firmware/common/s760_sample_directory.c -o "$S7BC_OUT"
+"$S7BC_OUT"
 $CC $CFLAGS tests/s760_sample_page_cache_test.c firmware/common/s760_sample_page_cache.c -o "$CACHE_OUT"
 "$CACHE_OUT"
 $CC $CFLAGS -DS760_PAGE_CACHE_FM1_TARGET=1 -Itests/fakes tests/s760_sample_page_cache_irq_test.c firmware/common/s760_sample_page_cache.c -o "$CACHE_IRQ_OUT"
