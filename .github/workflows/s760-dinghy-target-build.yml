@@ -96,6 +96,8 @@ jobs:
           "$clang" "${flags[@]}" -c "$repo/firmware/common/s760_pcm.c" -o "$out/s760_pcm.o"
           "$clang" "${flags[@]}" -c "$repo/firmware/common/s760_pcm_queue.c" -o "$out/s760_pcm_queue.o"
           "$clang" "${flags[@]}" -c "$repo/firmware/common/s760_sample_directory.c" -o "$out/s760_sample_directory.o"
+          "$clang" "${flags[@]}" -c "$repo/firmware/common/s760_sample_prefetch.c" -o "$out/s760_sample_prefetch.o"
+          "$JIELI_TOOLCHAIN/common/bin/objdump" -t "$out/s760_sample_prefetch.o" > "$out/s760_sample_prefetch_symbols.txt"
           "$JIELI_TOOLCHAIN/common/bin/objdump" -t "$out/s760_sample_directory.o" > "$out/s760_sample_directory_symbols.txt"
           "$clang" "${flags[@]}" -DS760_PAGE_CACHE_FM1_TARGET=1 -c "$repo/firmware/common/s760_sample_page_cache.c" -o "$out/s760_sample_page_cache.o"
           "$JIELI_TOOLCHAIN/common/bin/objdump" -t "$out/s760_sample_page_cache.o" > "$out/s760_sample_page_cache_symbols.txt"
