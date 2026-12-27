@@ -17,6 +17,8 @@ on:
       - "firmware/common/s760_sample_directory.h"
       - "firmware/common/s760_sample_page_cache.c"
       - "firmware/common/s760_sample_page_cache.h"
+      - "firmware/common/s760_sample_page_request_consumer.c"
+      - "firmware/common/s760_sample_page_request_consumer.h"
       - "firmware/common/s760_sample_page_test.c"
       - "firmware/common/s760_sample_slot.c"
       - "firmware/common/s760_sample_slot.h"
