@@ -77,6 +77,29 @@ class SamplePackTests(unittest.TestCase):
         with self.assertRaises(PackError):
             build_slot_image(7, sample, make_wav(frames=8200))
 
+    def test_rejects_non_integer_and_out_of_range_fields_as_packerror(self):
+        wav = make_wav()
+        bad = [
+            (7, {"original_key_midi": 60.9}), (7, {"original_key_midi": "60"}),
+            (7, {"original_key_midi": True}), (7, {"original_key_midi": None}),
+            (7, {"original_key_midi": "abc"}), (7, {"loop_mode_raw": 1.5}),
+            (7, {"loop_mode_raw": [1]}), (7, {"start_point_24_8": "5"}),
+            (7, {"start_point_24_8": 2**40}), (7, {"sustain_loop_end_24_8": -1}),
+            (True, {}), (1.0, {}), (-1, {}), (0x10000, {}),
+        ]
+        for index, extra in bad:
+            record = sample_record()
+            record.update(extra)
+            with self.subTest(index=index, extra=extra):
+                with self.assertRaises(PackError):
+                    build_slot_image(index, record, wav)
+
+    def test_rejects_invalid_store_magic(self):
+        for magic in (-1, 2**32, 2**40, 1.0, True, "1"):
+            with self.subTest(magic=magic):
+                with self.assertRaises(PackError):
+                    build_slot_image(7, sample_record(), make_wav(), magic)
+
     def test_rejects_stereo_and_non_pcm16(self):
         sample = sample_record(frames=4)
         with self.assertRaises(PackError):
