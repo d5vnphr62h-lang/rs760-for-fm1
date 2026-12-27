@@ -1,0 +1,41 @@
+#ifndef S760_SAMPLE_PAGE_REQUEST_CONSUMER_H
+#define S760_SAMPLE_PAGE_REQUEST_CONSUMER_H
+
+#include <stdint.h>
+#include "s760_page_request_queue.h"
+#include "s760_sample_directory.h"
+#include "s760_sample_page_cache.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef int (*s760_page_storage_read_fn)(void *context, uint32_t offset,
+                                         void *destination, uint32_t bytes);
+
+typedef struct {
+    uint32_t drained;
+    uint32_t stale_generation;
+    uint32_t invalid_request;
+    uint32_t coalesced;
+    uint32_t reserved;
+    uint32_t loaded;
+    uint32_t storage_errors;
+    uint32_t cache_errors;
+} s760_page_request_consumer_stats_t;
+
+/* Main-loop only. Performs at most eight requests and synchronous storage
+ * reads only for newly reserved cache entries. The storage callback must
+ * return nonzero only after filling exactly 'bytes' stable bytes. */
+void s760_page_request_consumer_process(
+    s760_page_request_queue_t *queue,
+    const s760_sample_directory_t *directory,
+    s760_page_cache_t *cache,
+    s760_page_storage_read_fn storage_read,
+    void *storage_context,
+    s760_page_request_consumer_stats_t *stats);
+
+#ifdef __cplusplus
+}
+#endif
+#endif
