@@ -112,8 +112,10 @@ s760_page_cache_result_t s760_page_cache_reserve(
             slot->generation == generation && slot->sample_id == sample_id &&
             slot->page_index == page_index) {
             if (slot->expected_bytes != expected_bytes ||
-                slot->expected_crc32 != expected_crc32)
+                slot->expected_crc32 != expected_crc32) {
+                CACHE_MAIN_UNLOCK();
                 return S760_PAGE_CACHE_ERR_STATE;
+            }
             *slot_index = (uint8_t)i;
             *load_token = slot->load_token;
             *created = 0;
@@ -290,11 +292,10 @@ s760_page_cache_result_t s760_page_cache_activate_generation(
         const s760_page_cache_slot_t *slot = &cache->slots[i];
         if (slot->state != S760_PAGE_CACHE_EMPTY &&
             slot->generation == cache->active_generation &&
-            (slot->state == S760_PAGE_CACHE_LOADING || slot->pin_count != 0u))
-            {
-                CACHE_MAIN_UNLOCK();
-                return S760_PAGE_CACHE_ERR_BUSY;
-            }
+            (slot->state == S760_PAGE_CACHE_LOADING || slot->pin_count != 0u)) {
+            CACHE_MAIN_UNLOCK();
+            return S760_PAGE_CACHE_ERR_BUSY;
+        }
     }
     for (i = 0u; i < S760_PAGE_CACHE_SLOT_COUNT; ++i) {
         s760_page_cache_slot_t *slot = &cache->slots[i];
