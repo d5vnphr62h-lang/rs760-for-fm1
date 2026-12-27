@@ -16,3 +16,11 @@ A. Eigenaar: GitHub, Settings, Environments, `github-pages`, Deployment branches
 B. `deploy-s760-alpha.yml` als nieuw bestand op `main` zetten (checkt alpha uit, publiceert `./web`) en vanaf `main` starten. Dit is een wijziging op `main`; alleen op uitdrukkelijk verzoek van de eigenaar.
 
 Claude kan environment-instellingen niet wijzigen (API geblokkeerd).
+
+
+## Update: gepubliceerd (optie B, "doe B" van de eigenaar, 2026-12-27 ~17:05)
+- `main`: een enkel nieuw bestand, `.github/workflows/deploy-s760-alpha.yml`, commit 04d5022 (b905622 -> 04d5022). Verder niets op `main` gewijzigd.
+- Workflow gestart op ref `main`: run 52134384147, conclusion success. Hij checkt alpha uit (met layoutfix 2d92afb of nieuwer) en publiceert `./web`.
+- Niet zelf geverifieerd: de live pagina. De sandbox mag `d5vnphr62h-lang.github.io` niet bereiken (proxy 403), dus geen render van de live URL. Bewijs is de geslaagde run plus de lokale Chromium-test van dezelfde code.
+- Eigenaar controleert op toestel: https://d5vnphr62h-lang.github.io/rs760-for-fm1/ (eventueel hard verversen of de site-data van Chrome wissen: Pages cachet tot 10 minuten).
+- Als Chrome nog faalt: screenshot + Chrome-versie, dan `?debug`-overlay.
