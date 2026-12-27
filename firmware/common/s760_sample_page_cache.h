@@ -57,10 +57,17 @@ typedef struct {
     s760_page_cache_slot_t slots[S760_PAGE_CACHE_SLOT_COUNT];
 } s760_page_cache_t;
 
-/* Target call-context contract: reserve/complete/fail/evict/activate are main-loop
- * only. pin/unpin are audio-ISR only. Target builds protect main-loop metadata
- * transitions by masking interrupts; ISR pin accounting is then indivisible
- * relative to eviction/generation changes. Host builds remain single-threaded. */
+/* Target call-context contract:
+ * - Call init before enabling audio interrupts or allowing pin/unpin.
+ * - reserve/complete/fail/evict/activate are main-loop only; pin/unpin are
+ *   audio-ISR only. These APIs are not reentrant.
+ * - Main-loop APIs require interrupts to be enabled on entry and must not be
+ *   called from an already-masked/nested critical section: the pinned HAL's
+ *   fm1_irq_on() unconditionally enables interrupts on exit.
+ * - complete() requires payload to remain stable and not overlap the cache
+ *   slot payload for the duration of the call.
+ * - Target builds mask interrupts around bounded metadata transitions. Host
+ *   builds use no-op locks and remain single-threaded. */
 void s760_page_cache_init(s760_page_cache_t *cache, uint32_t generation);
 
 /* Reserves a matching page or coalesces with an existing LOADING/READY key.
