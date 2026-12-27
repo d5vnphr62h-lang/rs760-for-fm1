@@ -67,6 +67,8 @@ static void test_wrap_and_reuse(void)
         assert(s760_page_request_queue_push_isr(&q, 9u, 5u, i));
     assert(s760_page_request_queue_drain(&q, out, 8u, 8u) == 8u);
     for (i = 0u; i < 8u; ++i) assert(out[i].page_index == i + 8u);
+    assert(s760_page_request_queue_drain(&q, out, 8u, 8u) == 4u);
+    for (i = 0u; i < 4u; ++i) assert(out[i].page_index == i + 16u);
     assert(s760_page_request_queue_is_empty(&q));
 }
 
