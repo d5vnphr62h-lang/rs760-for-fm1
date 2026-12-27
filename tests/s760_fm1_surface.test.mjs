@@ -86,10 +86,11 @@ test('degenerate sizes never produce NaN or zero scale', () => {
   }
 });
 
-test('all six S-760 pages remain reachable inside the display', () => {
+test('all six S-760 pages remain reachable through the page encoder', async () => {
+  const knobs = await read('s760-knobs.js');
   for (const page of ['performance', 'patch', 'partial', 'sample', 'disk', 'system']) {
     assert.match(html, new RegExp('data-page="' + page + '"'));
-    assert.match(html, new RegExp('data-mode="' + page + '"'));
+    assert.match(knobs, new RegExp("'" + page + "'"));
   }
 });
 
