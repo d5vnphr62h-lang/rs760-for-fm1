@@ -1,57 +1,84 @@
 # S-760 dedicated bank storage design — Option A
 
-**Status:** Owner-selected preferred architecture; preliminary design only. The physical candidate window below is an observation from the pinned Dinghy source, not an allocation or permission to use it. No platform files, flash constants, writers, or firmware paths are changed by this document.
+**Status:** Owner-selected preferred architecture; feasibility audit found no currently defensible free internal FM-1 flash range for this design. Option A remains the logical architecture, but it is **not presently allocatable on the stock 1 MiB FM-1 flash without an explicit cross-firmware repartition and data-migration decision**. No platform files, flash constants, writers, or firmware paths are changed by this document.
 
-**Pinned platform:** `zvenson/dinghy` commit `14cda7a85d867d9fce7fdc1359b811866cad360e`.
+**Pinned S-760/Dinghy platform:** `zvenson/dinghy` commit `14cda7a85d867d9fce7fdc1359b811866cad360e`.
+**Cross-firmware evidence:** Felucca main source (`firmware/src/storage.c`, `eng_sample.c`, `upreset.c`); FM-1 Firmware Developers' Wiki, Flash Storage page; Felucca flash-storage implementation.
 
 ## 1. Selected architecture
 
 Use a distinct platform-managed S7BC bank storage object, separate from Dinghy's eight existing logical S7PG sample slots. S7DR page offsets remain relative to the S7BC payload blob. Only trusted platform code may translate a validated bank-relative extent into a physical read.
 
-This is an architectural preference, not authorization to allocate the candidate flash range, modify Dinghy, or implement a writer.
+This is an architectural preference, not authorization to allocate flash, modify Dinghy, modify another firmware, or implement a writer.
 
-## 2. Pinned FM-1 flash-map findings
+## 2. Cross-firmware flash-map audit
 
-The pinned Dinghy source defines the following FM-1 layout:
+The FM-1 has 1 MiB SPI NOR. The pinned Dinghy `store.h` describes its own data layout, but that is not a universal ownership map. The pinned Dinghy API documentation itself warns that other FM-1 firmware keeps data throughout `0x97000..0xFBFFF`.
 
-| Region | Range (end exclusive) | Size | Current meaning |
-|---|---:|---:|---|
-| Existing sample slots | `0x97000–0xB7000` | 128 KiB | 8 slots × 4 sectors; already owned |
-| Unassigned gap in Dinghy's listed layout | `0xB7000–0xE0000` | 164 KiB (41 × 4 KiB) | Not assigned by `store.h`; not proven free across other FM-1 firmware |
-| OTA staging | `0xE0000–0xE5000` | 20 KiB | Protected from application storage |
-| Unlisted gap | `0xE5000–0xF4000` | 60 KiB | Not a candidate: outside Dinghy's app store allow-list and not established as free |
-| Blob records | `0xF4000–0xFC000` | 32 KiB | 8 one-sector generic blob objects |
-| Settings | `0xFC000–0xFD000` | 4 KiB | Existing settings sector |
-| Stock resources / key data | `0xF4000–0xFE000` and `0xFF000+` | Protected | Must not be touched |
+The earlier proposed candidate `[0xB7000, 0xE0000)` is **rejected**. It was merely absent from Dinghy's current object table; absence from one firmware's table does not mean free space.
 
-The map's FM-1 app data window is `[0x97000, 0xE0000)`. The current `store.h` allow-list exposes only the existing slots, blobs, settings and OTA region; it does not expose the `0xB7000–0xE0000` gap. Therefore the gap is **not currently usable through Dinghy's application flash API**.
+Cross-firmware source findings:
 
-The source comments also warn that other firmware in the FM-1 family uses data across `0x97000–0xFBFFF`. The gap is unallocated in this pinned Dinghy `store.h`, but no evidence yet proves that every compatible firmware, bootloader, or installed user image leaves it unused. Treat it as a candidate only pending platform-owner confirmation and cross-firmware audit.
+| Range | Evidence-backed use / risk | Conclusion |
+|---|---|---|
+| `0x97000–0x9EFFF` | Dinghy slots begin at `0x97000`; Felucca project records occupy the first 8 sectors | Owned |
+| `0x9F000` | Felucca user-preset FM6 patch copy A | Owned |
+| `0xA0000–0xDBFFF` | Felucca user sample slots (3 × 80 KiB); community flash map also documents this range as sample storage | Owned |
+| `0xDC000–0xDFFFF` | Felucca user preset banks; FM-1 family variants also use this area for panel calibration | Owned / incompatible layouts |
+| `0xE0000–0xE4FFF` | OTA staging and update record | Protected |
+| `0xE5000–0xE6FFF` | Felucca autosave A/B; `0xE6000` also used by M-VAVE V15 update staging | Owned / overlap hazard |
+| `0xE7000` | Felucca FM6 voice bank; other firmware may use adjacent space | Owned / not free |
+| `0xE8000–0xE9FFF` | Stock V15 VM/BTIF evidence on one device; fm1-base XDATA windows and third-party sample-bank use overlap this region | Protected / uncertain |
+| `0xEA000–0xFBFFF` | Stock USR resources; Felucca-family FM6/user-preset copies and other firmware data; V16 has a different layout reaching this area | Protected / incompatible layouts |
+| `0xFC000–0xFEFFF` | Dinghy/Felucca settings and globals; FM-1 stock/user-resource history differs by firmware | Owned / protected |
+| `0xFF000–0xFFFFF` | Unit key/MAC reservation | Never use |
 
-## 3. Capacity implications
+The community flash-storage audit also records materially different layouts in M-VAVE FM1 Open and V16. The same numeric range may be application data in one firmware and VM, Bluetooth, calibration, update staging, user resources or firmware data in another. Some update loaders can erase sectors beyond the app image they install. Therefore a range cannot be declared safe solely from a Dinghy or Felucca map.
 
-The candidate gap is 41 sectors = 167,936 bytes = 164 KiB total. That is not enough for the current host S7BC maximum payload of 512 KiB. The host validator limit is a package bound, not a target capacity claim.
+### Consequence
 
-For a two-bank power-loss-resilient design, a preliminary sizing scenario is:
-- two bank slots of 20 sectors each (80 KiB per bank);
-- one remaining sector for a metadata/journal role, subject to a reviewed commit/recovery design.
+There is no presently evidenced, generally safe, contiguous internal flash window for a dedicated S7BC bank on an arbitrary FM-1 installation. In particular, the former 164 KiB / 41-sector estimate for `0xB7000–0xE0000` is withdrawn and must not be used for capacity planning.
 
-This is only arithmetic for discussion. It does not establish that the candidate region is free, that 80 KiB is the correct bank size, or that a one-sector journal is sufficient. The bank's usable payload is smaller than its slot size because it must include S7BC header, directory, and any target envelope/commit metadata. With S7DR v1, directory size is `24 + 32 × sample_count + 28 × page_count`; target capacity must be calculated from actual sample/page counts, not simply equated with the 80 KiB slot size.
+## 3. What Option A would require
 
-The two-bank model is preferred over in-place replacement because the currently active bank can remain intact while the inactive bank is populated and verified. Activation must occur only after complete validation. Exact commit-marker layout, metadata redundancy, generation comparison and recovery scanning remain unresolved.
+Option A can proceed only as a **deliberate platform-wide repartition**, not as opportunistic use of a gap. It requires all of the following:
 
-## 4. Read and write constraints from the pinned platform
+1. Declare the supported firmware baseline and compatible bootloader/update-loader versions.
+2. Obtain authoritative, version-specific maps for every supported firmware variant and the target device's actual flash part/capacity.
+3. Identify an area that the selected firmware can exclusively own after migration; prove that updater, bootloader, stock resources, calibration, Bluetooth and recovery paths will not erase or consume it.
+4. Define a migration/backup path for any existing user samples, projects, presets, calibration or settings that overlap the selected area.
+5. Define rollback behavior. A rollback to V15/V16 or another community firmware must not silently corrupt or erase the new bank object.
+6. Have the platform owner explicitly approve the repartition and its compatibility boundary before any address or allow-list change.
 
-- `st_read()` is static in `platform.c`; it reads in chunks up to 256 bytes and briefly masks interrupts per chunk.
+Without these decisions, a target-side dedicated internal bank object cannot be safely implemented.
+
+## 4. Capacity implications — not yet estimable
+
+The earlier two-bank proposal (20 sectors per bank, one metadata sector) was based on the now-rejected candidate range and is withdrawn.
+
+The host S7BC validator's 512 KiB payload bound is only a package-validation limit; it does not imply that target flash has that capacity. Once an exclusively owned range is approved, capacity must account for:
+- two independently recoverable bank images;
+- S7BC header and S7DR directory (`24 + 32 × sample_count + 28 × page_count`);
+- commit metadata and redundant recovery records;
+- sector erase granularity and any alignment/wear constraints;
+- the requirement to keep the previous active generation intact until the replacement is fully verified.
+
+A/B banks are still the preferred transactional model if sufficient exclusively owned capacity exists. No numerical target capacity is approved.
+
+## 5. Platform access and real-time constraints
+
+Pinned Dinghy findings remain relevant but do not solve the ownership problem:
+
+- `st_read()` is static in Dinghy `platform.c`; it reads in chunks up to 256 bytes and briefly masks interrupts per chunk.
 - `fl_read_ram()` switches the flash interface to SPI and returns to XIP; a page adapter must stay in the platform translation-unit context or use a newly approved public API.
-- The RAM flash driver enforces `FL_GUARD`; the current app allow-list does not include the candidate gap. Any future extension must be explicit, sector-aligned, bounded, and protected by compile-time assertions.
-- `fl_erase4k()` masks interrupts for the erase operation. Dinghy documents approximately 50 ms per sector and warns that flash saves cause audio dropouts. A 20-sector erase can therefore cause around one second of cumulative interrupt-blocking time; this is unacceptable during active playback and must be treated as an offline/quiescent operation unless a different platform strategy is proven.
-- `fl_write()` splits writes at 256-byte page boundaries. A bank writer would need explicit page-program handling, read-back verification, watchdog servicing, and failure handling.
-- Existing `area_save()` erases the selected sectors, writes payload first, then writes its 12-byte header last. This is a useful fail-closed pattern but is not, by itself, a complete two-bank transaction or recovery specification.
+- The RAM flash driver enforces `FL_GUARD`; current `store.h`/platform allow-lists do not grant access to the rejected candidate range.
+- Dinghy's erase path masks interrupts. Its own platform documentation warns that flash saves can cause audio dropouts. Any future bank population must be an offline/quiescent operation or use a separately proven sliced-erase mechanism.
+- `fl_write()` splits writes at 256-byte page boundaries. A future writer would need explicit page-program handling, read-back verification, watchdog servicing and failure handling.
+- Existing `area_save()` writes payload before its record header. That is a useful fail-closed pattern but is not a complete bank transaction/recovery specification.
 
-## 5. Proposed logical object model
+## 6. Proposed logical object model
 
-The target API should expose logical bank operations, not raw flash offsets:
+If and only if a platform-wide exclusive region is approved, the target API should expose logical bank operations, not raw flash offsets:
 
 1. Discover/inspect bank A and bank B using platform-owned descriptors.
 2. Select the newest fully committed, fully validated bank generation at boot.
@@ -63,33 +90,25 @@ The target API should expose logical bank operations, not raw flash offsets:
 
 The S7BC file must never carry an authority-bearing absolute flash address. The generation token must be assigned by platform-owned commit/activation logic, not trusted from the file.
 
-## 6. Required platform and integration changes — not authorized yet
-
-Before implementation:
-- obtain platform-owner confirmation that the candidate 41-sector gap is unused on all supported FM-1 firmware variants and is safe relative to OTA, bootloader, settings, stock resources, calibration, BT pairing and key data;
-- audit the complete flash map and all other firmware-family consumers, not just Dinghy's current `store.h`;
-- approve exact bank slot sizes, metadata layout and usable payload capacity;
-- define a power-loss-safe two-bank commit/recovery protocol;
-- define generation width, wrap policy, stale-request rejection and boot-time bank selection;
-- extend Dinghy's allow-list only after the above decisions, with static assertions proving no protected overlap;
-- implement read-only target adapter first and prove exact bounded reads before separately approving any writer;
-- benchmark reads and prove that flash access does not violate audio/MIDI/UI timing;
-- measure target RAM use for directory metadata, cache, staging and existing sample-bank buffers.
-
-No change to the external Dinghy repository is included or implied by this proposal.
-
 ## 7. Verification plan
 
 | Stage | Required evidence | Current status |
 |---|---|---|
-| Source map audit | Pinned Dinghy map and allow-list reviewed | Partial: pinned source reviewed; cross-firmware free-space proof missing |
-| Capacity model | Directory + payload + metadata fit per bank | Preliminary arithmetic only |
+| Dinghy map audit | Pinned Dinghy map and allow-list reviewed | Done for pinned commit |
+| Cross-firmware map audit | Felucca, stock V15/V16, FM1 Open and community firmware uses compared | Partial; enough to reject former candidate, not enough to certify a universal free range |
+| Exclusive-region proof | Platform-owner-approved map for exact supported firmware/bootloader baseline | Missing |
+| Migration/rollback contract | Backup, migration and rollback preserve existing user data | Not designed |
+| Capacity model | Two banks + metadata fit in approved exclusive region | Blocked on region approval |
 | Read-only adapter | Bounded offset translation, stale generation rejection, exact read/error behavior | Not implemented |
 | Target build | PI32v2 compile/link includes adapter and S7BC validator | Not run |
 | Runtime timing | Worst-case read latency with audio/MIDI/UI active | Not measured |
 | Power-loss recovery | Fault-injection tests across every commit stage | Not designed/tested |
 | Hardware validation | Real FM-1 read-only test on approved test data | Pending; no flash write or firmware flash authorized |
 
-## 8. Current decision boundary
+## 8. Current decision boundary and next safe step
 
-Option A is the selected design direction. The `0xB7000–0xE0000` window is a candidate for further investigation only, not an approved physical allocation. No flash address constant, allow-list change, platform patch, target adapter, erase/program operation, or firmware flash should follow until the remaining ownership and safety evidence is obtained and separately approved.
+Option A remains the selected logical architecture. Its physical implementation is currently blocked: no safe internal flash allocation has been demonstrated. The `0xB7000–0xE0000` candidate and the associated 164 KiB / two-20-sector-bank arithmetic are explicitly withdrawn.
+
+The next safe engineering step is to obtain a complete, versioned flash ownership map for the exact firmware/bootloader baseline intended for the S-760 FM-1 product, then define a backup/migration/rollback contract. Until that exists, keep S7BC host-only and do not add target address constants, widen flash allow-lists, repurpose existing slots/blobs, add a writer, erase/program flash, integrate playback, or flash firmware.
+
+No change to the external Dinghy or Felucca repositories is included or implied by this proposal.
