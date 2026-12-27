@@ -38,7 +38,7 @@ typedef struct {
 } s760_page_cache_handle_t;
 
 typedef struct {
-    uint8_t state;
+    volatile uint8_t state;
     uint8_t reserved[3];
     uint32_t generation;
     uint32_t sample_id;
@@ -46,7 +46,7 @@ typedef struct {
     uint32_t load_token;
     uint32_t expected_bytes;
     uint32_t expected_crc32;
-    uint32_t pin_count;
+    volatile uint32_t pin_count;
     uint32_t actual_bytes;
     uint8_t payload[S760_PAGE_CACHE_PAYLOAD_BYTES];
 } s760_page_cache_slot_t;
@@ -57,6 +57,10 @@ typedef struct {
     s760_page_cache_slot_t slots[S760_PAGE_CACHE_SLOT_COUNT];
 } s760_page_cache_t;
 
+/* Target call-context contract: reserve/complete/fail/evict/activate are main-loop
+ * only. pin/unpin are audio-ISR only. Target builds protect main-loop metadata
+ * transitions by masking interrupts; ISR pin accounting is then indivisible
+ * relative to eviction/generation changes. Host builds remain single-threaded. */
 void s760_page_cache_init(s760_page_cache_t *cache, uint32_t generation);
 
 /* Reserves a matching page or coalesces with an existing LOADING/READY key.
