@@ -35,6 +35,13 @@ test('physical FM-1 control geometry is represented by the markup and grid', () 
   assert.match(css, /\.keyboard\{left:34px;top:430px;width:1010px;height:196px;/);
 });
 
+test('twelve physical function keys are present in two rows of six', () => {
+  for (const label of ['FX','SEL','ENV','LFO','EDIT','GLO','HOME','SAVE','ARP','SEQ','PLAY/STOP','REC']) {
+    assert.match(html, new RegExp('>' + label.replace('/', '\\/') + '<'));
+  }
+  assert.equal((html.match(/class="fbtn (?:mode-button|home-button|primary)?/g) || []).length >= 12, true);
+});
+
 test('position comes from CSS centring, never from viewport offsets', async () => {
   const app = await read('app.js');
   // stage is centred by CSS on the safe-area box
@@ -107,7 +114,7 @@ test('all app-required controls and status nodes exist', () => {
     'mainMessage','patchPageName','patchMessage','partialMessage','sampleName','sampleRate','sampleFrames',
     'sampleDuration','sampleChannels','samplePageMessage','sampleStatus','graphStatus','graphCounts','volumeSelect',
     'performanceSelect','partSelect','importBankButton','systemMessage','rootValue','rootKey','tuneValue','fineTune',
-    'masterValue','master','loopToggle','audioButton','stopButton','loadButton','wavFile','wavBank','footerStatus','keyboard',
+    'masterValue','master','loopToggle','audioButton','stopButton','homeButton','saveButton','arpButton','seqButton','recButton','wavFile','wavBank','footerStatus','keyboard',
     'octDown','octUp'];
   for (const id of required) assert.match(html, new RegExp('id="' + id + '"'), 'missing #' + id);
 });
