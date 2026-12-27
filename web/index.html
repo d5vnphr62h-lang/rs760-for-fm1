@@ -10,7 +10,7 @@
 </head>
 <body>
   <div id="viewport">
-    <div id="stage" data-orientation="landscape">
+    <div id="safe"><div id="stage" data-orientation="landscape">
       <main class="fm1-chassis" aria-label="M-VAVE FM-1 control surface with Roland S-760 sampler engine">
         <div class="brand"><span class="brand-mark">FM</span><div><strong>M·VAVE FM-1</strong><small>ROLAND S-760 · VIRTUAL INSTRUMENT<br>ALPHA 0.1 · not affiliated with Roland or M-VAVE</small></div></div>
         <div class="hw-state"><i class="status-dot" id="audioDot"></i><span id="audioState">AUDIO STANDBY</span></div>
@@ -85,7 +85,7 @@
         <input id="wavFile" type="file" accept="audio/wav,.wav" hidden>
         <input id="wavBank" type="file" accept="audio/wav,.wav" multiple hidden>
       </main>
-    </div>
+    </div></div>
   </div>
   <script type="module" src="./app.js"></script>
 </body>

@@ -48,3 +48,19 @@ The follow-up changes:
 New tests cover non-zero viewport origins and mobile viewport event wiring. The first two CI attempts exposed brittle test expectations (floating-point exactness and a malformed regex); these were corrected. The final web-host workflow run #297 is green on exact commit `abcff2ea8279fc9d92d5fc6ae7367e1863d66f07`: https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52099806628
 
 **Evidence boundary:** CI verifies the pure fit calculation, source wiring and existing host suites. It does not prove the actual iPhone Chrome/Safari visual viewport behavior. A physical-device check in both browsers and orientations remains required before replacing the published version.
+
+
+## Claude rebuild of the fit (2026-12-27, after Chrome-vs-Safari report)
+
+User report: Chrome (iPhone and Android) still wrong after the visualViewport rework; Safari fine; same URL.
+
+Change (commit follows this note): position is pure CSS, JS only sets scale.
+- `index.html`: `#viewport > #safe > #stage`. `#safe` is the safe-area box (`env(safe-area-inset-*)` as top/right/bottom/left).
+- `styles.css`: `#stage{left:50%;top:50%;transform:translate(-50%,-50%)}`, transform-origin centre. `#viewport` uses `100dvw/100dvh` under `@supports`, `100%` otherwise. `text-size-adjust:100%`. `overscroll-behavior:none`.
+- `s760-stage-fit.js`: returns `{scale, portrait, transform}` only. No origin parameters.
+- `app.js`: `fitStage()` measures `#safe.getBoundingClientRect()`; `ResizeObserver` on `#safe`, window `resize`/`orientationchange` as fallback. No `visualViewport`, no `offsetLeft/offsetTop`.
+- Tests: surface test now asserts CSS centring, absence of visualViewport/offset use, fit for 6 landscape and 4 portrait sizes, degenerate sizes.
+
+Evidence: `npm run test:web` 30/30. Chromium mobile emulation (is_mobile, touch, DPR 2.6 and 3): chassis centre equals `#safe` centre (dx, dy under 1.5 px), fully inside, no horizontal scroll, for 844x390, 915x412, 667x375, 390x844, 412x915, plus a live resize sequence that imitates a collapsing toolbar (844x390 to 844x340 and back, rotation, 320x200, 2000x1000). No page errors.
+
+Not shown: WebKit and Firefox are not installed in this sandbox, and no physical iPhone/Android Chrome run was possible. The root cause in real Chrome is therefore a hypothesis (offset double-counting / differing viewport reports). The new design removes every input that could differ between Chrome and Safari except the container size, which both report correctly. If Chrome still fails, send a screenshot plus the Chrome version; then the next step is a debug overlay (`?debug`) that prints `#safe` size, `innerWidth/Height`, `visualViewport` size and `devicePixelRatio` on screen.

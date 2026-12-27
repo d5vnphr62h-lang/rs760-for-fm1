@@ -37,30 +37,17 @@ function cacheDecodedSample(index, buffer) {
 let stageScale = 1;
 let stageOrientation = 'landscape';
 
-// Use the browser's visible viewport, not only the layout viewport. Mobile
-// browser chrome can change visualViewport dimensions and offsets without a
-// corresponding window resize. Safe-area insets are removed from the available
-// size and the visual viewport origin is added back in layout-viewport coords.
+// The stage is centred by CSS (see #stage in styles.css). JS only measures the
+// box the stage lives in (#safe, the safe-area box inside #viewport) and sets
+// the scale. Measuring our own container, instead of window or browser-reported viewport
+// numbers, is what keeps Chrome and Safari consistent: both report the
+// container size correctly even when they disagree about the "viewport".
 function fitStage() {
-  const viewport = $('viewport');
+  const safe = $('safe');
   const stage = $('stage');
-  if (!viewport || !stage) return;
-  const styles = window.getComputedStyle(viewport);
-  const padLeft = Number.parseFloat(styles.paddingLeft) || 0;
-  const padRight = Number.parseFloat(styles.paddingRight) || 0;
-  const padTop = Number.parseFloat(styles.paddingTop) || 0;
-  const padBottom = Number.parseFloat(styles.paddingBottom) || 0;
-  const visible = window.visualViewport;
-  const viewWidth = visible?.width ?? viewport.clientWidth;
-  const viewHeight = visible?.height ?? viewport.clientHeight;
-  const originX = (visible?.offsetLeft ?? 0) + padLeft;
-  const originY = (visible?.offsetTop ?? 0) + padTop;
-  const fit = computeStageFit(
-    Math.max(1, viewWidth - padLeft - padRight),
-    Math.max(1, viewHeight - padTop - padBottom),
-    originX,
-    originY,
-  );
+  if (!safe || !stage) return;
+  const box = safe.getBoundingClientRect();
+  const fit = computeStageFit(box.width, box.height);
   stageScale = fit.scale;
   stageOrientation = fit.portrait ? 'portrait' : 'landscape';
   stage.dataset.orientation = stageOrientation;
@@ -266,11 +253,11 @@ function scheduleStageFit() {
     fitStage();
   });
 }
+// ResizeObserver fires for every change of the container: rotation, browser
+// toolbar showing/hiding, split view. The window events are a fallback.
+if (typeof ResizeObserver === 'function' && $('safe')) new ResizeObserver(scheduleStageFit).observe($('safe'));
 window.addEventListener('resize', scheduleStageFit, { passive: true });
 window.addEventListener('orientationchange', scheduleStageFit, { passive: true });
-window.visualViewport?.addEventListener('resize', scheduleStageFit, { passive: true });
-window.visualViewport?.addEventListener('scroll', scheduleStageFit, { passive: true });
-window.screen?.orientation?.addEventListener?.('change', scheduleStageFit);
 
 // Render the musical keys before wiring optional controls. A missing optional
 // control must never prevent the FM-1 keyboard from being constructed.

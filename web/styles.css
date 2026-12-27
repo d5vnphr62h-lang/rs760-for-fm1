@@ -7,17 +7,21 @@
   font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
 }
 *{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#070809;color:var(--ink)}
 button,input,select{font:inherit}
 button{touch-action:manipulation}
 
-/* Layout: a fixed 880x420 FM-1 panel (the same geometry as the FM-1 emulator
- * panel) drawn at its natural size and scaled by one transform. #stage is
- * absolutely positioned with origin 0 0; fitStage() computes the translation
- * explicitly, so the result does not depend on grid/flex overflow rules. In
- * portrait the whole panel is turned 90 degrees so it fills the phone. */
-#viewport{position:fixed;inset:0;overflow:hidden;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
-#stage{position:absolute;left:0;top:0;width:880px;height:420px;transform-origin:0 0;will-change:transform}
+/* Layout. The FM-1 panel is drawn at its natural 880x420 and scaled by one
+ * transform. Position comes from CSS only: #stage sits at the centre of #safe
+ * and translate(-50%,-50%) pulls its own centre onto that point, so no browser
+ * viewport number can displace it. JS sets only the scale (and the 90 degree
+ * rotation in portrait). #viewport uses dynamic viewport units so a mobile
+ * browser's collapsing toolbar is counted; plain 100% is the fallback. */
+#viewport{position:fixed;left:0;top:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:none}
+@supports (height:100dvh){#viewport{width:100dvw;height:100dvh}}
+#safe{position:absolute;top:env(safe-area-inset-top,0px);right:env(safe-area-inset-right,0px);bottom:env(safe-area-inset-bottom,0px);left:env(safe-area-inset-left,0px)}
+#stage{position:absolute;left:50%;top:50%;width:880px;height:420px;transform-origin:center center;transform:translate(-50%,-50%);will-change:transform}
 .fm1-chassis{position:relative;width:880px;height:420px;border:2px solid #50545a;border-radius:26px;
  background:radial-gradient(120% 90% at 50% 0%,#34383d 0%,#25292e 48%,#171a1e 100%);
  box-shadow:0 24px 60px #000d,inset 0 2px 3px #ffffff20,inset 0 -4px 12px #000b;overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:none}

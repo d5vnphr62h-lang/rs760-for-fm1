@@ -13,61 +13,56 @@ const css = await read('styles.css');
 test('FM-1 panel is a single 880x420 chassis with the display in the bezel', () => {
   assert.equal(PANEL_W, 880);
   assert.equal(PANEL_H, 420);
+  assert.match(html, /id="viewport"/);
+  assert.match(html, /id="safe"/);
   assert.match(html, /id="stage"/);
   assert.match(html, /class="fm1-chassis"/);
   assert.match(html, /class="screen-frame"/);
   assert.match(css, /#stage\{[^}]*width:880px;[^}]*height:420px/);
-  assert.match(css, /transform-origin:0 0/);
   assert.doesNotMatch(css, /#stage\{[^}]*1200px/);
 });
 
-test('landscape fit: chassis fully visible and centred for real phone/desktop viewports', () => {
-  for (const [w, h] of [[844, 390], [667, 375], [932, 430], [1280, 800], [1920, 1080]]) {
+test('position comes from CSS centring, never from viewport offsets', async () => {
+  const app = await read('app.js');
+  // stage is centred by CSS on the safe-area box
+  assert.match(css, /#stage\{[^}]*left:50%;[^}]*top:50%/);
+  assert.match(css, /#stage\{[^}]*transform:translate\(-50%,-50%\)/);
+  assert.match(css, /#viewport\{[^}]*position:fixed/);
+  assert.match(css, /100dvh/);
+  assert.match(css, /text-size-adjust:100%/);
+  // JS measures its own container and observes it; it does not read visualViewport
+  assert.ok(app.includes("$('safe')"));
+  assert.ok(app.includes('getBoundingClientRect'));
+  assert.ok(app.includes('new ResizeObserver'));
+  assert.doesNotMatch(app, /visualViewport/);
+  assert.doesNotMatch(app, /offsetLeft|offsetTop/);
+});
+
+test('fit returns scale + centred transform; chassis fits every landscape viewport', () => {
+  for (const [w, h] of [[844, 390], [667, 375], [932, 430], [915, 412], [1280, 800], [1920, 1080]]) {
     const fit = computeStageFit(w, h);
     assert.equal(fit.portrait, false);
-    const drawnW = PANEL_W * fit.scale, drawnH = PANEL_H * fit.scale;
-    assert.ok(drawnW <= w + 1e-6 && drawnH <= h + 1e-6, `${w}x${h} overflows`);
-    assert.ok(fit.left >= -1e-6 && fit.top >= -1e-6, `${w}x${h} cropped left/top`);
-    assert.ok(Math.abs(fit.left - (w - drawnW) / 2) < 1e-6);
-    assert.ok(Math.abs(fit.top - (h - drawnH) / 2) < 1e-6);
+    assert.ok(PANEL_W * fit.scale <= w + 1e-6 && PANEL_H * fit.scale <= h + 1e-6, `${w}x${h} overflows`);
+    // one dimension is exactly filled, so the panel is as large as it can be
+    assert.ok(Math.abs(PANEL_W * fit.scale - w) < 1e-6 || Math.abs(PANEL_H * fit.scale - h) < 1e-6);
+    assert.equal(fit.transform, `translate(-50%, -50%) scale(${fit.scale})`);
   }
 });
 
-test('portrait fit: panel is rotated 90deg and fully inside the viewport', () => {
-  for (const [w, h] of [[390, 844], [360, 740], [768, 1024]]) {
+test('portrait fit rotates the panel and fits the tall viewport', () => {
+  for (const [w, h] of [[390, 844], [360, 740], [412, 915], [768, 1024]]) {
     const fit = computeStageFit(w, h);
     assert.equal(fit.portrait, true);
-    assert.match(fit.transform, /rotate\(90deg\)/);
-    const drawnW = PANEL_H * fit.scale, drawnH = PANEL_W * fit.scale;
-    assert.ok(drawnW <= w + 1e-6 && drawnH <= h + 1e-6, `${w}x${h} overflows`);
-    assert.ok(fit.left >= -1e-6 && fit.top >= -1e-6);
-    assert.ok(Math.abs(fit.left - (w - drawnW) / 2) < 1e-6);
-    assert.ok(Math.abs(fit.top - (h - drawnH) / 2) < 1e-6);
+    assert.ok(PANEL_H * fit.scale <= w + 1e-6 && PANEL_W * fit.scale <= h + 1e-6, `${w}x${h} overflows`);
+    assert.match(fit.transform, /^translate\(-50%, -50%\) rotate\(90deg\) scale\(/);
   }
 });
 
-test('visual viewport offsets are included without changing local centring', () => {
-  const fit = computeStageFit(600, 300, 17, 29);
-  assert.equal(fit.left, 0);
-  assert.ok(Math.abs(fit.top - 6.818181818181813) < 1e-9);
-  assert.ok(fit.transform.startsWith('translate(17px, 35.'));
-  assert.ok(fit.transform.includes('px) scale('));
-  const portrait = computeStageFit(390, 844, 11, 23);
-  assert.equal(portrait.originX, 11);
-  assert.equal(portrait.originY, 23);
-  assert.match(portrait.transform, /^translate\(/);
-  assert.match(portrait.transform, /rotate\(90deg\)/);
-});
-
-test('mobile fit uses visual viewport dimensions, offsets, and scroll/resize events', async () => {
-  const app = await read('app.js');
-  assert.match(app, /visible\?\.width/);
-  assert.match(app, /visible\?\.height/);
-  assert.match(app, /visible\?\.offsetLeft/);
-  assert.match(app, /visible\?\.offsetTop/);
-  assert.match(app, /visualViewport\?\.addEventListener\('resize'/);
-  assert.match(app, /visualViewport\?\.addEventListener\('scroll'/);
-  assert.match(app, /screen\?\.orientation\?\.addEventListener/);
+test('degenerate sizes never produce NaN or zero scale', () => {
+  for (const [w, h] of [[0, 0], [NaN, 300], [-5, 200], [1, 1]]) {
+    const fit = computeStageFit(w, h);
+    assert.ok(Number.isFinite(fit.scale) && fit.scale >= 0.1);
+  }
 });
 
 test('all six S-760 pages remain reachable inside the display', () => {
