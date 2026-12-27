@@ -120,7 +120,7 @@ static void test_storage_failure_and_crc_failure(void)
     storage.short_read = 0;
     directory.pages[0].payload_crc32 ^= 1u;
     assert(s760_page_request_queue_push_isr(&q, 2u, 42u, 0u));
-    s760_page_request_consumer_process(&q, &directory, &cache,
+    s760_page_request_consumer_process(&q, &directory, &cache, &workspace,
                                        fake_read, &storage, &stats);
     assert(stats.cache_errors == 1u);
     assert(cache.slots[0].state == S760_PAGE_CACHE_EMPTY);
