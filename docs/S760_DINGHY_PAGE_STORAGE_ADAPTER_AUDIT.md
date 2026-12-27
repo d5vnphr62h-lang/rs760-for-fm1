@@ -50,3 +50,30 @@ Consequently, the new page request queue, consumer, and cache are still a refere
 ## 5. Safe next step
 
 Keep the queue/consumer/cache host-tested and target-compiled as isolated components. The next design artifact should define an S7DR bank container and its physical storage mapping, with explicit region bounds and bank-generation semantics. Only after that contract is reviewed should a read-only target adapter be added. Any writer, flash erase/program operation, or change to Dinghy's existing slot ownership remains a separate approval gate.
+
+
+## 6. Owner decision worksheet: physical mapping alternatives
+
+This section records alternatives for review only. **No option is selected or authorized by this document.** The S7BC host container's payload-relative offsets must not be interpreted as physical flash addresses.
+
+| Option | Concept | Main benefit | Main cost / unresolved risk |
+|---|---|---|---|
+| A. Dedicated platform-managed bank area | Dinghy allocates a new, explicit storage object or region for S7BC banks; the adapter maps a validated bank-relative offset into that region. | Clean separation from existing S7PG slots; straightforward bank-level bounds and generation checks. | Requires platform ownership and a documented flash map change; available capacity, erase geometry, OTA/settings/calibration exclusions, and power-loss-safe replacement are unknown. |
+| B. Existing logical slot records as page containers | Store selected page groups in existing Dinghy logical slot records, retaining each record's outer header and CRC. | Reuses the existing validated slot read/write abstraction. | Eight slots are already owned by the current sample-slot model; capacity and multi-page grouping are constrained; compatibility and slot allocation policy need explicit approval. |
+| C. External host container with staged internal slot loading | Keep S7BC in the host/library and transfer a selected sample or page group into an existing internal slot before use. | Avoids allocating a new persistent target bank region. | Does not provide direct random-access paging from S7BC on target; requires a separately specified transfer/staging contract and may not meet the intended streaming/cache behavior. |
+| D. Other platform-managed object | Use a distinct storage abstraction if Dinghy already has, or later adds, a suitable object store. | May avoid binding S-760 to raw flash layout. | No such public abstraction has been established by the current source audit; availability, capacity, lifecycle, and atomicity are unknown. |
+
+### Decisions required before a target adapter
+
+1. **Storage ownership:** Which option is approved, and which component owns allocation, erase, write, read, and recovery?
+2. **Capacity:** What are the maximum directory, payload, and total bank sizes? Is the limit per bank or across active and inactive banks?
+3. **Address model:** Confirm that S7DR offsets are bank-payload-relative. Define the single trusted translation from bank-relative offset to the approved platform object; never accept an absolute address from the container.
+4. **Bank identity and generation:** Define how directory and payload are bound to the same bank generation, how stale metadata is rejected, and where the trusted generation token originates.
+5. **Replacement and recovery:** Define active/inactive bank selection, commit point, interrupted erase/write behavior, rollback, and boot-time recovery. These are design requirements only; no writer is authorized here.
+6. **Compatibility:** State whether existing S7PG slot records remain fully supported and whether any existing logical slot can be reassigned without data loss.
+7. **Runtime constraints:** Set maximum read size, chunk size, latency budget, and behavior on read failure while audio, UI, and MIDI work are active.
+8. **Transport:** Confirm whether the current host transfer protocol can deliver the approved representation or whether a separate protocol revision is required.
+
+### Current recommendation boundary
+
+The source evidence supports only a **host/package validator** at present. It does not establish free flash capacity, a safe target region, a bank replacement protocol, or a target-visible storage API. Therefore no target adapter, physical address constant, slot reassignment, writer, or flash operation should be implemented until the owner selects and approves the mapping and its lifecycle contract.
