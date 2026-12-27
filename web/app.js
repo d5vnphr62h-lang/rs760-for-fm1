@@ -36,25 +36,35 @@ function cacheDecodedSample(index, buffer) {
 }
 let stageScale = 1;
 let stageOrientation = 'landscape';
-// Panel geometry. The FM-1 panel is drawn at 880x420 and scaled by one
-// transform. In landscape it is centered; in portrait the whole panel is
-// turned 90 degrees clockwise so it fills the phone. The translation is
-// computed explicitly (origin 0 0), so it never depends on grid/flex centering.
+
+// Use the browser's visible viewport, not only the layout viewport. Mobile
+// browser chrome can change visualViewport dimensions and offsets without a
+// corresponding window resize. Safe-area insets are removed from the available
+// size and the visual viewport origin is added back in layout-viewport coords.
 function fitStage() {
   const viewport = $('viewport');
   const stage = $('stage');
   if (!viewport || !stage) return;
   const styles = window.getComputedStyle(viewport);
-  const padX = parseFloat(styles.paddingLeft) + parseFloat(styles.paddingRight);
-  const padY = parseFloat(styles.paddingTop) + parseFloat(styles.paddingBottom);
-  const fit = computeStageFit(Math.max(1, viewport.clientWidth - padX), Math.max(1, viewport.clientHeight - padY));
-  // clientWidth/Height include the padding, so shift by the left/top inset.
-  const dx = parseFloat(styles.paddingLeft);
-  const dy = parseFloat(styles.paddingTop);
+  const padLeft = Number.parseFloat(styles.paddingLeft) || 0;
+  const padRight = Number.parseFloat(styles.paddingRight) || 0;
+  const padTop = Number.parseFloat(styles.paddingTop) || 0;
+  const padBottom = Number.parseFloat(styles.paddingBottom) || 0;
+  const visible = window.visualViewport;
+  const viewWidth = visible?.width ?? viewport.clientWidth;
+  const viewHeight = visible?.height ?? viewport.clientHeight;
+  const originX = (visible?.offsetLeft ?? 0) + padLeft;
+  const originY = (visible?.offsetTop ?? 0) + padTop;
+  const fit = computeStageFit(
+    Math.max(1, viewWidth - padLeft - padRight),
+    Math.max(1, viewHeight - padTop - padBottom),
+    originX,
+    originY,
+  );
   stageScale = fit.scale;
   stageOrientation = fit.portrait ? 'portrait' : 'landscape';
   stage.dataset.orientation = stageOrientation;
-  stage.style.transform = `translate(${dx}px, ${dy}px) ${fit.transform}`;
+  stage.style.transform = fit.transform;
 }
 function setMessage(message) {
   $('mainMessage').textContent = message;
@@ -248,10 +258,19 @@ async function importWavFiles(files) {
   if (sampleBank.size) showPage('performance');
 }
 fitStage();
-const scheduleStageFit = () => window.requestAnimationFrame(fitStage);
+let stageFitFrame = 0;
+function scheduleStageFit() {
+  if (stageFitFrame) return;
+  stageFitFrame = window.requestAnimationFrame(() => {
+    stageFitFrame = 0;
+    fitStage();
+  });
+}
 window.addEventListener('resize', scheduleStageFit, { passive: true });
 window.addEventListener('orientationchange', scheduleStageFit, { passive: true });
 window.visualViewport?.addEventListener('resize', scheduleStageFit, { passive: true });
+window.visualViewport?.addEventListener('scroll', scheduleStageFit, { passive: true });
+window.screen?.orientation?.addEventListener?.('change', scheduleStageFit);
 
 // Render the musical keys before wiring optional controls. A missing optional
 // control must never prevent the FM-1 keyboard from being constructed.
