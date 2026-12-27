@@ -44,8 +44,12 @@ s760_s7bc_result_t s760_s7bc_validate(
         dir_len > S760_S7BC_MAX_DIRECTORY_BYTES ||
         payload_len == 0u || payload_len > S760_S7BC_MAX_PAYLOAD_BYTES)
         return S760_S7BC_ERR_LIMIT;
-    if ((size_t)dir_len > SIZE_MAX - S760_S7BC_HEADER_BYTES)
+    /* On 32-bit hosts, guard the addition explicitly. On wider hosts a
+     * uint32_t directory length cannot overflow size_t here. */
+#if SIZE_MAX <= UINT32_MAX
+    if (dir_len > (uint32_t)(SIZE_MAX - S760_S7BC_HEADER_BYTES))
         return S760_S7BC_ERR_LENGTH;
+#endif
     payload_start = S760_S7BC_HEADER_BYTES + (size_t)dir_len;
     if ((size_t)payload_len > SIZE_MAX - payload_start)
         return S760_S7BC_ERR_LENGTH;
