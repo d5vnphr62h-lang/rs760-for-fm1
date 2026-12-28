@@ -252,3 +252,18 @@ Therefore:
 - Target-link run #304 still belongs to a5cd, and the current PR #37 source blobs remain different.
 
 Next required proof is a new workflow mode that checks out the current PR #37 source tree and runs host tests/benchmark against those exact files, followed by a fresh PI32v2 link on the exact current head. Keep the historical a5cd validation as a separate pinned-baseline result.
+
+
+## 11. Latest PR #37 exact-revision host run — source identity remains pinned
+
+PR #37 remains Draft/open at head `2384775f6ec37b4d5777f2da1e0e2f432ff34567`.
+
+- Host workflow #52360864095: PASS.
+- Its log confirms that the job checks out PR #37 merge ref for the workflow/test harness, then separately checks out production source `a5cd4a67a901b884a444a4987e9e725ccf9b7b80` into `s760-source`.
+- Queue, consumer and directory tests therefore execute against the pinned `a5cd4a6...` production source, not the current PR #37 production source files.
+- Target-link run #52333889532 is also tied to `a5cd4a6...`; it is not target-link proof for current PR #37 HEAD.
+- The 512-page benchmark remains host-only. It does not establish PI32v2 WCET or production parser timing.
+
+The next gate is still to change the workflow source selection so the current PR #37 production files are tested directly, then run a fresh PI32v2 target link on that same exact SHA. Keep the existing a5cd baseline evidence separate. Live page publication, PCM voice integration, storage readback and physical playback remain separate gates.
+
+Interspecs indexes the pinned-source host result as `S760-PAGE-001` and the historical target-link result as `S760-TARGET-001`. Neither record claims current PR #37 production-source target proof.
