@@ -310,3 +310,12 @@ The source-tree gap is accompanied by a data-contract mismatch; the old page pip
 - Replace the current always-silent voice predicate with real active-voice and release-tail accounting before relying on flash-write gating.
 
 **Conclusion:** the next source integration needs an explicit adapter between S7DR directory metadata, S7PG page parsing, cache residency/pinning and PCM voice lifetime. It is not a mechanical file copy. No product source, cache sizing, app audio path or firmware was changed in this audit.
+
+
+## 14. Review design published
+
+The detailed, non-implementation design is now in `docs/architecture/s760-page-pipeline-integration-design-2026-12-28.md` (commit `d3a307476f92b13c3c6f901105980d998735a4cd`).
+
+It recommends S7DR v1 raw PCM16 pages as the streaming-page contract, keeps S7PG v1 parsing separate unless a new version is approved, and specifies a paged PCM resolver because the current engine expects contiguous sample memory. It also defines queue/cache/storage ownership, page-miss behaviour, generation policy, RAM/WCET gates and staged acceptance tests.
+
+The six acceptance definitions are mirrored in the central Interspecs catalogue as PROPOSED only. No source implementation, workflow mutation, PR update, merge or firmware flash was performed.
