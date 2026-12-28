@@ -51,6 +51,15 @@ jobs:
             -o /tmp/s760_sample_page_request_consumer_test
           /tmp/s760_sample_page_request_consumer_test
           cc -std=c99 -Wall -Wextra -Werror -pedantic -O2 \
+            tests/s760_sample_page_cache_test.c firmware/common/s760_sample_page_cache.c \
+            -o /tmp/s760_sample_page_cache_test
+          /tmp/s760_sample_page_cache_test
+          cc -std=c99 -Wall -Wextra -Werror -pedantic -O2 -DS760_PAGE_CACHE_FM1_TARGET \
+            -Itests/fakes -Ifirmware/common \
+            tests/s760_sample_page_cache_irq_test.c firmware/common/s760_sample_page_cache.c \
+            -o /tmp/s760_sample_page_cache_irq_test
+          /tmp/s760_sample_page_cache_irq_test
+          cc -std=c99 -Wall -Wextra -Werror -pedantic -O2 \
             tests/s760_sample_directory_test.c \
             firmware/common/s760_sample_directory.c \
             -o /tmp/s760_sample_directory_test
@@ -87,6 +96,13 @@ jobs:
             firmware/common/s760_sample_directory.c \
             -o /tmp/s760_sample_page_request_consumer_test_san
           /tmp/s760_sample_page_request_consumer_test_san
+          cc $SAN tests/s760_sample_page_cache_test.c firmware/common/s760_sample_page_cache.c \
+            -o /tmp/s760_sample_page_cache_test_san
+          /tmp/s760_sample_page_cache_test_san
+          cc $SAN -DS760_PAGE_CACHE_FM1_TARGET -Itests/fakes -Ifirmware/common \
+            tests/s760_sample_page_cache_irq_test.c firmware/common/s760_sample_page_cache.c \
+            -o /tmp/s760_sample_page_cache_irq_test_san
+          /tmp/s760_sample_page_cache_irq_test_san
           cc $SAN tests/s760_sample_directory_test.c \
             firmware/common/s760_sample_directory.c \
             -o /tmp/s760_sample_directory_test_san
