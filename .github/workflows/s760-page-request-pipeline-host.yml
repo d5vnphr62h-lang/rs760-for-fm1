@@ -60,6 +60,15 @@ jobs:
             -o /tmp/s760_sample_directory_test
           /tmp/s760_sample_directory_test
           python3 tests/test_s760_sample_directory_parity.py
+          cc -std=c99 -Wall -Wextra -Werror -pedantic -O2 \
+            -Is760-source/firmware/common \
+            "$GITHUB_WORKSPACE/validation/s760_page_request_pipeline_extended_test.c" \
+            firmware/common/s760_sample_page_request_consumer.c \
+            firmware/common/s760_sample_page_cache.c \
+            firmware/common/s760_page_request_queue.c \
+            firmware/common/s760_sample_directory.c \
+            -o /tmp/s760_page_request_pipeline_extended_test
+          /tmp/s760_page_request_pipeline_extended_test
 
       - name: Run queue, consumer and directory tests under ASan/UBSan
         working-directory: s760-source
@@ -81,3 +90,11 @@ jobs:
             firmware/common/s760_sample_directory.c \
             -o /tmp/s760_sample_directory_test_san
           /tmp/s760_sample_directory_test_san
+          cc $SAN -Is760-source/firmware/common \
+            "$GITHUB_WORKSPACE/validation/s760_page_request_pipeline_extended_test.c" \
+            firmware/common/s760_sample_page_request_consumer.c \
+            firmware/common/s760_sample_page_cache.c \
+            firmware/common/s760_page_request_queue.c \
+            firmware/common/s760_sample_directory.c \
+            -o /tmp/s760_page_request_pipeline_extended_test_san
+          /tmp/s760_page_request_pipeline_extended_test_san
