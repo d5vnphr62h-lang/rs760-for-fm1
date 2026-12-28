@@ -1,6 +1,6 @@
 # S-760 G2 source reconciliation audit — 2026-12-28
 
-**Status:** G2 implementation not started. Source reconciliation complete; target-safe cache synchronization contract remains unresolved.
+**Status:** G2 isolated queue/cache/consumer implementation is host-tested and PI32v2 object-compile/ABI-size-probed. Runtime ISR concurrency, readiness integration, RAM instance ownership and playback remain open.
 **PR:** #37 — Draft/open; no merge.
 **Inspected PR head:** `837c50a6f3bf0168a884ee17833d70fefd76dac7`.
 **G0:** S7DR v1 raw PCM16 page payloads approved.
@@ -161,3 +161,56 @@ These runs prove the tested host code and fixtures on this exact SHA. They do no
 6. Keep physical storage adapter, paged PCM resolver and voice integration outside G2.
 
 No firmware flash, physical storage mapping, flash write/erase, merge, or PR metadata change was performed.
+
+
+## 9. PI32v2 target compile and target ABI sizing
+
+**Pinned toolchain:** PI32v2 LLVM 23.1.7-2, verified archive SHA-256 `cf889baf870ab959609343ba42bb5141dca731ed4fde96a24d8e8a97258a4257`.  
+**Pinned HAL:** `zvenson/dinghy@14cda7a85d867d9fce7fdc1359b811866cad360e`.
+
+The dedicated workflow compiled the four G2 production translation units with the actual PI32v2 compiler:
+- `s760_page_request_queue.c`;
+- `s760_sample_page_cache.c`, including the production `cli` / `csync; sti` adapter;
+- `s760_sample_page_request_consumer.c`;
+- `s760_sample_directory.c`.
+
+It also checked the undefined-symbol lists for prohibited 64-bit divide/modulo and atomic runtime helpers and produced target disassembly artifacts.
+
+**Successful target compile/size probe:** [run #52396296513](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52396296513), exact source SHA `3a4e7f5593e5699f721508569ded0793594dfeac`.
+
+Target ABI object sizes reported by `llvm-nm -S`:
+| Object type | Bytes |
+|---|---:|
+| SPSC request queue | 200 |
+| Page cache (8 slots × 1,024-byte payload) | 8,488 |
+| S7DR decoded directory | 16,392 |
+| Consumer staging workspace | 1,024 |
+| **Combined fixed-instance footprint** | **26,104** |
+
+The 26,104-byte total is a target-ABI size calculation for these four objects if instantiated once each. It is not a linker map proving that these instances are currently allocated in the product, nor does it include application stacks, other globals, audio buffers, or future resolver/voice state.
+
+This is **BUILD-OBSERVED / target-object evidence**, not target runtime evidence. It does not prove ISR interleaving, cache pin lifetime under real audio load, WCET, storage latency, target linker RAM fit for live instances, or hardware playback.
+
+### Exact-head regression after the target adapter host-test seam
+
+The test-only IRQ seam was added after an intermediate host run used an outdated workflow revision and attempted to assemble PI32v2 `csync` instructions on x86. That failure was a test-harness mismatch, not a production target compile failure. The corrected host workflow uses `S760_PAGE_CACHE_IRQ_TEST` only for the host lock-balance test; production PI32v2 builds use the direct assembly path.
+
+On exact SHA `62d90534f26141c598b422df1a0886481f7f7322`:
+- [Page pipeline host run #52396129614](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52396129614) — PASS, strict C99 + ASan/UBSan.
+- [G1 parser run #52396130095](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52396130095) — PASS.
+
+The target compile on `3a4e7f5...` used the same production branch of the adapter as the later test-seam-only change. The workflow is now coupled to the host workflow and this audit document so subsequent candidate commits rerun target compilation. The exact current commit's run result must still be checked before claiming exact-head target evidence.
+
+## 10. Current G2 acceptance boundary
+
+G2 source modules now exist in the current branch and pass host tests. Their four production translation units also compile with the PI32v2 compiler, with target ABI sizes recorded. G2 is **not yet accepted for live audio integration**.
+
+Still open:
+- prove queue publication and cache pin/unpin interleaving on the target architecture or with a credible target concurrency harness;
+- prove that only permitted main-loop contexts enter the non-nested IRQ lock;
+- implement and test initialization/readiness publication before any ISR producer is connected;
+- decide bounded cache-full retry/eviction and storage-failure suppression;
+- measure consumer and storage time budgets;
+- instantiate fixed objects only after linker map and total RAM ownership review.
+
+No producer has been wired into `app_audio()`; the app remains silent. No physical read adapter, paged PCM resolver, voice integration, flash mapping, hardware playback, firmware flash or merge was performed.
