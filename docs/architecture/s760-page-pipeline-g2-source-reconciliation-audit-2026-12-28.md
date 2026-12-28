@@ -237,3 +237,23 @@ The target ABI probe reports `g2_size_ready_gate = 1` byte. Other fixed-instance
 **Evidence limits:** Host tests use deterministic probes and do not simulate actual interrupt preemption. Target object compilation and disassembly do not prove byte-store atomicity under the exact runtime, memory-order behaviour, producer/consumer interleaving, cache pin lifetime, or application startup integration. The gate is not connected to the application, and no ISR producer has been wired into `app_audio()`.
 
 G2 remains **not accepted for live audio integration**. The next required evidence is a target-specific startup/interleaving proof that demonstrates the ISR checks the gate before touching any pipeline state, and that queue/cache publication and pin/unpin are safe under real interrupt interleaving. The current isolated gate only establishes the API contract and host-visible one-shot semantics.
+
+
+## 12. Readiness gate acquire-side ordering correction — exact-head verification
+
+A follow-up source review identified that the original readiness gate had a release-side compiler barrier before the volatile publication store, but no explicit acquire-side compiler barrier after the ISR observed `ready == 1`. The ISR helper now reads the volatile flag into a local byte, returns immediately unless it equals one, and executes a compiler memory barrier before returning ready. This prevents subsequent pipeline reads in the caller from being moved before the successful gate observation by the compiler. The publication helper retains the release-side barrier before the store.
+
+This is still a compiler-ordering contract for the single-core interrupt model, not a C11 atomic or hardware memory-fence proof. The actual target runtime assumptions remain: single-core execution, indivisible byte access, ISR checks the gate before touching any pipeline object, and no reset/reinitialization while interrupts are active. The gate remains unconnected to the application.
+
+**Exact candidate HEAD:** `67bcca78f50067c3b3baf09f6d3e6fbf4e3f20fc`.
+
+**CI-PROVEN on that exact SHA:**
+- [G1 parser run #52398673384](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52398673384) — success.
+- [G2 host run #52398673324](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52398673324) — success; strict C99 and ASan/UBSan suites completed.
+- [G2 PI32v2 compile/size run #52398673233](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52398673233) — success; readiness, queue, cache, consumer and parser translation units compiled with the pinned PI32v2 toolchain, disassembly emitted, and prohibited undefined-symbol check passed.
+
+The readiness object disassembly contains a byte load of the flag, a comparison against one and a return path before any caller pipeline access. The publication function contains the byte store after the null/already-published checks. Compiler barriers emit no target instruction, as expected; their role is compiler ordering. This disassembly is evidence of emitted instruction shape only, not a proof of runtime interrupt interleaving or hardware atomicity.
+
+The target ABI size probe remains a static type-size measurement, not a linker map proving live allocations or total RAM fit. No queue producer has been connected to `app_audio()`; no physical storage, paged PCM resolver, voice integration, flash mapping, hardware playback, firmware flash or merge was performed.
+
+**G2 status remains:** isolated modules compile and pass host tests, but G2 is not accepted for live audio integration. A credible target concurrency/interleaving proof and startup call-site integration review are still required.
