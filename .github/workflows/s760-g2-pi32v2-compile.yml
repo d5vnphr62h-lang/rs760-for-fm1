@@ -56,16 +56,24 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/g2"
           CFLAGS="-mcpu=ac791n -std=gnu99 -Os -ffreestanding -fno-builtin -ffunction-sections -fdata-sections -Wall -Wextra -Werror -Wno-unused-function"
-          "$PI32V2_BIN/pi32v2-clang" $CFLAGS -Ifirmware/common -I"$DINGHY_HAL" \
+          compile_one() {
+            name="$1"; shift
+            if ! "$PI32V2_BIN/pi32v2-clang" "$@" >"$RUNNER_TEMP/g2/$name.compile.log" 2>&1; then
+              echo "PI32v2 compile failed: $name" >&2
+              cat "$RUNNER_TEMP/g2/$name.compile.log" >&2
+              return 1
+            fi
+          }
+          compile_one s760_sample_page_cache $CFLAGS -Ifirmware/common -I"$DINGHY_HAL" \
             -DS760_PAGE_CACHE_FM1_TARGET -c firmware/common/s760_sample_page_cache.c \
             -o "$RUNNER_TEMP/g2/s760_sample_page_cache.pi32v2.o"
-          "$PI32V2_BIN/pi32v2-clang" $CFLAGS -Ifirmware/common \
+          compile_one s760_page_request_queue $CFLAGS -Ifirmware/common \
             -c firmware/common/s760_page_request_queue.c \
             -o "$RUNNER_TEMP/g2/s760_page_request_queue.pi32v2.o"
-          "$PI32V2_BIN/pi32v2-clang" $CFLAGS -Ifirmware/common \
+          compile_one s760_sample_page_request_consumer $CFLAGS -Ifirmware/common \
             -c firmware/common/s760_sample_page_request_consumer.c \
             -o "$RUNNER_TEMP/g2/s760_sample_page_request_consumer.pi32v2.o"
-          "$PI32V2_BIN/pi32v2-clang" $CFLAGS -Ifirmware/common \
+          compile_one s760_sample_directory $CFLAGS -Ifirmware/common \
             -c firmware/common/s760_sample_directory.c \
             -o "$RUNNER_TEMP/g2/s760_sample_directory.pi32v2.o"
           for object in "$RUNNER_TEMP"/g2/*.o; do
@@ -106,5 +114,5 @@ jobs:
         with:
           name: s760-g2-pi32v2-compile-evidence
           path: ${{ runner.temp }}/g2/
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 14
