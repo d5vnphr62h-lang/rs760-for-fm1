@@ -145,14 +145,24 @@ The bound is finite, but PI32v2 execution time and mainloop impact have not been
 
 A candidate optimization is a deterministic sort of a 512-entry `uint16_t` page-index workspace by `storage_offset`, followed by adjacent-range overlap checks. This needs 1,024 bytes of caller-owned workspace and can reduce comparisons to O(n log n), while leaving the original page-table order unchanged. Do not silently add a 1 KiB automatic stack object or change the parser API without measuring stack/RAM ownership and validating the sorting implementation.
 
-Required audit sequence:
+### Host-only characterization added on the documentation branch
 
-1. Construct a valid maximum-size directory with 512 non-overlapping pages.
-2. Construct adversarial overlap cases at the beginning, middle and end of the sorted ranges.
-3. Benchmark the current parser on the actual PI32v2 toolchain and, when possible, target execution.
-4. Benchmark a workspace-based candidate under the same conditions.
-5. Record worst-case time, code size, workspace bytes, stack use and output parity.
-6. Retain the current implementation unless the candidate demonstrates a measurable benefit without violating memory ownership.
+validation/s760_page_request_parser_512_benchmark.c now builds a valid 512-page S7DR fixture and checks overlap rejection when the overlapping record is at the beginning, middle and end of page-table order. It also checks the no-overlap case. A benchmark-only heapsort/index-workspace candidate sorts page indexes by storage offset and checks adjacent extents; it does not modify the production parser or directory order.
+
+[Exact-source host workflow run #28](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52359941815) passed strict C99 and ASan/UBSan, with source identity fixed to a5cd4a67a901b884a444a4987e9e725ccf9b7b80. On that Ubuntu 24.04 runner:
+- Current production parser, valid 512-page fixture: 741 host CPU clock ticks (diagnostic only; not a stable latency metric).
+- Candidate heapsort: 7,958 comparator calls and 511 adjacent-range checks.
+- Current nested-loop worst-case pair bound: 130,816 comparisons.
+- All valid/overlap fixtures passed parity of accept/reject outcome.
+
+This is evidence that the benchmark harness and candidate overlap algorithm are functionally consistent on the tested cases, and that the candidate performs fewer comparisons on the host. It is not a PI32v2 timing result, a full-parser apples-to-apples benchmark, proof of worst-case behavior for all malformed input, or authorization to change the production parser. The 1,024-byte workspace remains benchmark/test-owned; production RAM ownership is unchanged.
+
+Required remaining audit sequence:
+
+1. Run the same 512-page cases on the actual PI32v2 toolchain and, when possible, target execution.
+2. Benchmark a production-shaped workspace-based parser candidate under the same target conditions.
+3. Record worst-case time, code size, workspace bytes, stack use and output parity.
+4. Retain the current implementation unless the candidate demonstrates a measurable target benefit without violating memory ownership.
 
 ## 7. Required acceptance gates
 
@@ -165,7 +175,7 @@ Required audit sequence:
 | Startup race prevention | Readiness gate and test of IRQ-before-app_main ordering | **Not implemented** |
 | Mainloop time budget | Measured adapter and consumer latency | **Not measured** |
 | Backpressure / retry policy | Characterization of current drops/retries; bounded policy and producer suppression | Characterized; **policy not implemented** |
-| Parser worst case | 512-page PI32v2 benchmark | **Not measured** |
+| Parser worst case | Host 512-page overlap characterization; PI32v2 benchmark still required | Host harness **CI-proven**; target timing **not measured** |
 | Physical read adapter | Approved V16/bootloader map and bounded adapter | **Blocked** |
 | Full readback / migration / rollback | Exact device backup and approved data-preservation contract | **Blocked** |
 | Hardware playback | Separate authorized hardware validation | **Not performed** |
@@ -175,7 +185,7 @@ Required audit sequence:
 The next safe work is host-only and non-flashing:
 
 1. Add host tests for consumer max-drain with more than eight queued items, generation transition with stale queued work, cache-full request loss, and repeated read-failure retry behavior; treat these as characterization tests until a bounded retry policy is designed.
-2. Add a parser 512-page benchmark and compare current versus workspace-sort candidate without changing production parser behavior.
+2. **Done on host only:** add a 512-page parser benchmark/overlap characterization and compare the current algorithm's pair bound with a benchmark-only workspace-sort candidate. PI32v2 timing and a production-shaped candidate remain open.
 3. Specify and test readiness publication / initialization ownership before connecting the ISR producer.
 4. Keep the read adapter as an interface-only mock until the physical storage gate is cleared.
 
