@@ -236,3 +236,19 @@ Treat PR #20 and PR #37 as two useful but separate bodies of work:
 5. Keep live sample-page publication, PCM voice integration, storage readback and physical playback as separate later gates.
 
 No source, test, PR metadata, firmware, physical storage, hardware or license changed in this status audit. No merge or flash is performed or authorized.
+
+## 10.6 Latest PR #37 head and host-workflow source selection correction
+
+After the preceding status section, PR #37 advanced to exact head a14fb222cb941ee5de98b760661d51cfc033a448. It is still Draft/open and remains based on main.
+
+Seven commits were added after a28756f7e9f9852da4381b793924f3b0f5850879. They include the 512-page parser overlap benchmark, workflow wiring and fixes, and this documentation update. The benchmark is explicitly benchmark-only; the production parser/API/workspace was not changed by that candidate.
+
+Latest PR-head workflow #52360495383 PASS is attached to exact PR #37 head a14fb222cb941ee5de98b760661d51cfc033a448. However, the workflow explicitly checks out source commit a5cd4a67a901b884a444a4987e9e725ccf9b7b80 into a separate s760-source directory before compiling the queue, consumer and directory parser tests. The benchmark source is taken from the PR branch, but the production directory parser linked into it is from that older a5cd source checkout.
+
+Therefore:
+- #52360495383 proves that the current PR branch's workflow and test harness execute successfully against the pinned a5cd source snapshot.
+- It does not execute the current PR #37 production source files at a14fb222cb941ee5de98b760661d51cfc033a448.
+- The 512-page comparison count (7,958 heapsort comparator calls + 511 adjacent checks versus 130,816 current-parser pair bound) is host-only and applies to the benchmark fixture/candidate logic; it is not a measurement of current PR #37 production parser performance or PI32v2 timing.
+- Target-link run #304 still belongs to a5cd, and the current PR #37 source blobs remain different.
+
+Next required proof is a new workflow mode that checks out the current PR #37 source tree and runs host tests/benchmark against those exact files, followed by a fresh PI32v2 link on the exact current head. Keep the historical a5cd validation as a separate pinned-baseline result.
