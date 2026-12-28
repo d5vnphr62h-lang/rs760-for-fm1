@@ -267,3 +267,19 @@ PR #37 remains Draft/open at head `2384775f6ec37b4d5777f2da1e0e2f432ff34567`.
 The next gate is still to change the workflow source selection so the current PR #37 production files are tested directly, then run a fresh PI32v2 target link on that same exact SHA. Keep the existing a5cd baseline evidence separate. Live page publication, PCM voice integration, storage readback and physical playback remain separate gates.
 
 Interspecs indexes the pinned-source host result as `S760-PAGE-001` and the historical target-link result as `S760-TARGET-001`. Neither record claims current PR #37 production-source target proof.
+
+
+## 12. Source-tree gap: current PR #37 does not contain the pinned page-pipeline modules
+
+A direct comparison of `firmware/common` at current PR #37 HEAD `2384775f6ec37b4d5777f2da1e0e2f432ff34567` with the pinned PI32v2 source `a5cd4a67a901b884a444a4987e9e725ccf9b7b80` shows that these production modules exist in the pinned source but are absent from the current PR #37 tree:
+
+- `s760_page_request_queue.c`
+- `s760_sample_page_request_consumer.c`
+- `s760_sample_page_cache.c`
+- `s760_sample_directory.c`
+
+The current branch has a different `s760_sample_page.c/.h` implementation. This explains why the workflow pins the old source: its test compilation requires modules not present in the current branch.
+
+**Required next engineering gate:** selectively port/reconcile the missing queue, consumer, cache and directory modules against the current page API, current PCM/app integration and target constraints. Then run host tests and PI32v2 link on the exact same current source SHA. Merely replacing `ref: a5cd...` with the PR head would produce a false fix and likely a compile failure.
+
+No source or workflow code was changed in this audit. The existing #52360864095 PASS remains valid only for the pinned a5cd source and PR #37 test harness; it is not current PR #37 production-source proof.
