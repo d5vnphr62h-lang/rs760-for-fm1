@@ -1,6 +1,6 @@
 # S-760 G1 source reconciliation audit — 2026-12-28
 
-**Status:** G1 parser implementation present in the review branch; strict host tests and ASan/UBSan are CI-PROVEN on the exact candidate SHA below. Full G1 acceptance remains open for additional malformed-input coverage and target RAM/timing evidence.  
+**Status:** G1 host parser gate is CI-PROVEN on the exact candidate SHA below. Target RAM and timing remain later G4 gates; no target-integration claim is made.  
 **G0 format decision:** OWNER-APPROVED in `s760-page-pipeline-g0-owner-decision-2026-12-28.md`.  
 **PR:** #37, draft/open.  
 **Current source branch:** `docs/s760-page-request-pipeline-contract-2026-12-28`.
@@ -68,22 +68,21 @@ Added tests:
 - `tests/s760_sample_directory_bridge.c` and `tests/test_s760_sample_directory_parity.py`: Python-generated S7DR golden vector checked by the C parser.
 - `.github/workflows/s760-g1-directory-parser.yml`: strict C99 plus ASan/UBSan on the exact candidate source revision.
 
-**Exact candidate SHA:** `cba139a00abc0d2cd92f9e038446ee339a4245d1`
+**Exact candidate SHA:** `1ca58c9995ac2956f66e4aec1abc9a45bc0b0a66`
 
 **CI-PROVEN on that exact SHA:**
-- [G1 exact-head parser workflow #52393968366](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52393968366) — success. Strict C99 parser tests and Python/C golden-vector parity passed; ASan/UBSan parser tests passed.
+- [G1 exact-head parser workflow #52394123426](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52394123426) — success. Strict C99 parser tests and Python/C golden-vector parity passed; ASan/UBSan parser tests passed. This run checked out exact SHA `1ca58c9995ac2956f66e4aec1abc9a45bc0b0a66`.
 - [Existing pinned-source pipeline workflow #52393968344](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52393968344) — success, but this workflow checks out the separate pinned source commit `a5cd4a67a901b884a444a4987e9e725ccf9b7b80`. It is not evidence that the new current-branch parser is target-integrated.
 
 The exact-head host workflow initially caught a malformed test fixture (the test changed a valid loop start rather than the sample page count). The fixture was corrected and the final exact-head run passed. This is retained as test-development history, not a production parser defect.
 
-### Remaining G1 gaps
+### Remaining target gates (G4, not G1 host-parser acceptance)
 
-- Add explicit tests for every header field and all remaining sample validation branches, including duplicate sample IDs and invalid sample page-table partitions.
-- Add a dedicated adversarial 512-page overlap/containment case and confirm the expected rejection.
 - Obtain target compiler `sizeof` and linker RAM accounting before any runtime placement decision.
 - Measure the parser's worst-case overlap validation cost on PI32v2 before using it on a boot-critical path.
+- Keep the 512-page worst-case overlap comparison count (130,816) visible in target timing reports.
 
-No target timing, RAM, hardware or playback claim may be inferred from the host tests.
+The host suite now exercises the 512-page capacity and an adversarial final-page overlap, plus header sizes, two-sample ordering/page-table partition, ownership, page index/frame continuity, metadata limits, storage overflow/overlap, and unchanged output on representative rejected inputs. No target timing, RAM, hardware or playback claim may be inferred from the host tests.
 
 ## 6. G1 completion criteria
 
