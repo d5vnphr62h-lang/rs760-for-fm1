@@ -152,6 +152,68 @@ static void test_maximum_page_capacity(void)
     assert(out.sample_count == 1u && out.page_count == 512u);
     assert(out.pages[511].page_index == 511u);
     assert(out.pages[511].first_frame == 511u);
+
+    /* Adversarial maximum-capacity overlap: the final page aliases page 0. */
+    put32(max_fixture.bytes + 56u + 511u * 28u + 12u, 0u);
+    put32(max_fixture.bytes + 20u,
+          s760_sample_directory_crc32(max_fixture.bytes + 24u, MAX_BYTES - 24u));
+    memset(&out, 0x5A, sizeof out);
+    {
+        uint8_t before[sizeof out];
+        memcpy(before, &out, sizeof out);
+        assert(s760_sample_directory_parse(max_fixture.bytes, MAX_BYTES, &out) ==
+               S760_SAMPLE_DIRECTORY_ERR_STORAGE);
+        assert(memcmp(&out, before, sizeof out) == 0);
+    }
+}
+
+static void test_header_fields_and_two_sample_partition(void)
+{
+    enum { TWO_BYTES = 24u + 2u * 32u + 2u * 28u };
+    static union { uint32_t align; uint8_t bytes[TWO_BYTES]; } two;
+    s760_sample_directory_t out;
+    uint8_t *p = two.bytes;
+    uint32_t crc;
+
+    make_valid(); put16(fixture.bytes + 6u, 23u);
+    assert(s760_sample_directory_parse(fixture.bytes, TEST_BYTES, &out) ==
+           S760_SAMPLE_DIRECTORY_ERR_HEADER);
+    make_valid(); put16(fixture.bytes + 10u, 31u);
+    assert(s760_sample_directory_parse(fixture.bytes, TEST_BYTES, &out) ==
+           S760_SAMPLE_DIRECTORY_ERR_HEADER);
+    make_valid(); put32(fixture.bytes + 16u, TEST_BYTES - 1u);
+    assert(s760_sample_directory_parse(fixture.bytes, TEST_BYTES, &out) ==
+           S760_SAMPLE_DIRECTORY_ERR_LENGTH);
+
+    memset(p, 0, TWO_BYTES);
+    memcpy(p, "S7DR", 4u);
+    put16(p + 4u, 1u); put16(p + 6u, 24u);
+    put16(p + 8u, 2u); put16(p + 10u, 32u);
+    put32(p + 12u, 2u); put32(p + 16u, TWO_BYTES);
+    /* Two valid sample records, each owning one page. */
+    put32(p + 24u, 10u); put32(p + 28u, 0u); put32(p + 32u, 1u);
+    put32(p + 36u, 1u); put32(p + 40u, 44100u); p[52] = 60u;
+    put32(p + 56u, 20u); put32(p + 60u, 1u); put32(p + 64u, 1u);
+    put32(p + 68u, 1u); put32(p + 72u, 44100u); p[84] = 61u;
+    put32(p + 88u, 10u); put32(p + 92u, 0u); put32(p + 96u, 0u);
+    put32(p + 100u, 0u); put16(p + 104u, 1u); put32(p + 108u, 2u);
+    put32(p + 116u, 20u); put32(p + 120u, 0u); put32(p + 124u, 0u);
+    put32(p + 128u, 2u); put16(p + 132u, 1u); put32(p + 136u, 2u);
+    crc = s760_sample_directory_crc32(p + 24u, TWO_BYTES - 24u);
+    put32(p + 20u, crc);
+    assert(s760_sample_directory_parse(p, TWO_BYTES, &out) == S760_SAMPLE_DIRECTORY_OK);
+    assert(out.sample_count == 2u && out.page_count == 2u);
+
+    /* Duplicate IDs and a broken page-table partition are both rejected. */
+    put32(p + 56u, 10u);
+    put32(p + 20u, s760_sample_directory_crc32(p + 24u, TWO_BYTES - 24u));
+    assert(s760_sample_directory_parse(p, TWO_BYTES, &out) ==
+           S760_SAMPLE_DIRECTORY_ERR_SAMPLE);
+    put32(p + 56u, 20u);
+    put32(p + 60u, 0u);
+    put32(p + 20u, s760_sample_directory_crc32(p + 24u, TWO_BYTES - 24u));
+    assert(s760_sample_directory_parse(p, TWO_BYTES, &out) ==
+           S760_SAMPLE_DIRECTORY_ERR_SAMPLE);
 }
 
 static void test_declared_limits_and_empty_counts(void)
@@ -175,6 +237,7 @@ int main(void)
     test_header_crc_and_length_rejection();
     test_structural_rejection();
     test_maximum_page_capacity();
+    test_header_fields_and_two_sample_partition();
     test_declared_limits_and_empty_counts();
     puts("S-760 sample directory parser tests: PASS");
     return 0;
