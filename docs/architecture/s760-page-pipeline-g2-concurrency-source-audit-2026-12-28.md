@@ -1,0 +1,123 @@
+# S-760 G2 queue/cache concurrency source audit
+
+**Status:** SOURCE-OBSERVED audit; not target runtime proof and not live-audio approval.  
+**Reviewed branch:** `docs/s760-page-request-pipeline-contract-2026-12-28`  
+**Reviewed baseline:** `e31ec79bbdc8812517bd2423a408dc9fb5540111`  
+**Scope:** queue, page cache, IRQ adapter, readiness gate and main-loop request consumer. No producer is connected to `app_audio()`.
+
+## 1. Executive result
+
+The current design is internally consistent **only under a narrow single-core execution contract**:
+
+1. Exactly one audio ISR is the queue producer and the only cache pin/unpin caller.
+2. The main loop is the sole queue consumer and the sole caller of cache reserve/complete/fail/evict/generation activation.
+3. Main-loop cache mutators are entered with global interrupts enabled and use the non-nesting CLI / CSYNC+STI adapter.
+4. The ISR checks the static readiness gate before touching any queue/cache/directory/workspace object.
+5. Queue/cache initialization and directory validation complete before readiness is published, and none of these objects is reset while the ISR can run.
+
+Under those conditions, the queue's one-empty-slot ring and the cache's IRQ-masked metadata transitions have plausible single-core ISR/main-loop safety. This audit does **not** establish those conditions at real call sites, prove byte/word access atomicity from target runtime behaviour, or prove ISR timing.
+
+## 2. Queue ownership and interleaving
+
+### Shared state
+
+- Producer-owned: `head`, entry contents before publication, and `overflow_count`.
+- Consumer-owned: `tail`.
+- Both sides observe the opposing index.
+- Entry contents are published by writing all three fields, executing a compiler memory barrier, then publishing `head`.
+- Consumer observes `head`, executes a compiler barrier, copies the entry, then publishes `tail`.
+
+### Permitted interleavings
+
+| ISR arrival point during main-loop drain | Result |
+|---|---|
+| Before consumer reads `tail` | Consumer sees the latest published state. |
+| After consumer reads `tail`, before it reads `head` | Consumer may see and consume the newly published item. |
+| After consumer reads `head`, before entry copy | Consumer may defer the new item until the next drain; the already-visible entry remains protected because `tail` has not advanced. |
+| After entry copy, before `tail` publication | Producer can see the old tail and conservatively report full; this can drop a request but cannot overwrite an unread entry. |
+| After `tail` publication | Producer sees the released ring slot and may reuse it. |
+
+The producer cannot be interrupted by the main-loop consumer on a single-core MCU: the main loop cannot run until the ISR returns. This is the key reason a producer write followed by a publication barrier and index store is sufficient without a second lock, provided the target's byte loads/stores are indivisible and the processor is single-core.
+
+### Queue findings
+
+- **No overwrite path found** under single-producer/single-consumer ownership.
+- **False-full/drop window exists** if the ISR arrives after the consumer copied an entry but before it advances `tail`. This is safe but contributes to request loss; the queue's overflow counter records it.
+- `overflow_count` is a 32-bit volatile counter updated by the ISR and may be read by main loop. Its read/update atomicity and alignment should be confirmed against PI32v2 code generation. It is diagnostic only and must not control correctness.
+- The API does not enforce single producer or single consumer. Any second ISR producer, nested producer, or second consumer invalidates the proof.
+- `queue_init()` is not concurrency-safe. It must remain before producer activation and must never be used for runtime reset while the ISR can run.
+
+## 3. Cache ownership and interleaving
+
+### Main-loop transitions
+
+All state-changing main-loop operations are protected by the target IRQ adapter:
+- reserve and publish LOADING;
+- final READY publication in complete;
+- fail/clear;
+- evict/clear;
+- generation activation and invalidation.
+
+The adapter is deliberately non-nesting: `cli` on entry, `csync; sti` on exit. All such calls therefore require global interrupts enabled on entry and no enclosing masked section.
+
+### ISR transitions
+
+Only `pin()` and `unpin()` are intended for the audio ISR. They do not acquire the main-loop lock. This is coherent for a single-core system because:
+- while ISR code is executing, the main loop cannot mutate the cache;
+- while a main-loop cache transition is inside CLI, the ISR cannot enter;
+- the cache payload is exposed only after READY publication;
+- eviction and generation invalidation reject pinned slots;
+- handles bind slot index, generation and load token, preventing an old handle from releasing a reused slot.
+
+### Completion copy outside the critical section
+
+`complete()` validates a LOADING slot, copies payload and computes CRC outside the IRQ-masked publication section, then masks interrupts and revalidates state/generation/token before setting READY. This is safe only while:
+- LOADING slots are never visible to ISR pin/read operations;
+- no other main-loop context re-enters cache mutation during the copy;
+- the storage staging buffer remains stable for the whole call;
+- generation changes and failure/eviction remain main-loop-only.
+
+No current code path permits an ISR to mutate a LOADING slot. Do not broaden ISR cache access to reserve, fail, evict, or generation activation.
+
+### Cache findings
+
+- **No cache payload read-before-READY path found** in the current pin API.
+- **No eviction while pinned path found** under the stated ownership contract.
+- **No stale-handle decrement path found**: unpin checks state, token and generation before decrementing.
+- `pin_count` is 32-bit volatile. The single audio ISR is its only increment/decrement owner; main-loop readers/mutators are protected by IRQ masking. Confirm target word access is indivisible and prohibit nested/second ISR callers.
+- `complete()` performs an initial LOADING/token/generation check outside CLI. This is acceptable only because it is main-loop-only and no other main-loop caller can run concurrently; this API is not reentrant.
+- The lock-balance host test verifies balanced lock/unlock calls, not actual interrupt suppression, priority behaviour or ISR interleaving.
+
+## 4. Readiness gate limits
+
+The gate has release-side and acquire-side compiler barriers around a volatile byte. This provides compiler ordering in the intended single-core interrupt model, but it is not a C11 atomic protocol and does not prove:
+- target byte access atomicity;
+- correct ISR call-site placement before every pipeline access;
+- startup order in the actual firmware entry path;
+- absence of a pre-existing producer or alternate access path;
+- safe reset/reinitialization while interrupts are active.
+
+The current readiness test calls the gate between simulated initialization steps. It is a sequencing test, not a real interrupt-preemption test.
+
+## 5. Evidence gaps and required tests
+
+| Item | Current evidence | Required next evidence |
+|---|---|---|
+| SPSC queue ordering | Source review + sequential FIFO/wrap/overflow tests | Deterministic ISR injection at consumer checkpoints; PI32v2 disassembly for index/counter access |
+| Queue full/drop | Sequential capacity test | Characterize false-full interleaving and verify no unread-entry overwrite |
+| Cache pin vs evict | Sequential state tests + lock-balance seam | Target interleaving harness or on-target controlled interrupt test proving ISR cannot run inside CLI sections |
+| Cache publication | Source barriers + sequential tests | PI32v2 disassembly and target test that READY is never observed before payload copy |
+| Generation switch | Sequential tests | Interleaving proof for pin/unpin vs generation activation; call-site proof that activation is main-loop-only |
+| Readiness/startup | Gate unit test | Actual startup call-site audit and proof that ISR checks gate before all G2 object access |
+| 32-bit counters | Declared volatile types | Target disassembly/alignment proof; diagnostic reads must not affect control flow |
+| ISR timing | None | Target measurement under worst-case cache pin/unpin and queue push load |
+
+## 6. Next bounded action
+
+Before any G3 resolver or voice integration:
+1. Add deterministic queue preemption tests at consumer checkpoints and retain the current SPSC contract.
+2. Inspect PI32v2 disassembly for byte indices and 32-bit diagnostic/refcount operations; record alignment and instruction shape.
+3. Audit the actual firmware startup and audio ISR call sites to prove readiness is checked before any G2 object access and that initialization occurs before publication.
+4. Keep queue producer disconnected from `app_audio()` until all three are complete.
+
+No cache API expansion, runtime audio integration, physical storage mapping, firmware flash, merge or PR metadata change is authorized by this audit.
