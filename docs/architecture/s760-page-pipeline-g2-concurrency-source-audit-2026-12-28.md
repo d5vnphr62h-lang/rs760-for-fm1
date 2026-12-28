@@ -144,3 +144,12 @@ The artifact's ABI probe reports queue 200 bytes, cache 8,488 bytes, directory 1
 The disassembly review reduces uncertainty about alignment and emitted access widths. It does not close the target atomicity/runtime gate. The 32-bit diagnostic overflow counter remains non-authoritative; do not use it to decide queue correctness or pipeline state. The cache's 32-bit pin count remains protected from main-loop mutation by CLI sections, while its ISR-only mutation depends on there being exactly one non-nested audio ISR caller.
 
 No deterministic interleaving harness has yet been added. Sequential tests and the lock-balance seam must not be described as concurrency proof.
+
+
+## 9. Current firmware call-site audit
+
+Reviewed `firmware/fm1/s760_fm1_app.c` at the audited branch revision. The application still declares `app_audio()` as a silent callback and does not include or call the G2 queue, cache, readiness gate, directory parser or request consumer. No G2 object is currently instantiated in this application file, and no G2 producer call exists in the audio callback.
+
+This is a positive isolation finding, not startup proof. The actual platform startup path and ISR dispatch are supplied by the selected Dinghy/Felucca base firmware and are not implemented in this repository file. Therefore there is no current G2 startup sequence to approve. When integration is proposed, the owner must review the exact pinned platform startup revision and the full ISR call path before adding any G2 object access. The readiness check must be the first G2 operation in the ISR, and object initialization must precede one-shot publication.
+
+The audit did not change `app_audio()`, add a producer, instantiate cache/queue objects, or modify platform startup.
