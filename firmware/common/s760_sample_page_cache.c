@@ -1,9 +1,9 @@
 #include "s760_sample_page_cache.h"
 
 #ifdef S760_PAGE_CACHE_FM1_TARGET
-#include "fm1_irq.h"
-#define CACHE_MAIN_LOCK() fm1_irq_off()
-#define CACHE_MAIN_UNLOCK() fm1_irq_on()
+#include "s760_page_cache_irq.h"
+#define CACHE_MAIN_LOCK() s760_page_cache_irq_lock()
+#define CACHE_MAIN_UNLOCK() s760_page_cache_irq_unlock()
 #else
 #define CACHE_MAIN_LOCK() ((void)0)
 #define CACHE_MAIN_UNLOCK() ((void)0)
