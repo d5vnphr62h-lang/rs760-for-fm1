@@ -214,3 +214,26 @@ Still open:
 - instantiate fixed objects only after linker map and total RAM ownership review.
 
 No producer has been wired into `app_audio()`; the app remains silent. No physical read adapter, paged PCM resolver, voice integration, flash mapping, hardware playback, firmware flash or merge was performed.
+
+
+## 11. G2 readiness-publication gate — exact-head evidence
+
+Added an isolated one-shot readiness gate:
+- `firmware/common/s760_page_pipeline_ready.h/.c`;
+- `tests/s760_page_pipeline_ready_test.c`;
+- `docs/architecture/s760-page-pipeline-g2-readiness-publication-contract-2026-12-28.md`.
+
+The gate is a statically zero-initialized, one-byte volatile flag. The ISR-facing read returns not-ready until main-loop code publishes readiness after queue/cache/workspace initialization and directory validation. Publication is one-shot; there is no reset API. The gate itself does not initialize or validate the objects it protects.
+
+**Exact candidate HEAD:** `c828929ac3dd062dd35abbecf4e6149413cea7f6`.
+
+**CI-PROVEN on that exact SHA:**
+- [G1 S7DR parser exact-head run #52397761487](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52397761487) — success.
+- [G2 host exact-head run #52397761573](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52397761573) — strict C99 suite and ASan/UBSan suite success, including readiness tests.
+- [G2 PI32v2 compile/size run #52397761616](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52397761616) — success. Readiness translation unit compiled for PI32v2; disassembly emitted; undefined-symbol check passed.
+
+The target ABI probe reports `g2_size_ready_gate = 1` byte. Other fixed-instance sizes remain queue 200 bytes, cache 8,488 bytes, directory 16,392 bytes and consumer workspace 1,024 bytes. These are object-size probes, not a linker map or proof of live allocations.
+
+**Evidence limits:** Host tests use deterministic probes and do not simulate actual interrupt preemption. Target object compilation and disassembly do not prove byte-store atomicity under the exact runtime, memory-order behaviour, producer/consumer interleaving, cache pin lifetime, or application startup integration. The gate is not connected to the application, and no ISR producer has been wired into `app_audio()`.
+
+G2 remains **not accepted for live audio integration**. The next required evidence is a target-specific startup/interleaving proof that demonstrates the ISR checks the gate before touching any pipeline state, and that queue/cache publication and pin/unpin are safe under real interrupt interleaving. The current isolated gate only establishes the API contract and host-visible one-shot semantics.
