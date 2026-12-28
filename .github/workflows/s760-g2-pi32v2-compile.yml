@@ -9,8 +9,10 @@ on:
       - "firmware/common/s760_sample_page_cache.*"
       - "firmware/common/s760_sample_page_request_consumer.*"
       - "firmware/common/s760_sample_directory.*"
+      - "firmware/common/s760_page_pipeline_ready.*"
       - "firmware/common/s760_page_cache_irq.h"
       - "docs/architecture/s760-page-pipeline-g2-source-reconciliation-audit-2026-12-28.md"
+      - "docs/architecture/s760-page-pipeline-g2-readiness-publication-contract-2026-12-28.md"
       - ".github/workflows/s760-g2-pi32v2-compile.yml"
       - ".github/workflows/s760-page-request-pipeline-host.yml"
   workflow_dispatch:
@@ -70,14 +72,14 @@ jobs:
             -DS760_PAGE_CACHE_FM1_TARGET -c firmware/common/s760_sample_page_cache.c \
             -o "$RUNNER_TEMP/g2/s760_sample_page_cache.pi32v2.o"
           compile_one s760_page_request_queue $CFLAGS -Ifirmware/common \
-            -c firmware/common/s760_page_request_queue.c \
-            -o "$RUNNER_TEMP/g2/s760_page_request_queue.pi32v2.o"
+            -c firmware/common/s760_page_request_queue.c -o "$RUNNER_TEMP/g2/s760_page_request_queue.pi32v2.o"
           compile_one s760_sample_page_request_consumer $CFLAGS -Ifirmware/common \
             -c firmware/common/s760_sample_page_request_consumer.c \
             -o "$RUNNER_TEMP/g2/s760_sample_page_request_consumer.pi32v2.o"
           compile_one s760_sample_directory $CFLAGS -Ifirmware/common \
-            -c firmware/common/s760_sample_directory.c \
-            -o "$RUNNER_TEMP/g2/s760_sample_directory.pi32v2.o"
+            -c firmware/common/s760_sample_directory.c -o "$RUNNER_TEMP/g2/s760_sample_directory.pi32v2.o"
+          compile_one s760_page_pipeline_ready $CFLAGS -Ifirmware/common \
+            -c firmware/common/s760_page_pipeline_ready.c -o "$RUNNER_TEMP/g2/s760_page_pipeline_ready.pi32v2.o"
           for object in "$RUNNER_TEMP"/g2/*.o; do
             "$PI32V2_BIN/llvm-nm" -u "$object" > "$object.undefined.txt"
             "$PI32V2_BIN/pi32v2-objdump" -dr "$object" > "$object.disasm"
@@ -97,18 +99,17 @@ jobs:
           #include "s760_sample_page_cache.h"
           #include "s760_sample_page_request_consumer.h"
           #include "s760_sample_directory.h"
+          #include "s760_page_pipeline_ready.h"
           const unsigned char g2_size_queue[sizeof(s760_page_request_queue_t)];
           const unsigned char g2_size_cache[sizeof(s760_page_cache_t)];
           const unsigned char g2_size_directory[sizeof(s760_sample_directory_t)];
           const unsigned char g2_size_workspace[sizeof(s760_page_request_consumer_workspace_t)];
+          const unsigned char g2_size_ready_gate[sizeof(s760_page_pipeline_ready_t)];
           EOF
           "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -std=gnu99 -Os -ffreestanding \
-            -Ifirmware/common -c "$RUNNER_TEMP/g2/size_probe.c" \
-            -o "$RUNNER_TEMP/g2/size_probe.pi32v2.o"
-          "$PI32V2_BIN/llvm-nm" -S --size-sort "$RUNNER_TEMP/g2/size_probe.pi32v2.o" \
-            | tee "$RUNNER_TEMP/g2/target-abi-sizes.txt"
-          "$PI32V2_BIN/llvm-nm" -u "$RUNNER_TEMP/g2/s760_sample_page_cache.pi32v2.o" \
-            | tee "$RUNNER_TEMP/g2/cache-undefined-symbols.txt"
+            -Ifirmware/common -c "$RUNNER_TEMP/g2/size_probe.c" -o "$RUNNER_TEMP/g2/size_probe.pi32v2.o"
+          "$PI32V2_BIN/llvm-nm" -S --size-sort "$RUNNER_TEMP/g2/size_probe.pi32v2.o" | tee "$RUNNER_TEMP/g2/target-abi-sizes.txt"
+          "$PI32V2_BIN/llvm-nm" -u "$RUNNER_TEMP/g2/s760_sample_page_cache.pi32v2.o" | tee "$RUNNER_TEMP/g2/cache-undefined-symbols.txt"
 
       - name: Upload G2 target compile evidence
         if: always()
