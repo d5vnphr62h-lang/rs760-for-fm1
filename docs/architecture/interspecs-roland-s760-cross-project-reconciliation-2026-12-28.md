@@ -180,3 +180,59 @@ A follow-up source inspection distinguishes the command queue from the separate 
 
 This source pass strengthens the shared principle of explicit queue topology and overflow handling, while reinforcing that **queue role, capacity, synchronization, panic policy and live application integration must be documented separately for each queue**.
 
+
+## 10. Current project-status comparison — PR #20 vs PR #37 (2026-12-28)
+
+This later pass supersedes any implication that PR #20's WebPlayer integration branch is the current firmware/page-pipeline base, and tightens the target-link evidence boundary.
+
+### 10.1 Current branches and roles
+
+| Item | Exact head / base | State | Role |
+|---|---|---|---|
+| main | 04d502291ac5858332b512bccf198064a9c63f97 | Current default branch | Deployment workflow baseline; not the integrated feature candidate |
+| PR #20 | head 888fcec53568ab2e94120504d6da7ad2a83a93ad; base work/s760-note-ownership | Draft/open | WebPlayer/app integration of PR #14–#19, including CC120/CC123 handling and browser scenarios |
+| PR #37 | head a28756f7e9f9852da4381b793924f3b0f5850879; base main | Draft/open | Firmware page-request pipeline, parser, queue/consumer, startup/readiness and target-link proof plan |
+
+PR #20 and PR #37 are not a simple stack. Compared directly, PR #37 has 109 commits not in PR #20, while PR #20 has 252 commits not in PR #37. PR #20's head is also 98 commits behind current main; the newer main-side work includes the audio-command SPSC queue, target probes, S7PG parser and PI32v2 link/memory work. PR #37 is only 11 commits ahead of current main and is based directly on it.
+
+### 10.2 PR #20 — browser integration evidence
+
+- Exact head: 888fcec53568ab2e94120504d6da7ad2a83a93ad.
+- Workflow https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/51790273211: PASS on that exact head.
+- PR description records 98/98 unit tests, 12/12 browser tests and 17/17 real-app scenarios.
+- The combined branch resolves the competing CC120/CC123 implementations by retaining the session/port/channel-scoped behavior from PR #16/#18 and taking the browser test coverage from PR #19. It also carries portId/channel into the real playback router.
+- No physical FM-1, phone or real CD-ROM sample test is claimed.
+
+This is useful WebPlayer/app behavior and should not be discarded. However, the branch does not contain the newer 98 main-side commits described above. It is not the current firmware integration base.
+
+### 10.3 PR #37 — current page-pipeline evidence boundary
+
+- Exact PR head: a28756f7e9f9852da4381b793924f3b0f5850879.
+- Exact-revision host workflow https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52354835612: PASS.
+- Target-link run #304 / https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52333889532 passed on source commit a5cd4a67a901b884a444a4987e9e725ccf9b7b80, not on the current PR #37 head.
+- The target-link source commit and current PR #37 head are not in the same direct ancestry line. Key source blobs differ:
+
+| File | Target-link source a5cd4a6... | Current PR #37 head a28756f... |
+|---|---|---|
+| firmware/common/s760_sample_page.c | 3cfd61cddca842c1342a248b3522a72d11a65a35 | 112f859f8d60eaabf65b05d56a51b5e1198d4f88 |
+| firmware/common/s760_sample_page.h | 099a54fb1b33608b8000eb2933f59810958ed2f4 | 02bd054f7b053fdd7a37ddcd85b47acf9188e324 |
+| firmware/fm1/s760_fm1_app.c | bc920dad6b2fd75673897a4f5d3d881fddaca8b3 | 33f9f5f97803d7b74d4226526169ae185306f89e |
+| firmware/common/s760_pcm.c | 98a47bf7b7e571bbc33454a2b15ed7402e7ad9a0 | 52794efb9822cd60e3488e96dc944e1c8362ab1c |
+
+Therefore the #304 target-link pass is historical evidence for its exact source snapshot, not proof of target-link success on current PR #37 HEAD. PR #37's exact-head host pass is valid for host tests only. A fresh PI32v2 link run is required on the exact current PR #37 head before that gate can be called current.
+
+### 10.4 Firmware application boundary
+
+The current PR #37 source still has a deliberately silent app_audio() bring-up slice. The page request queue/parser/consumer and target-link probes do not yet prove that live PCM voices are connected to the page pipeline. The existing silent-voice predicate is valid only while audio remains silent; before a real voice engine is enabled it must be replaced with actual active/release-tail ownership accounting.
+
+### 10.5 Engineering conclusion and next gate
+
+Treat PR #20 and PR #37 as two useful but separate bodies of work:
+
+1. Preserve PR #20's tested browser CC120/CC123 and note-owner behavior as a feature source, but do not merge its entire old branch over current main.
+2. Keep PR #37 as the current main-based firmware/page-pipeline line.
+3. Reconcile the browser event changes into that newer line by a source-level diff and targeted replay/reimplementation; retain session, port and channel scoping and test the actual playback router.
+4. Re-run PI32v2 target link on exact PR #37 HEAD; do not transfer #304 across changed source blobs.
+5. Keep live sample-page publication, PCM voice integration, storage readback and physical playback as separate later gates.
+
+No source, test, PR metadata, firmware, physical storage, hardware or license changed in this status audit. No merge or flash is performed or authorized.
