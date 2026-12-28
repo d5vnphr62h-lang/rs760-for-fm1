@@ -1,6 +1,6 @@
 # S-760 G1 source reconciliation audit — 2026-12-28
 
-**Status:** SOURCE-OBSERVED audit; no parser implementation or production source change in this commit.  
+**Status:** G1 parser implementation present in the review branch; strict host tests and ASan/UBSan are CI-PROVEN on the exact candidate SHA below. Full G1 acceptance remains open for additional malformed-input coverage and target RAM/timing evidence.  
 **G0 format decision:** OWNER-APPROVED in `s760-page-pipeline-g0-owner-decision-2026-12-28.md`.  
 **PR:** #37, draft/open.  
 **Current source branch:** `docs/s760-page-request-pipeline-contract-2026-12-28`.
@@ -57,7 +57,35 @@ The following must be retained as explicit G1 tests or review gates:
 - Do not copy queue/cache/consumer modules as part of G1. They belong to G2 and need their own API/atomicity reconciliation.
 - No S7DR physical storage reader, page cache, page request queue, paged PCM resolver or audio playback is authorized by the G1 parser work alone.
 
-## 5. G1 completion criteria
+## 5. G1 implementation and exact-head evidence
+
+The S7DR v1 parser and its public header are now present in the current PR #37 branch:
+- `firmware/common/s760_sample_directory.h`
+- `firmware/common/s760_sample_directory.c`
+
+Added tests:
+- `tests/s760_sample_directory_test.c`: known CRC vector, valid 513-frame sample split over 512 + 1 frames, maximum 512-page directory, exact-touching storage extents, malformed header/version/length/CRC, sample metadata and page geometry, page ownership/index/frame continuity, storage overlap/overflow, configured limits, and unchanged output on rejected inputs.
+- `tests/s760_sample_directory_bridge.c` and `tests/test_s760_sample_directory_parity.py`: Python-generated S7DR golden vector checked by the C parser.
+- `.github/workflows/s760-g1-directory-parser.yml`: strict C99 plus ASan/UBSan on the exact candidate source revision.
+
+**Exact candidate SHA:** `cba139a00abc0d2cd92f9e038446ee339a4245d1`
+
+**CI-PROVEN on that exact SHA:**
+- [G1 exact-head parser workflow #52393968366](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52393968366) — success. Strict C99 parser tests and Python/C golden-vector parity passed; ASan/UBSan parser tests passed.
+- [Existing pinned-source pipeline workflow #52393968344](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52393968344) — success, but this workflow checks out the separate pinned source commit `a5cd4a67a901b884a444a4987e9e725ccf9b7b80`. It is not evidence that the new current-branch parser is target-integrated.
+
+The exact-head host workflow initially caught a malformed test fixture (the test changed a valid loop start rather than the sample page count). The fixture was corrected and the final exact-head run passed. This is retained as test-development history, not a production parser defect.
+
+### Remaining G1 gaps
+
+- Add explicit tests for every header field and all remaining sample validation branches, including duplicate sample IDs and invalid sample page-table partitions.
+- Add a dedicated adversarial 512-page overlap/containment case and confirm the expected rejection.
+- Obtain target compiler `sizeof` and linker RAM accounting before any runtime placement decision.
+- Measure the parser's worst-case overlap validation cost on PI32v2 before using it on a boot-critical path.
+
+No target timing, RAM, hardware or playback claim may be inferred from the host tests.
+
+## 6. G1 completion criteria
 
 G1 is complete only when:
 - parser source and header are reconciled into the current PR #37 tree without changing S7DR v1 wire semantics;
