@@ -176,7 +176,7 @@ The dedicated workflow compiled the four G2 production translation units with th
 
 It also checked the undefined-symbol lists for prohibited 64-bit divide/modulo and atomic runtime helpers and produced target disassembly artifacts.
 
-**Successful target compile/size probe:** [run #52396296513](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52396296513), exact source SHA `3a4e7f5593e5699f721508569ded0793594dfeac`.
+**Successful target compile/size probe:** [run #52396463862](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52396463862), exact source SHA `9e191cd25f35da63754911a6a6d188f6c4fb4ab8`.
 
 Target ABI object sizes reported by `llvm-nm -S`:
 | Object type | Bytes |
@@ -199,7 +199,7 @@ On exact SHA `62d90534f26141c598b422df1a0886481f7f7322`:
 - [Page pipeline host run #52396129614](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52396129614) — PASS, strict C99 + ASan/UBSan.
 - [G1 parser run #52396130095](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52396130095) — PASS.
 
-The target compile on `3a4e7f5...` used the same production branch of the adapter as the later test-seam-only change. The workflow is now coupled to the host workflow and this audit document so subsequent candidate commits rerun target compilation. The exact current commit's run result must still be checked before claiming exact-head target evidence.
+The target compile on `3a4e7f5...` used the same production branch of the adapter as the later test-seam-only change. The workflow is coupled to the host workflow and this audit document so subsequent candidate commits rerun target compilation. The exact-head target compile, target ABI sizing, host tests and G1 parser tests all passed on SHA `9e191cd25f35da63754911a6a6d188f6c4fb4ab8`.
 
 ## 10. Current G2 acceptance boundary
 
