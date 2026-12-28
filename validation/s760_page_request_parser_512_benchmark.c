@@ -1,4 +1,4 @@
-#include "../firmware/common/s760_sample_directory.h"
+#include "s760_sample_directory.h"
 
 #include <assert.h>
 #include <stdint.h>
