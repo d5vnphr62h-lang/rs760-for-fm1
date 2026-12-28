@@ -283,3 +283,30 @@ The current branch has a different `s760_sample_page.c/.h` implementation. This 
 **Required next engineering gate:** selectively port/reconcile the missing queue, consumer, cache and directory modules against the current page API, current PCM/app integration and target constraints. Then run host tests and PI32v2 link on the exact same current source SHA. Merely replacing `ref: a5cd...` with the PR head would produce a false fix and likely a compile failure.
 
 No source or workflow code was changed in this audit. The existing #52360864095 PASS remains valid only for the pinned a5cd source and PR #37 test harness; it is not current PR #37 production-source proof.
+
+
+## 13. Page-pipeline API and payload compatibility audit
+
+The source-tree gap is accompanied by a data-contract mismatch; the old page pipeline cannot be copied into current PR #37 unchanged.
+
+### 13.1 Page API changed
+
+- Pinned a5cd page API: `s760_sample_desc_t` plus `s760_sample_page_t`; helpers calculate expected page extents, validate metadata and verify CRC.
+- Current PR #37 page API: `s760_sample_page_parse()` parses an S7PG v1 payload (44-byte header plus PCM16 data) into `s760_pcm_sample_t` and `s760_sample_page_info_t`.
+- The old directory/consumer code is based on S7DR metadata and storage offsets. It must be reconciled with the current S7PG payload parser and the current S7DR/S7PG storage contract; the two `s760_sample_page.h` APIs are not source-compatible.
+
+### 13.2 Cache payload capacity mismatch
+
+- Pinned consumer/cache contract: `S760_PAGE_CACHE_PAYLOAD_BYTES = 1024`.
+- Current S7PG parser: `S760_SAMPLE_PAGE_MAX_PAYLOAD_BYTES = 16372`, including a 44-byte header.
+- Therefore the old 1,024-byte cache slot cannot hold every payload accepted by the current S7PG parser. The integration must explicitly choose and validate a page-size contract, bounded chunking, or a cache/workspace redesign. Do not silently enlarge cache slots without a PI32v2 RAM budget.
+
+### 13.3 App and PCM lifetime boundary
+
+- Pinned a5cd app included the PCM engine, PCM command queue, sample-bank manager and load-request layer.
+- Current PR #37 app removed those includes/state objects and explicitly leaves `app_audio()` silent in the UI bring-up slice.
+- The current PCM engine API can consume a `s760_pcm_sample_t`, but the application has not yet connected page-cache payload ownership/pinning to the lifetime of PCM samples used by active or releasing voices.
+- Before enabling audio, define how a READY cache slot becomes a stable PCM sample, how it remains pinned for active/release-tail voices, how generation changes invalidate stale requests, and how the main-loop storage consumer stays outside the audio ISR.
+- Replace the current always-silent voice predicate with real active-voice and release-tail accounting before relying on flash-write gating.
+
+**Conclusion:** the next source integration needs an explicit adapter between S7DR directory metadata, S7PG page parsing, cache residency/pinning and PCM voice lifetime. It is not a mechanical file copy. No product source, cache sizing, app audio path or firmware was changed in this audit.
