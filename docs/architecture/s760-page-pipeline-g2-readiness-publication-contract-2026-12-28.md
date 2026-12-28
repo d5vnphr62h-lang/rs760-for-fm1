@@ -17,7 +17,7 @@ The pinned Dinghy startup sequence enables interrupts before `app_main()`. There
 4. Be published once by main-loop code only after initialization and validation are complete.
 5. Never be reset or reinitialized while interrupts can observe it.
 
-The publication function places a compiler memory barrier before the volatile one-byte ready store. The intended single-core ordering is: complete all prior main-loop writes, then publish ready; an ISR that observes ready may then access those initialized objects.
+The publication function places a release-side compiler memory barrier before the volatile one-byte ready store. The ISR read function places an acquire-side compiler memory barrier after it observes `ready == 1`, preventing subsequent pipeline reads from moving before the successful gate check. The intended single-core ordering is: complete all prior main-loop writes, then publish ready; an ISR that observes ready may then access those initialized objects.
 
 This is a narrow publication contract, not a proof of all PI32v2 memory-order semantics. It relies on the target's single-core interrupt execution model and byte-sized flag access being indivisible. Exact PI32v2 disassembly/ABI review and a target interleaving proof remain required before ISR connection.
 
@@ -42,7 +42,7 @@ Do not wire `s760_page_pipeline_ready_isr()` or the queue producer into `app_aud
 - identify the actual application-owned static instances and their initialization order;
 - ensure every ISR producer checks the gate before touching any pipeline object;
 - validate the directory before publication;
-- inspect target disassembly for the gate and its publication barrier;
+- inspect target disassembly for both publication and ISR-side acquire barriers;
 - prove queue SPSC publication and cache pin/unpin interleaving;
 - review linker map and total RAM ownership.
 
