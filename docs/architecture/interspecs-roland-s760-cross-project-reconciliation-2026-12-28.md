@@ -158,3 +158,25 @@ Keep these Roland-only:
 ## 8. Governance
 
 Documentation-only. No Roland source, tests, PR metadata, firmware, physical storage, flash, hardware or license changed. No flash address, storage region or existing slot/blob is selected or authorized by this note.
+
+
+## 9. Source-level confirmation — audio command queue and current app boundary
+
+A follow-up source inspection distinguishes the command queue from the separate sample-page request pipeline.
+
+| Source | Blob | Source-observed detail |
+|---|---|---|
+| `firmware/common/s760_audio_cmd.h` | `495fec14a00461368685971f7a473c8da7f1c3d2` | 64-entry power-of-two SPSC command queue; main-loop producer/audio-ISR consumer; volatile 32-bit indices and compiler publication barrier; explicitly not a multi-core/DMA synchronization API |
+| `firmware/common/s760_audio_cmd.c` | `ee4aaa61722d8aa6b064408fddee99d6e35d494f` | Bounded push/pop; overflow increments dropped count; critical release overflow sets panic_pending; queue reset is only safe before audio IRQ enable or with IRQ masked |
+| `firmware/fm1/s760_fm1_app.c` | `33f9f5f97803d7b74d4226526169ae185306f89e` | Current app slice explicitly has silent app_audio(); s760_voices_silent() is valid only while audio remains silent; no live PCM voice engine is wired into app_audio() in this source |
+
+### Refined conclusions
+
+1. The project has two distinct bounded asynchronous queues: the audio command queue (capacity 64) and the sample-page request queue (16 physical entries, 15 usable, as documented in the page-request contract). They serve different producer/consumer flows and must not be conflated.
+2. The audio command queue is explicitly single-core SPSC, with main-loop producer and audio-ISR consumer. Its compiler barrier is not a hardware fence and its header explicitly disclaims multi-core/DMA synchronization. The target startup/IRQ model must remain part of the proof.
+3. Critical release overflow sets a panic flag for the consumer to apply after draining. This resembles Moog's fail-safe critical-release principle, but the queue capacity, event model and panic semantics differ.
+4. The current FM-1 app source still renders silence. The page-request target link and host tests do not mean the page pipeline is connected to active PCM playback. The existing silent-voice predicate cannot be carried forward once voices exist; the project documents that it must become real active-voice/release-tail accounting before flash-write gating is relied on.
+5. The S7DR page generation and request queue remain a separate future/adjacent pipeline; the command queue's 64-entry capacity is not evidence about page-request capacity or cache readiness.
+
+This source pass strengthens the shared principle of explicit queue topology and overflow handling, while reinforcing that **queue role, capacity, synchronization, panic policy and live application integration must be documented separately for each queue**.
+
