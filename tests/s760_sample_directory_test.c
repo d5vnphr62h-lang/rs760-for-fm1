@@ -140,7 +140,7 @@ static void test_declared_limits_and_empty_counts(void)
 int main(void)
 {
     assert(s760_sample_directory_crc32("123456789", 9u) == UINT32_C(0xCBF43926));
-    assert(s760_sample_directory_crc32(NULL, 0u) == UINT32_C(0u));
+    assert(s760_sample_directory_crc32(NULL, 0u) == UINT32_C(0));
     test_valid_multi_page_and_touching_extents();
     test_header_crc_and_length_rejection();
     test_structural_rejection();
