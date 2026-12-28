@@ -1,0 +1,110 @@
+name: S-760 G2 PI32v2 compile and size probe
+
+on:
+  push:
+    branches:
+      - docs/s760-page-request-pipeline-contract-2026-12-28
+    paths:
+      - "firmware/common/s760_page_request_queue.*"
+      - "firmware/common/s760_sample_page_cache.*"
+      - "firmware/common/s760_sample_page_request_consumer.*"
+      - "firmware/common/s760_sample_directory.*"
+      - "firmware/common/s760_page_cache_irq.h"
+      - ".github/workflows/s760-g2-pi32v2-compile.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pi32v2-g2-objects:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download and verify pinned PI32v2 toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/pi32v2-llvm-23.1.7-2-linux-x64.tar.xz"
+          url="https://github.com/jvitkauskas/pi32v2-llvm/releases/download/pi32v2-23.1.7-2/pi32v2-llvm-23.1.7-2-linux-x64.tar.xz"
+          curl --fail --location --retry 3 "$url" --output "$archive"
+          echo "cf889baf870ab959609343ba42bb5141dca731ed4fde96a24d8e8a97258a4257  $archive" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/pi32v2"
+          tar -xJf "$archive" -C "$RUNNER_TEMP/pi32v2"
+          compiler="$(find "$RUNNER_TEMP/pi32v2" -path '*/bin/pi32v2-clang' -print -quit)"
+          test -n "$compiler"
+          echo "PI32V2_BIN=$(dirname "$compiler")" >> "$GITHUB_ENV"
+          "$compiler" --version
+
+      - name: Fetch and verify pinned Dinghy IRQ HAL
+        shell: bash
+        run: |
+          set -euo pipefail
+          upstream="$RUNNER_TEMP/dinghy"
+          git init "$upstream"
+          git -C "$upstream" remote add origin https://github.com/zvenson/dinghy.git
+          git -C "$upstream" fetch --depth 1 origin 14cda7a85d867d9fce7fdc1359b811866cad360e
+          git -C "$upstream" checkout --detach FETCH_HEAD
+          test "$(git -C "$upstream" rev-parse HEAD)" = "14cda7a85d867d9fce7fdc1359b811866cad360e"
+          echo "DINGHY_HAL=$upstream/firmware/hal" >> "$GITHUB_ENV"
+
+      - name: Compile G2 production translation units for PI32v2
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/g2"
+          CFLAGS="-mcpu=ac791n -std=gnu99 -Os -ffreestanding -fno-builtin -ffunction-sections -fdata-sections -Wall -Wextra -Werror -Wno-unused-function"
+          "$PI32V2_BIN/pi32v2-clang" $CFLAGS -Ifirmware/common -I"$DINGHY_HAL" \
+            -DS760_PAGE_CACHE_FM1_TARGET -c firmware/common/s760_sample_page_cache.c \
+            -o "$RUNNER_TEMP/g2/s760_sample_page_cache.pi32v2.o"
+          "$PI32V2_BIN/pi32v2-clang" $CFLAGS -Ifirmware/common \
+            -c firmware/common/s760_page_request_queue.c \
+            -o "$RUNNER_TEMP/g2/s760_page_request_queue.pi32v2.o"
+          "$PI32V2_BIN/pi32v2-clang" $CFLAGS -Ifirmware/common \
+            -c firmware/common/s760_sample_page_request_consumer.c \
+            -o "$RUNNER_TEMP/g2/s760_sample_page_request_consumer.pi32v2.o"
+          "$PI32V2_BIN/pi32v2-clang" $CFLAGS -Ifirmware/common \
+            -c firmware/common/s760_sample_directory.c \
+            -o "$RUNNER_TEMP/g2/s760_sample_directory.pi32v2.o"
+          for object in "$RUNNER_TEMP"/g2/*.o; do
+            "$PI32V2_BIN/llvm-nm" -u "$object" > "$object.undefined.txt"
+            "$PI32V2_BIN/pi32v2-objdump" -dr "$object" > "$object.disasm"
+            test -s "$object.disasm"
+          done
+          if grep -hE '__u?divdi3|__u?moddi3|__atomic|__sync' "$RUNNER_TEMP"/g2/*.undefined.txt; then
+            echo "Unexpected 64-bit arithmetic or atomic runtime helper in G2 object" >&2
+            exit 1
+          fi
+
+      - name: Measure target ABI object sizes for fixed instances
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/g2/size_probe.c" <<'EOF'
+          #include "s760_page_request_queue.h"
+          #include "s760_sample_page_cache.h"
+          #include "s760_sample_page_request_consumer.h"
+          #include "s760_sample_directory.h"
+          const unsigned char g2_size_queue[sizeof(s760_page_request_queue_t)];
+          const unsigned char g2_size_cache[sizeof(s760_page_cache_t)];
+          const unsigned char g2_size_directory[sizeof(s760_sample_directory_t)];
+          const unsigned char g2_size_workspace[sizeof(s760_page_request_consumer_workspace_t)];
+          EOF
+          "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -std=gnu99 -Os -ffreestanding \
+            -Ifirmware/common -c "$RUNNER_TEMP/g2/size_probe.c" \
+            -o "$RUNNER_TEMP/g2/size_probe.pi32v2.o"
+          "$PI32V2_BIN/llvm-nm" -S --size-sort "$RUNNER_TEMP/g2/size_probe.pi32v2.o" \
+            | tee "$RUNNER_TEMP/g2/target-abi-sizes.txt"
+          "$PI32V2_BIN/llvm-nm" -u "$RUNNER_TEMP/g2/s760_sample_page_cache.pi32v2.o" \
+            | tee "$RUNNER_TEMP/g2/cache-undefined-symbols.txt"
+
+      - name: Upload G2 target compile evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: s760-g2-pi32v2-compile-evidence
+          path: ${{ runner.temp }}/g2/
+          if-no-files-found: error
+          retention-days: 14
