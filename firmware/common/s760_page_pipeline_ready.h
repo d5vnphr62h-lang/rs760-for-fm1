@@ -20,7 +20,7 @@ extern "C" {
  *
  * A local/uninitialized gate is not valid. Reinitialization/reset while the
  * ISR can run is not supported. The single-byte ready flag is the publication
- * point; the compiler memory barrier orders prior object writes before it.
+ * point; compiler barriers order prior initialization writes before publication and prevent subsequent ISR pipeline reads from moving before a successful ready observation.
  */
 typedef struct {
     volatile uint8_t ready;
