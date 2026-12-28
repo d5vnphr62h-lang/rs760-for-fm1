@@ -83,6 +83,28 @@ static void test_structural_rejection(void)
     assert_failure_unchanged(S760_SAMPLE_DIRECTORY_ERR_PAGE);
     make_valid(); put32(fixture.bytes + 68u, 100u); seal();
     assert_failure_unchanged(S760_SAMPLE_DIRECTORY_ERR_STORAGE);
+    make_valid(); put32(fixture.bytes + 56u, 99u); seal();
+    assert_failure_unchanged(S760_SAMPLE_DIRECTORY_ERR_PAGE);
+    make_valid(); put32(fixture.bytes + 88u, 2u); seal();
+    assert_failure_unchanged(S760_SAMPLE_DIRECTORY_ERR_PAGE);
+    make_valid(); put32(fixture.bytes + 92u, 511u); seal();
+    assert_failure_unchanged(S760_SAMPLE_DIRECTORY_ERR_PAGE);
+    make_valid(); put16(fixture.bytes + 100u, 0u); seal();
+    assert_failure_unchanged(S760_SAMPLE_DIRECTORY_ERR_PAGE);
+    make_valid(); put16(fixture.bytes + 100u, 513u); seal();
+    assert_failure_unchanged(S760_SAMPLE_DIRECTORY_ERR_PAGE);
+    make_valid(); put32(fixture.bytes + 104u, 4u); seal();
+    assert_failure_unchanged(S760_SAMPLE_DIRECTORY_ERR_PAGE);
+    make_valid(); put32(fixture.bytes + 40u, 192001u); seal();
+    assert_failure_unchanged(S760_SAMPLE_DIRECTORY_ERR_SAMPLE);
+    make_valid(); fixture.bytes[52] = 128u; seal();
+    assert_failure_unchanged(S760_SAMPLE_DIRECTORY_ERR_SAMPLE);
+    make_valid(); fixture.bytes[53] = 101u; seal();
+    assert_failure_unchanged(S760_SAMPLE_DIRECTORY_ERR_SAMPLE);
+    make_valid(); put16(fixture.bytes + 54u, 2u); seal();
+    assert_failure_unchanged(S760_SAMPLE_DIRECTORY_ERR_SAMPLE);
+    make_valid(); put32(fixture.bytes + 44u, 0u); seal();
+    assert_failure_unchanged(S760_SAMPLE_DIRECTORY_ERR_SAMPLE);
 }
 
 static void test_maximum_page_capacity(void)
