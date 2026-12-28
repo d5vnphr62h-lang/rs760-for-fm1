@@ -1,26 +1,26 @@
 #ifndef S760_PAGE_CACHE_IRQ_H
 #define S760_PAGE_CACHE_IRQ_H
 
-/* Target adapter for the pinned Dinghy/FM-1 HAL.
+/* Target adapter for the pinned Dinghy/FM-1 HAL semantics.
  *
- * The cache calls these only from main-loop APIs. The audio ISR is the only
- * caller of pin/unpin and is excluded while a main-loop metadata transition
- * runs. This adapter is deliberately NOT a save/restore API: the pinned
- * fm1_irq_on() always executes STI and does not restore prior interrupt state.
+ * The pinned fm1_irq_off/on primitives are exactly CLI and CSYNC; STI.
+ * Keep these tiny operations local rather than including fm1_irq.h, which
+ * also declares application-owned fault handlers and unrelated vector setup.
  *
- * Contract: caller is in normal main-loop context with global IRQs enabled;
- * no nesting, no invocation from ISR, and no surrounding masked section.
+ * This is deliberately NOT a save/restore API: unlock always enables global
+ * interrupts. Contract: main-loop only, global IRQs enabled on entry, no
+ * nesting, and never callable from an ISR or an already-masked section.
+ * The audio ISR is the only caller of cache pin/unpin; those APIs do not
+ * acquire this main-loop lock.
  */
-#include "fm1_irq.h"
-
 static inline void s760_page_cache_irq_lock(void)
 {
-    fm1_irq_off();
+    __asm__ volatile ("cli" ::: "memory");
 }
 
 static inline void s760_page_cache_irq_unlock(void)
 {
-    fm1_irq_on();
+    __asm__ volatile ("csync\n\tsti" ::: "memory");
 }
 
 #endif
