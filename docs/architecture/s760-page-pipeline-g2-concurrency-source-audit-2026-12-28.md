@@ -121,3 +121,26 @@ Before any G3 resolver or voice integration:
 4. Keep queue producer disconnected from `app_audio()` until all three are complete.
 
 No cache API expansion, runtime audio integration, physical storage mapping, firmware flash, merge or PR metadata change is authorized by this audit.
+
+
+## 7. PI32v2 object-disassembly inspection
+
+The G2 target artifact from run [#14](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52398809348), built from `e31ec79bbdc8812517bd2423a408dc9fb5540111`, was inspected directly.
+
+Observed instruction shapes:
+- Queue `head` and `tail` are loaded/stored with byte-width `b[...]` operations at offsets 192 and 193.
+- Queue entry fields are written before the byte-width head publication store.
+- `overflow_count` is word-aligned at queue offset 196 and read with a word load; overflow increment is emitted as a word memory increment.
+- Cache `pin_count` is word-aligned at slot offset 28; slot stride is 1,060 bytes, also divisible by four. Pin/unpin use word loads and word memory increments/decrements.
+- Cache state is read/written with byte-width operations.
+- The readiness object is one byte and its load/store are byte-width operations.
+
+This confirms compiler-selected access widths and structure offsets for the pinned PI32v2 toolchain. It does **not** establish the target memory system's atomicity guarantees, bus behaviour, or nested interrupt behaviour. The source contract still requires one producer ISR, one consumer main loop, no nested cache ISR callers, and main-loop critical sections entered with interrupts enabled.
+
+The artifact's ABI probe reports queue 200 bytes, cache 8,488 bytes, directory 16,392 bytes, workspace 1,024 bytes, and readiness gate 1 byte. These are object type sizes, not a linker allocation map.
+
+## 8. Revised assessment
+
+The disassembly review reduces uncertainty about alignment and emitted access widths. It does not close the target atomicity/runtime gate. The 32-bit diagnostic overflow counter remains non-authoritative; do not use it to decide queue correctness or pipeline state. The cache's 32-bit pin count remains protected from main-loop mutation by CLI sections, while its ISR-only mutation depends on there being exactly one non-nested audio ISR caller.
+
+No deterministic interleaving harness has yet been added. Sequential tests and the lock-balance seam must not be described as concurrency proof.
