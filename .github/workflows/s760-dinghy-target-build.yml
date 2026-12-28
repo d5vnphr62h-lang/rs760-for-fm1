@@ -109,15 +109,24 @@ jobs:
           "$clang" "${flags[@]}" -c "$repo/firmware/common/s760_sample_slot.c" -o "$out/s760_sample_slot.o"
           "$clang" "${flags[@]}" -c "$repo/firmware/common/s760_sample_bank.c" -o "$out/s760_sample_bank.o"
           "$clang" "${flags[@]}" -c "$repo/firmware/common/s760_sample_load_request.c" -o "$out/s760_sample_load_request.o"
-          # Force every page-cache API section into this non-flashing link probe.
-          # This prevents --gc-sections from hiding unresolved cache/platform symbols.
+          # Force the cache, request ring, consumer and S7DR parser into this
+          # non-flashing link probe. This validates their target symbol closure;
+          # it does not claim that a physical storage adapter or live instances
+          # are wired into app_main/audio ISR.
           "$JIELI_TOOLCHAIN/pi32v2/bin/ld" --gc-sections -e _start -T firmware/app.ld \
             -u s760_page_cache_init -u s760_page_cache_reserve \
             -u s760_page_cache_complete -u s760_page_cache_fail \
             -u s760_page_cache_pin -u s760_page_cache_unpin \
             -u s760_page_cache_evict -u s760_page_cache_activate_generation \
+            -u s760_page_request_queue_init -u s760_page_request_queue_push_isr \
+            -u s760_page_request_queue_drain -u s760_page_request_queue_is_empty \
+            -u s760_page_request_queue_overflow_count \
+            -u s760_page_request_consumer_process \
+            -u s760_sample_directory_parse -u s760_sample_directory_crc32 \
             "$out/crt0.o" "$out/fm1_vec.o" "$out/fm1_isr.o" "$out/s760_entry.o" \
             "$out/s760_pcm.o" "$out/s760_pcm_queue.o" "$out/s760_sample_page_cache.o" \
+            "$out/s760_page_request_queue.o" "$out/s760_sample_page_request_consumer.o" \
+            "$out/s760_sample_directory.o" \
             "$out/s760_sample_slot.o" "$out/s760_sample_bank.o" "$out/s760_sample_load_request.o" -o "$out/s760-dinghy.elf"
           "$JIELI_TOOLCHAIN/common/bin/objdump" -h "$out/s760-dinghy.elf" > "$out/sections.txt"
           "$JIELI_TOOLCHAIN/common/bin/objdump" -t "$out/s760-dinghy.elf" > "$out/symbols.txt"
