@@ -111,7 +111,7 @@ static void test_structural_rejection(void)
     assert_failure_unchanged(S760_SAMPLE_DIRECTORY_ERR_SAMPLE);
     make_valid(); put16(fixture.bytes + 54u, 2u); seal();
     assert_failure_unchanged(S760_SAMPLE_DIRECTORY_ERR_SAMPLE);
-    make_valid(); put32(fixture.bytes + 44u, 0u); seal();
+    make_valid(); put32(fixture.bytes + 32u, 0u); seal();
     assert_failure_unchanged(S760_SAMPLE_DIRECTORY_ERR_SAMPLE);
 }
 
