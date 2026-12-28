@@ -104,3 +104,60 @@ Do not claim target concurrency safety, RAM fit, ISR WCET, storage latency or pl
 ## 6. Scope and non-goals
 
 No firmware flash, physical storage mapping, flash write/erase, PCM playback, paged PCM resolver, license change, PR metadata change or merge was performed. No claim is made that G2 is complete.
+
+
+## 7. G2 isolated host implementation added
+
+After the reconciliation above, the queue, cache and consumer were added to the current PR #37 branch as isolated common modules:
+- `firmware/common/s760_page_request_queue.c/.h`;
+- `firmware/common/s760_sample_page_cache.c/.h`;
+- `firmware/common/s760_sample_page_request_consumer.c/.h`;
+- `firmware/common/s760_page_cache_irq.h`.
+
+The queue/cache/consumer source was selectively ported from the pinned #304 source revision. The current branch now owns the source and tests; the host workflow no longer checks out the older revision for its primary test suite.
+
+### Exact Dinghy IRQ finding
+
+Pinned Dinghy revision: `zvenson/dinghy@14cda7a85d867d9fce7fdc1359b811866cad360e`.
+
+The HAL defines:
+- `fm1_irq_off()`: `cli`;
+- `fm1_irq_on()`: `csync; sti`;
+- `irq_save()`: executes `cli` and returns constant zero;
+- `irq_restore()`: ignores the saved value and always executes `csync; sti`.
+
+Therefore the generic `irq_save/irq_restore` pair is **not nesting-safe and does not restore prior interrupt state**. The new cache adapter intentionally calls `fm1_irq_off/on` directly and documents a strict call-context precondition: main-loop only, global interrupts enabled on entry, no nesting, not callable from an ISR or an already-masked section. The cache's pin/unpin functions remain ISR-only and do not acquire this main-loop lock.
+
+This resolves the API ambiguity for the isolated component, but it does not prove target runtime concurrency. The target compiler/link and actual ISR interleaving still need exact-head evidence. Do not relax the call-context precondition or use this adapter in a nested critical section.
+
+### Added tests and exact-head evidence
+
+Added:
+- `tests/s760_page_request_queue_test.c`;
+- `tests/s760_sample_page_request_consumer_test.c`;
+- `tests/s760_sample_page_cache_test.c`;
+- `tests/s760_sample_page_cache_irq_test.c`;
+- `tests/fakes/fm1_irq.h` (host stub for the target adapter boundary).
+
+The cache lifecycle suite covers READY publication, duplicate reservation coalescing, pin/unpin, pinned eviction rejection, bad length, bad CRC, failed loads, stale tokens after slot reuse, full cache, generation-switch barriers, stale handles, refcount underflow and overflow. The IRQ adapter test compiles the target lock path against a host stub and checks balanced lock/unlock calls and that pin/unpin do not acquire the main-loop lock. This validates adapter call shape and balance only; it is not an interrupt concurrency simulation.
+
+The updated workflow `.github/workflows/s760-page-request-pipeline-host.yml` now builds the queue, cache, consumer and directory from the candidate branch itself. It runs strict C99, ASan and UBSan, including the extended pipeline characterization and the 512-page parser harness.
+
+**Exact current candidate SHA:** `01c32460a8c24549caaf3dda754a1a14342b5d2a`.
+
+**CI-PROVEN on that exact SHA:**
+- [Page pipeline exact-head host run #52395653961](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52395653961) — success. Strict C99 suite passed; ASan/UBSan suite passed; source checkout was the candidate branch HEAD.
+- [G1 S7DR exact-head run #52395653126](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52395653126) — success on the same SHA.
+
+These runs prove the tested host code and fixtures on this exact SHA. They do not prove PI32v2 compilation of the newly ported modules, target RAM fit, target interrupt concurrency, timing/WCET, physical storage reads, or audio playback.
+
+## 8. Remaining G2 gates
+
+1. Run a PI32v2 compile/link probe on the exact candidate SHA, including the target cache adapter, and inspect symbols and linker RAM accounting. A host stub does not substitute for this.
+2. Confirm target call sites obey the non-nested main-loop lock precondition; do not wire the consumer into a context that can run with IRQs already masked.
+3. Establish target evidence for producer/consumer queue publication and cache pin/unpin interleaving. Compiler barriers and volatile fields alone are not a complete concurrency proof.
+4. Keep queue readiness disabled until explicit initialization ownership/readiness publication is implemented. Current `app_audio()` remains silent and no ISR producer is connected.
+5. Keep cache-full retry/eviction policy and main-loop time budgeting open. The consumer currently drops a drained request when reserve returns FULL and has no backoff.
+6. Keep physical storage adapter, paged PCM resolver and voice integration outside G2.
+
+No firmware flash, physical storage mapping, flash write/erase, merge, or PR metadata change was performed.
