@@ -46,13 +46,14 @@ The branch at run #304 contains:
 - `tests/s760_page_request_queue_test.c`
 - `tests/s760_sample_page_request_consumer_test.c`
 - `tests/s760_sample_directory_test.c`
-- `tests/test_s760_sample_directory_parity.py`
+- `tests/test_s760_sample_directory_parity.py` on the source revision.
+- `validation/s760_page_request_pipeline_extended_test.c` on this documentation branch; it is compiled against the exact #304 source revision by the dedicated workflow.
 
 The strict host runner `tests/run_s760_pcm_tests.sh` compiles and executes the queue, consumer and directory tests. The host workflow also contains ASan/UBSan compile-and-run commands for these components.
 
-The target-link run #304 did **not** execute the existing general host workflow. To close that evidence gap without changing the source branch or PR #33, a dedicated workflow was added on the documentation branch: [host validation run #1](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52352247385) and [run #2](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52352255796) both completed successfully against the exact source commit `a5cd4a67a901b884a444a4987e9e725ccf9b7b80`. Both runs confirmed the checked-out SHA, passed strict C99 queue, consumer and directory tests, passed Python/C S7DR golden-vector parity, and passed the same three C test binaries under ASan/UBSan. The duplicate successful runs are retained as independent workflow executions, not counted as separate test coverage.
+The target-link run #304 did **not** execute the existing general host workflow. To close that evidence gap without changing the source branch or PR #33, a dedicated workflow was added on the documentation branch: [host validation run #1](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52352247385) and [run #2](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52352255796) both completed successfully against the exact source commit `a5cd4a67a901b884a444a4987e9e725ccf9b7b80`. Both runs confirmed the checked-out SHA, passed strict C99 queue, consumer and directory tests, passed Python/C S7DR golden-vector parity, and passed the same three C test binaries under ASan/UBSan. The duplicate successful runs are retained as independent workflow executions, not counted as separate test coverage. After adding extended characterization cases, [host validation run #11](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52352516105) also completed successfully against the same exact #304 source commit. It passed the extended test in strict C99 and ASan/UBSan.
 
-Existing test coverage includes queue FIFO, bounded drain, usable capacity, overflow, wrap/reuse and invalid arguments; consumer load, duplicate coalescing, stale/invalid requests, storage failure, short read and CRC failure; directory valid multi-page input, CRC/length/header rejection, structural rejection, limits and failure-without-publication. The tests are useful but do not yet establish target timing, concurrency under real interrupts, or a worst-case 512-page parser bound on PI32v2.
+Existing tests cover queue FIFO, bounded drain, usable capacity, overflow, wrap/reuse and invalid arguments; consumer load, duplicate coalescing, stale/invalid requests, storage failure, short read and CRC failure; directory valid multi-page input, CRC/length/header rejection, structural rejection, limits and failure-without-publication. The extended characterization test additionally verifies an eight-request consumer drain with a ninth request, the current cache-full drop behavior, stale queued work after a generation change, and immediate retry on a new request after storage failure. These tests are host CI evidence only; they do not establish target timing, concurrency under real interrupts, or a worst-case 512-page parser bound on PI32v2.
 
 ## 3. Pinned Dinghy startup ordering: initialization constraint
 
@@ -163,7 +164,7 @@ Required audit sequence:
 | Live instance RAM | Target map with statically owned queue/cache/directory/workspace | **Not proven** |
 | Startup race prevention | Readiness gate and test of IRQ-before-app_main ordering | **Not implemented** |
 | Mainloop time budget | Measured adapter and consumer latency | **Not measured** |
-| Backpressure / retry policy | Bounded overflow, cache-full and storage-failure behavior | **Not implemented** |
+| Backpressure / retry policy | Characterization of current drops/retries; bounded policy and producer suppression | Characterized; **policy not implemented** |
 | Parser worst case | 512-page PI32v2 benchmark | **Not measured** |
 | Physical read adapter | Approved V16/bootloader map and bounded adapter | **Blocked** |
 | Full readback / migration / rollback | Exact device backup and approved data-preservation contract | **Blocked** |
