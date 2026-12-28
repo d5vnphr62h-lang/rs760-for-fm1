@@ -118,6 +118,22 @@ Before integration, measure and define:
 
 No storage read, CRC, directory parse, blocking wait, or flash operation may run in the audio ISR.
 
+### Observed failure and backpressure semantics
+
+The current code has several consequences that must be treated as explicit runtime behavior, not assumed away:
+
+- The ring has 16 entries but reserves one slot to distinguish full from empty: usable capacity is 15. A push on full drops the new request and increments `overflow_count`.
+- The consumer drains at most 8 requests per call. Remaining requests stay queued.
+- The page cache has 8 slots. The consumer does not evict pages itself.
+- If cache reservation fails (including cache full), the consumer increments `cache_errors` and the already-drained request is not requeued.
+- If storage read fails or is short, the consumer fails the reservation and the slot returns to EMPTY. A later request can retry, but there is no retry delay, suppression table or backoff in this consumer.
+- Invalid and stale-generation requests are drained and discarded by design.
+- Duplicate requests coalesce only once the consumer reaches cache reservation. The queue itself does not deduplicate.
+
+Consequently, a producer that repeatedly requests a page which cannot be loaded can create repeated queue traffic and repeated storage attempts. A cache-full request can be lost after draining and depends on a later producer request to retry. Before live audio integration, define bounded retry/backoff or request suppression, and a deterministic way to re-issue work after cache eviction. Do not solve this by spinning or requeueing indefinitely inside the consumer.
+
+
+
 ## 6. Directory parser performance audit
 
 The current `s760_sample_directory_parse()` checks each page extent against every earlier page extent. At the configured maximum of 512 pages this is:
@@ -147,6 +163,7 @@ Required audit sequence:
 | Live instance RAM | Target map with statically owned queue/cache/directory/workspace | **Not proven** |
 | Startup race prevention | Readiness gate and test of IRQ-before-app_main ordering | **Not implemented** |
 | Mainloop time budget | Measured adapter and consumer latency | **Not measured** |
+| Backpressure / retry policy | Bounded overflow, cache-full and storage-failure behavior | **Not implemented** |
 | Parser worst case | 512-page PI32v2 benchmark | **Not measured** |
 | Physical read adapter | Approved V16/bootloader map and bounded adapter | **Blocked** |
 | Full readback / migration / rollback | Exact device backup and approved data-preservation contract | **Blocked** |
@@ -156,7 +173,7 @@ Required audit sequence:
 
 The next safe work is host-only and non-flashing:
 
-1. Extend tests for maximum eight-item consumer drain, queue overflow under sustained producer pressure, generation transition with queued stale items, and repeated read-failure behavior.
+1. Add host tests for consumer max-drain with more than eight queued items, generation transition with stale queued work, cache-full request loss, and repeated read-failure retry behavior; treat these as characterization tests until a bounded retry policy is designed.
 2. Add a parser 512-page benchmark and compare current versus workspace-sort candidate without changing production parser behavior.
 3. Specify and test readiness publication / initialization ownership before connecting the ISR producer.
 4. Keep the read adapter as an interface-only mock until the physical storage gate is cleared.
