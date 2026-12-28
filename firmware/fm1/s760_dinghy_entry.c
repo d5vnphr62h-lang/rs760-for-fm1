@@ -32,6 +32,18 @@ static void s760_lcd_idle_hook(void);
  * It declares app_audio/app_main, which the S-760 app defines below. */
 #include S760_DINGHY_PLATFORM_SOURCE
 
+/* Export only the IRQ boundary needed by the separately compiled page cache.
+ * Keep fm1_irq.h and its fault/crash definitions inside this platform TU. */
+void s760_page_cache_irq_lock(void)
+{
+    fm1_irq_off();
+}
+
+void s760_page_cache_irq_unlock(void)
+{
+    fm1_irq_on();
+}
+
 /* This is the only application body: do not also compile Dinghy's demo
  * app_audio/app_main or include the kit demo application. */
 #include "s760_fm1_app.c"
