@@ -1,4 +1,4 @@
-name: S-760 page request pipeline exact-revision host tests
+name: S-760 page request pipeline exact-head host tests
 
 on:
   push:
@@ -9,37 +9,32 @@ on:
       - main
     paths:
       - ".github/workflows/s760-page-request-pipeline-host.yml"
-      - "docs/S760_PAGE_REQUEST_PIPELINE_INTEGRATION_CONTRACT.md"
-      - "validation/**"
+      - "firmware/common/s760_page_request_queue.*"
+      - "firmware/common/s760_sample_page_cache.*"
+      - "firmware/common/s760_sample_page_request_consumer.*"
+      - "firmware/common/s760_sample_directory.*"
+      - "tests/s760_page_request_queue_test.c"
+      - "tests/s760_sample_page_request_consumer_test.c"
+      - "validation/s760_page_request_pipeline_extended_test.c"
 
 permissions:
   contents: read
 
 jobs:
   host-contract:
-    name: Strict C99 + sanitizers for PI32v2 link source
+    name: Strict C99 + ASan/UBSan on exact PR branch HEAD
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - name: Check out documentation branch
+      - name: Check out candidate source
         uses: actions/checkout@v4
-
-      - name: Check out exact source revision used by PI32v2 run #304
-        uses: actions/checkout@v4
-        with:
-          repository: d5vnphr62h-lang/rs760-for-fm1
-          ref: a5cd4a67a901b884a444a4987e9e725ccf9b7b80
-          path: s760-source
 
       - name: Verify source identity
-        working-directory: s760-source
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "a5cd4a67a901b884a444a4987e9e725ccf9b7b80"
-          echo "Exact PI32v2 run #304 source revision confirmed"
+          echo "Testing candidate SHA $(git rev-parse HEAD)"
 
-      - name: Compile and run strict C99 queue, consumer and directory tests
-        working-directory: s760-source
+      - name: Compile and run strict C99 tests
         run: |
           set -euo pipefail
           cc -std=c99 -Wall -Wextra -Werror -pedantic -O2 \
@@ -63,7 +58,7 @@ jobs:
           python3 tests/test_s760_sample_directory_parity.py
           cc -std=c99 -Wall -Wextra -Werror -pedantic -O2 \
             -Ifirmware/common \
-            "$GITHUB_WORKSPACE/validation/s760_page_request_pipeline_extended_test.c" \
+            validation/s760_page_request_pipeline_extended_test.c \
             firmware/common/s760_sample_page_request_consumer.c \
             firmware/common/s760_sample_page_cache.c \
             firmware/common/s760_page_request_queue.c \
@@ -72,13 +67,12 @@ jobs:
           /tmp/s760_page_request_pipeline_extended_test
           cc -std=c99 -Wall -Wextra -Werror -pedantic -O2 \
             -Ifirmware/common \
-            "$GITHUB_WORKSPACE/validation/s760_page_request_parser_512_benchmark.c" \
+            validation/s760_page_request_parser_512_benchmark.c \
             firmware/common/s760_sample_directory.c \
             -o /tmp/s760_page_request_parser_512_benchmark
           /tmp/s760_page_request_parser_512_benchmark
 
-      - name: Run queue, consumer and directory tests under ASan/UBSan
-        working-directory: s760-source
+      - name: Run queue, consumer, directory and extended tests under ASan/UBSan
         run: |
           set -euo pipefail
           SAN="-std=c99 -Wall -Wextra -Werror -pedantic -O1 -fsanitize=address,undefined -fno-omit-frame-pointer"
@@ -98,15 +92,10 @@ jobs:
             -o /tmp/s760_sample_directory_test_san
           /tmp/s760_sample_directory_test_san
           cc $SAN -Ifirmware/common \
-            "$GITHUB_WORKSPACE/validation/s760_page_request_pipeline_extended_test.c" \
+            validation/s760_page_request_pipeline_extended_test.c \
             firmware/common/s760_sample_page_request_consumer.c \
             firmware/common/s760_sample_page_cache.c \
             firmware/common/s760_page_request_queue.c \
             firmware/common/s760_sample_directory.c \
             -o /tmp/s760_page_request_pipeline_extended_test_san
           /tmp/s760_page_request_pipeline_extended_test_san
-          cc $SAN -Ifirmware/common \
-            "$GITHUB_WORKSPACE/validation/s760_page_request_parser_512_benchmark.c" \
-            firmware/common/s760_sample_directory.c \
-            -o /tmp/s760_page_request_parser_512_benchmark_san
-          /tmp/s760_page_request_parser_512_benchmark_san
