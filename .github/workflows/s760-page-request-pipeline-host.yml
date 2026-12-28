@@ -70,10 +70,10 @@ jobs:
             firmware/common/s760_sample_directory.c \
             -o /tmp/s760_page_request_pipeline_extended_test
           /tmp/s760_page_request_pipeline_extended_test
-          cc -std=c99 -Wall -Wextra -Werror -pedantic -O2 \\
-            -Ifirmware/common \\
-            "$GITHUB_WORKSPACE/validation/s760_page_request_parser_512_benchmark.c" \\
-            firmware/common/s760_sample_directory.c \\
+          cc -std=c99 -Wall -Wextra -Werror -pedantic -O2 \
+            -Ifirmware/common \
+            "$GITHUB_WORKSPACE/validation/s760_page_request_parser_512_benchmark.c" \
+            firmware/common/s760_sample_directory.c \
             -o /tmp/s760_page_request_parser_512_benchmark
           /tmp/s760_page_request_parser_512_benchmark
 
@@ -105,8 +105,8 @@ jobs:
             firmware/common/s760_sample_directory.c \
             -o /tmp/s760_page_request_pipeline_extended_test_san
           /tmp/s760_page_request_pipeline_extended_test_san
-          cc $SAN -Ifirmware/common \\
-            "$GITHUB_WORKSPACE/validation/s760_page_request_parser_512_benchmark.c" \\
-            firmware/common/s760_sample_directory.c \\
+          cc $SAN -Ifirmware/common \
+            "$GITHUB_WORKSPACE/validation/s760_page_request_parser_512_benchmark.c" \
+            firmware/common/s760_sample_directory.c \
             -o /tmp/s760_page_request_parser_512_benchmark_san
           /tmp/s760_page_request_parser_512_benchmark_san
