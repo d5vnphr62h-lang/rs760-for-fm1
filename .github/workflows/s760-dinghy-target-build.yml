@@ -6,6 +6,7 @@ on:
     branches:
       - work/s760-audit-remediation-2026-12-23
       - work/s760-sample-directory-contract
+      - fix/s760-page-cache-platform-irq-boundary
   pull_request:
     branches:
       - work/s760-fm1-platform-p0-p1-patch
@@ -108,9 +109,16 @@ jobs:
           "$clang" "${flags[@]}" -c "$repo/firmware/common/s760_sample_slot.c" -o "$out/s760_sample_slot.o"
           "$clang" "${flags[@]}" -c "$repo/firmware/common/s760_sample_bank.c" -o "$out/s760_sample_bank.o"
           "$clang" "${flags[@]}" -c "$repo/firmware/common/s760_sample_load_request.c" -o "$out/s760_sample_load_request.o"
+          # Force every page-cache API section into this non-flashing link probe.
+          # This prevents --gc-sections from hiding unresolved cache/platform symbols.
           "$JIELI_TOOLCHAIN/pi32v2/bin/ld" --gc-sections -e _start -T firmware/app.ld \
+            -u s760_page_cache_init -u s760_page_cache_reserve \
+            -u s760_page_cache_complete -u s760_page_cache_fail \
+            -u s760_page_cache_pin -u s760_page_cache_unpin \
+            -u s760_page_cache_evict -u s760_page_cache_activate_generation \
             "$out/crt0.o" "$out/fm1_vec.o" "$out/fm1_isr.o" "$out/s760_entry.o" \
-            "$out/s760_pcm.o" "$out/s760_pcm_queue.o" "$out/s760_sample_slot.o" "$out/s760_sample_bank.o" "$out/s760_sample_load_request.o" -o "$out/s760-dinghy.elf"
+            "$out/s760_pcm.o" "$out/s760_pcm_queue.o" "$out/s760_sample_page_cache.o" \
+            "$out/s760_sample_slot.o" "$out/s760_sample_bank.o" "$out/s760_sample_load_request.o" -o "$out/s760-dinghy.elf"
           "$JIELI_TOOLCHAIN/common/bin/objdump" -h "$out/s760-dinghy.elf" > "$out/sections.txt"
           "$JIELI_TOOLCHAIN/common/bin/objdump" -t "$out/s760-dinghy.elf" > "$out/symbols.txt"
           "$JIELI_TOOLCHAIN/common/bin/objdump" -d "$out/s760-dinghy.elf" > "$out/disassembly.txt"
