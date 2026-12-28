@@ -50,7 +50,7 @@ The branch at run #304 contains:
 
 The strict host runner `tests/run_s760_pcm_tests.sh` compiles and executes the queue, consumer and directory tests. The host workflow also contains ASan/UBSan compile-and-run commands for these components.
 
-The target-link run #304 did **not** execute that host workflow. The current host-workflow push-branch filter does not include `fix/s760-page-cache-platform-irq-boundary`; `workflow_dispatch` exists, but no host-run result on the exact #304 commit is claimed here.
+The target-link run #304 did **not** execute the existing general host workflow. To close that evidence gap without changing the source branch or PR #33, a dedicated workflow was added on the documentation branch: [host validation run #1](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52352247385) and [run #2](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52352255796) both completed successfully against the exact source commit `a5cd4a67a901b884a444a4987e9e725ccf9b7b80`. Both runs confirmed the checked-out SHA, passed strict C99 queue, consumer and directory tests, passed Python/C S7DR golden-vector parity, and passed the same three C test binaries under ASan/UBSan. The duplicate successful runs are retained as independent workflow executions, not counted as separate test coverage.
 
 Existing test coverage includes queue FIFO, bounded drain, usable capacity, overflow, wrap/reuse and invalid arguments; consumer load, duplicate coalescing, stale/invalid requests, storage failure, short read and CRC failure; directory valid multi-page input, CRC/length/header rejection, structural rejection, limits and failure-without-publication. The tests are useful but do not yet establish target timing, concurrency under real interrupts, or a worst-case 512-page parser bound on PI32v2.
 
@@ -142,8 +142,8 @@ Required audit sequence:
 | Gate | Required evidence | Current status |
 |---|---|---|
 | Target symbol closure | PI32v2 run #304, exact ELF and symbols | **CI-proven** |
-| Queue/consumer/parser host tests | Strict host runner on exact #304 commit | Tests exist; exact-commit run not established |
-| ASan/UBSan | Same exact source revision | Workflow commands exist; exact-commit run not established |
+| Queue/consumer/parser host tests | Strict C99 tests + Python/C parity on exact #304 commit | **CI-proven** (host runs #1/#2) |
+| ASan/UBSan | Queue, consumer and directory tests on exact #304 source | **CI-proven** (host runs #1/#2) |
 | Live instance RAM | Target map with statically owned queue/cache/directory/workspace | **Not proven** |
 | Startup race prevention | Readiness gate and test of IRQ-before-app_main ordering | **Not implemented** |
 | Mainloop time budget | Measured adapter and consumer latency | **Not measured** |
@@ -156,10 +156,9 @@ Required audit sequence:
 
 The next safe work is host-only and non-flashing:
 
-1. Run the existing strict queue/consumer/directory tests on the exact pipeline source revision and record results separately from run #304.
-2. Extend tests for maximum eight-item consumer drain, queue overflow under sustained producer pressure, generation transition with queued stale items, and repeated read-failure behavior.
-3. Add a parser 512-page benchmark and compare current versus workspace-sort candidate without changing production parser behavior.
-4. Specify and test readiness publication / initialization ownership before connecting the ISR producer.
-5. Keep the read adapter as an interface-only mock until the physical storage gate is cleared.
+1. Extend tests for maximum eight-item consumer drain, queue overflow under sustained producer pressure, generation transition with queued stale items, and repeated read-failure behavior.
+2. Add a parser 512-page benchmark and compare current versus workspace-sort candidate without changing production parser behavior.
+3. Specify and test readiness publication / initialization ownership before connecting the ISR producer.
+4. Keep the read adapter as an interface-only mock until the physical storage gate is cleared.
 
 No merge, firmware flash, physical flash write, license change, PR #33 modification, existing slot/blob reuse, or physical flash address selection is authorized or implied.
