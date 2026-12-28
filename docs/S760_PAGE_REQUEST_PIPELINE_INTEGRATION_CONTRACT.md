@@ -1,0 +1,165 @@
+# S-760 paged-sample request pipeline — integration contract
+
+**Status:** Engineering proposal / audit record. No runtime integration, physical storage mapping, firmware flash, or product-readiness claim is made by this document.
+
+**Scope:** S7DR directory, page-request queue, page-request consumer, page cache, and the future read-only storage boundary. This is specific to `rs760-for-fm1`; cross-project transport contracts belong in `fm1-interop-specs`.
+
+## 1. Evidence: PI32v2 target-link #304
+
+GitHub Actions [run #304](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52333889532) completed successfully on 2026-12-28.
+
+- Branch: `fix/s760-page-cache-platform-irq-boundary`
+- Commit: `a5cd4a67a901b884a444a4987e9e725ccf9b7b80`
+- Workflow: `S-760 Dinghy 0.6.1 target build probe`
+- Job: `Non-flashing PI32v2 application build`
+- Pinned Dinghy: `14cda7a85d867d9fce7fdc1359b811866cad360e`
+- PI32v2 toolchain archive SHA-256: `a1545cddbc451a06bac43eb5cd96d831470c42a97c5c0b1f98879a20fc7647bd`
+- Artifact: `s760-dinghy-pi32v2-build-probe`, 343,789 bytes, SHA-256 `485173129bbcf2eba71440a98e682d1857b5b929e86527ba03a02c2ac4438a7`.
+
+The linker command explicitly forces the following function sections into the same ELF and supplies their object files:
+
+- Page cache: 8 public functions.
+- Page-request queue: 5 public functions.
+- Request consumer: 1 public function.
+- S7DR parser: 2 public functions.
+
+The run log confirms compilation of the queue, consumer, directory parser and target page-cache object, followed by the single PI32v2 link. The final ELF symbol table contains the named functions and no unresolved functional symbols. The queue's object-level `memcpy` dependency resolves to the pinned platform implementation in the final ELF. No `__divdi3`, `__udivdi3`, `__divmoddi4` or `__udivmoddi4` symbol was found in the final symbol table.
+
+### ELF sections
+
+| Section | Bytes |
+|---|---:|
+| `.text` | 37,844 |
+| `.ram_text` | 2,924 |
+| `.data` | 8 |
+| `.bss` | 50,184 |
+| `.pool` | 30,720 |
+
+The .text delta against the preceding cache-only probe is 1,852 bytes. The RAM section sizes are unchanged.
+
+**Evidence limit:** this is a symbol-closure/link probe, not proof of live runtime instances or end-to-end execution. The linker forces function symbols with `-u`; it does not allocate and initialize a page queue, cache, parsed directory or consumer workspace as application-owned instances. The unchanged .bss therefore must not be interpreted as the RAM cost of a live pipeline. No physical storage adapter or live queue producer/consumer is wired into `app_main()` / `app_audio()` by this run. The commit is on the separate branch above and is not the head of PR #33.
+
+## 2. Existing host-test assets and evidence status
+
+The branch at run #304 contains:
+
+- `tests/s760_page_request_queue_test.c`
+- `tests/s760_sample_page_request_consumer_test.c`
+- `tests/s760_sample_directory_test.c`
+- `tests/test_s760_sample_directory_parity.py`
+
+The strict host runner `tests/run_s760_pcm_tests.sh` compiles and executes the queue, consumer and directory tests. The host workflow also contains ASan/UBSan compile-and-run commands for these components.
+
+The target-link run #304 did **not** execute that host workflow. The current host-workflow push-branch filter does not include `fix/s760-page-cache-platform-irq-boundary`; `workflow_dispatch` exists, but no host-run result on the exact #304 commit is claimed here.
+
+Existing test coverage includes queue FIFO, bounded drain, usable capacity, overflow, wrap/reuse and invalid arguments; consumer load, duplicate coalescing, stale/invalid requests, storage failure, short read and CRC failure; directory valid multi-page input, CRC/length/header rejection, structural rejection, limits and failure-without-publication. The tests are useful but do not yet establish target timing, concurrency under real interrupts, or a worst-case 512-page parser bound on PI32v2.
+
+## 3. Pinned Dinghy startup ordering: initialization constraint
+
+The pinned `firmware/src/platform.c` startup sequence is:
+
+1. `fm1_irq_init()`.
+2. Clear `.bss` and initialize `.pool` / `.data`.
+3. Initialize audio hardware with `fm1_audio_init(...)`.
+4. Start timer/USB services.
+5. Call `fm1_irq_enable_all()`.
+6. Call `app_main()`.
+
+The audio ISR can therefore run after global interrupt enable and before or during early `app_main()` work. Do not initialize a queue in `app_main()` while an ISR producer can already access it.
+
+### Required readiness protocol
+
+- Queue, cache, directory output and consumer workspace must have explicit static ownership; the directory output is not a stack local.
+- The page-request producer must remain disabled while the pipeline is being initialized.
+- Initialize the queue and cache, parse the complete directory into its owned output, and establish the active generation before publishing readiness.
+- Publish readiness last, after a compiler/memory publication barrier appropriate to the target.
+- The audio ISR checks readiness before enqueueing any page request.
+- A failed parse or adapter initialization leaves readiness closed and playback in a deterministic unavailable/underrun state.
+- Never reinitialize the queue while the producer can run. Generation changes must reject stale requests and must not invalidate pinned pages or active voices.
+
+A static-zero queue may be a valid initial representation, but this must not be used as an excuse for concurrent reinitialization. The chosen initialization mechanism must be demonstrated by a test or a platform pre-IRQ hook before runtime integration is accepted.
+
+## 4. Storage-read interface boundary
+
+The current consumer API is:
+
+`int32_t read(void *context, uint32_t offset, void *destination, uint32_t bytes)`
+
+Its contract is exact-length success (return `bytes`) or negative error. Short reads are errors. The consumer owns no physical address and must not know a flash base.
+
+A future read-only adapter may receive a validated logical payload base and payload length from a separately approved platform descriptor. For every request it must check, without overflow:
+
+- `offset <= payload_length`
+- `bytes <= payload_length - offset`
+- translation from logical payload offset to a physical address is within the approved region
+- the translated physical range is readable under the exact firmware/bootloader map
+
+Only then may it invoke a platform read. The adapter returns exactly `bytes` on success and a negative status otherwise. It must not erase, program, allocate, or reuse existing slots/blobs.
+
+Pinned Dinghy `st_read()` returns zero on success, not a byte count. It reads in chunks of at most 256 bytes and briefly masks/restores interrupts around each platform flash-read call. A future adapter wrapper would need to translate this return convention into the consumer's exact-byte contract and preserve error information. This observation does not authorize using `st_read()` against any unapproved physical range.
+
+**Hard gate:** no physical base, extent, allow-list, flash partition, existing slot or blob is selected by this contract. The exact V16/bootloader flash map, full readback, ownership proof and migration/rollback contract remain prerequisites.
+
+## 5. Mainloop service contract
+
+The consumer is mainloop-only. It drains at most `S760_PAGE_REQUEST_QUEUE_MAX_DRAIN` (8) requests per call, reserves cache entries, performs synchronous reads for newly reserved entries, and publishes only after exact length and page CRC validation.
+
+The existing API is bounded by request count, not by elapsed time or bytes per iteration. Eight maximum-size pages represent up to 8,192 payload bytes, before directory lookup, CRC and copy costs. Therefore a count limit alone is not a mainloop-latency guarantee.
+
+Before integration, measure and define:
+
+- maximum storage-read latency for the selected adapter;
+- maximum bytes and maximum elapsed time per mainloop service slice;
+- behavior when a service slice budget is exhausted (retain remaining requests; do not spin);
+- watchdog servicing policy during any bounded multi-chunk read;
+- queue-overflow and cache-full behavior;
+- retry/backoff policy after storage failure, avoiding unbounded repeated reads;
+- deterministic underrun behavior in the audio path.
+
+No storage read, CRC, directory parse, blocking wait, or flash operation may run in the audio ISR.
+
+## 6. Directory parser performance audit
+
+The current `s760_sample_directory_parse()` checks each page extent against every earlier page extent. At the configured maximum of 512 pages this is:
+
+`512 × 511 / 2 = 130,816` storage-range comparisons.
+
+The bound is finite, but PI32v2 execution time and mainloop impact have not been measured. The parser is not an audio-ISR function; nevertheless, an unmeasured worst-case mainloop stall is unacceptable as a product-readiness assumption.
+
+A candidate optimization is a deterministic sort of a 512-entry `uint16_t` page-index workspace by `storage_offset`, followed by adjacent-range overlap checks. This needs 1,024 bytes of caller-owned workspace and can reduce comparisons to O(n log n), while leaving the original page-table order unchanged. Do not silently add a 1 KiB automatic stack object or change the parser API without measuring stack/RAM ownership and validating the sorting implementation.
+
+Required audit sequence:
+
+1. Construct a valid maximum-size directory with 512 non-overlapping pages.
+2. Construct adversarial overlap cases at the beginning, middle and end of the sorted ranges.
+3. Benchmark the current parser on the actual PI32v2 toolchain and, when possible, target execution.
+4. Benchmark a workspace-based candidate under the same conditions.
+5. Record worst-case time, code size, workspace bytes, stack use and output parity.
+6. Retain the current implementation unless the candidate demonstrates a measurable benefit without violating memory ownership.
+
+## 7. Required acceptance gates
+
+| Gate | Required evidence | Current status |
+|---|---|---|
+| Target symbol closure | PI32v2 run #304, exact ELF and symbols | **CI-proven** |
+| Queue/consumer/parser host tests | Strict host runner on exact #304 commit | Tests exist; exact-commit run not established |
+| ASan/UBSan | Same exact source revision | Workflow commands exist; exact-commit run not established |
+| Live instance RAM | Target map with statically owned queue/cache/directory/workspace | **Not proven** |
+| Startup race prevention | Readiness gate and test of IRQ-before-app_main ordering | **Not implemented** |
+| Mainloop time budget | Measured adapter and consumer latency | **Not measured** |
+| Parser worst case | 512-page PI32v2 benchmark | **Not measured** |
+| Physical read adapter | Approved V16/bootloader map and bounded adapter | **Blocked** |
+| Full readback / migration / rollback | Exact device backup and approved data-preservation contract | **Blocked** |
+| Hardware playback | Separate authorized hardware validation | **Not performed** |
+
+## 8. Next implementation boundary
+
+The next safe work is host-only and non-flashing:
+
+1. Run the existing strict queue/consumer/directory tests on the exact pipeline source revision and record results separately from run #304.
+2. Extend tests for maximum eight-item consumer drain, queue overflow under sustained producer pressure, generation transition with queued stale items, and repeated read-failure behavior.
+3. Add a parser 512-page benchmark and compare current versus workspace-sort candidate without changing production parser behavior.
+4. Specify and test readiness publication / initialization ownership before connecting the ISR producer.
+5. Keep the read adapter as an interface-only mock until the physical storage gate is cleared.
+
+No merge, firmware flash, physical flash write, license change, PR #33 modification, existing slot/blob reuse, or physical flash address selection is authorized or implied.
