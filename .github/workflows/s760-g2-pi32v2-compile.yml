@@ -11,6 +11,7 @@ on:
       - "firmware/common/s760_sample_directory.*"
       - "firmware/common/s760_page_cache_irq.h"
       - ".github/workflows/s760-g2-pi32v2-compile.yml"
+      - ".github/workflows/s760-page-request-pipeline-host.yml"
   workflow_dispatch:
 
 permissions:
