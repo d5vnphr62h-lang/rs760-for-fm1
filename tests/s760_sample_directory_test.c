@@ -42,7 +42,15 @@ static void assert_failure_unchanged(s760_sample_directory_result_t expected)
     uint8_t before[sizeof out];
     memset(&out, 0xA5, sizeof out);
     memcpy(before, &out, sizeof out);
-    assert(s760_sample_directory_parse(fixture.bytes, TEST_BYTES, &out) == expected);
+    {
+        s760_sample_directory_result_t actual =
+            s760_sample_directory_parse(fixture.bytes, TEST_BYTES, &out);
+        if (actual != expected) {
+            fprintf(stderr, "S7DR rejection mismatch: expected %d, got %d\\n",
+                    (int)expected, (int)actual);
+            assert(actual == expected);
+        }
+    }
     assert(memcmp(&out, before, sizeof out) == 0);
 }
 
