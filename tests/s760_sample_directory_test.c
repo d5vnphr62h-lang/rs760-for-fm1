@@ -85,6 +85,45 @@ static void test_structural_rejection(void)
     assert_failure_unchanged(S760_SAMPLE_DIRECTORY_ERR_STORAGE);
 }
 
+static void test_maximum_page_capacity(void)
+{
+    enum { MAX_BYTES = 24u + 32u + 512u * 28u };
+    static union { uint32_t align; uint8_t bytes[MAX_BYTES]; } max_fixture;
+    static s760_sample_directory_t out;
+    uint32_t i;
+    memset(max_fixture.bytes, 0, sizeof max_fixture.bytes);
+    memcpy(max_fixture.bytes, "S7DR", 4u);
+    put16(max_fixture.bytes + 4u, 1u);
+    put16(max_fixture.bytes + 6u, 24u);
+    put16(max_fixture.bytes + 8u, 1u);
+    put16(max_fixture.bytes + 10u, 32u);
+    put32(max_fixture.bytes + 12u, 512u);
+    put32(max_fixture.bytes + 16u, MAX_BYTES);
+    put32(max_fixture.bytes + 24u, 1u);
+    put32(max_fixture.bytes + 28u, 0u);
+    put32(max_fixture.bytes + 32u, 512u);
+    put32(max_fixture.bytes + 36u, 512u);
+    put32(max_fixture.bytes + 40u, 44100u);
+    max_fixture.bytes[52] = 60u;
+    for (i = 0u; i < 512u; ++i) {
+        uint8_t *pg = max_fixture.bytes + 56u + i * 28u;
+        put32(pg, 1u);
+        put32(pg + 4u, i);
+        put32(pg + 8u, i);
+        put32(pg + 12u, i * 2u);
+        put16(pg + 16u, 1u);
+        put32(pg + 20u, 2u);
+        put32(pg + 24u, i ^ UINT32_C(0xA5A5A5A5));
+    }
+    put32(max_fixture.bytes + 20u,
+          s760_sample_directory_crc32(max_fixture.bytes + 24u, MAX_BYTES - 24u));
+    assert(s760_sample_directory_parse(max_fixture.bytes, MAX_BYTES, &out) ==
+           S760_SAMPLE_DIRECTORY_OK);
+    assert(out.sample_count == 1u && out.page_count == 512u);
+    assert(out.pages[511].page_index == 511u);
+    assert(out.pages[511].first_frame == 511u);
+}
+
 static void test_declared_limits_and_empty_counts(void)
 {
     s760_sample_directory_t out;
@@ -105,6 +144,7 @@ int main(void)
     test_valid_multi_page_and_touching_extents();
     test_header_crc_and_length_rejection();
     test_structural_rejection();
+    test_maximum_page_capacity();
     test_declared_limits_and_empty_counts();
     puts("S-760 sample directory parser tests: PASS");
     return 0;
