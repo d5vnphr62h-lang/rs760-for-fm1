@@ -1,0 +1,83 @@
+name: S-760 page request pipeline exact-revision host tests
+
+on:
+  push:
+    branches:
+      - docs/s760-page-request-pipeline-contract-2026-12-28
+  pull_request:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/s760-page-request-pipeline-host.yml"
+      - "docs/S760_PAGE_REQUEST_PIPELINE_INTEGRATION_CONTRACT.md"
+
+permissions:
+  contents: read
+
+jobs:
+  host-contract:
+    name: Strict C99 + sanitizers for PI32v2 link source
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out documentation branch
+        uses: actions/checkout@v4
+
+      - name: Check out exact source revision used by PI32v2 run #304
+        uses: actions/checkout@v4
+        with:
+          repository: d5vnphr62h-lang/rs760-for-fm1
+          ref: a5cd4a67a901b884a444a4987e9e725ccf9b7b80
+          path: s760-source
+
+      - name: Verify source identity
+        working-directory: s760-source
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "a5cd4a67a901b884a444a4987e9e725ccf9b7b80"
+          echo "Exact PI32v2 run #304 source revision confirmed"
+
+      - name: Compile and run strict C99 queue, consumer and directory tests
+        working-directory: s760-source
+        run: |
+          set -euo pipefail
+          cc -std=c99 -Wall -Wextra -Werror -pedantic -O2 \
+            tests/s760_page_request_queue_test.c \
+            firmware/common/s760_page_request_queue.c \
+            -o /tmp/s760_page_request_queue_test
+          /tmp/s760_page_request_queue_test
+          cc -std=c99 -Wall -Wextra -Werror -pedantic -O2 \
+            tests/s760_sample_page_request_consumer_test.c \
+            firmware/common/s760_sample_page_request_consumer.c \
+            firmware/common/s760_sample_page_cache.c \
+            firmware/common/s760_page_request_queue.c \
+            firmware/common/s760_sample_directory.c \
+            -o /tmp/s760_sample_page_request_consumer_test
+          /tmp/s760_sample_page_request_consumer_test
+          cc -std=c99 -Wall -Wextra -Werror -pedantic -O2 \
+            tests/s760_sample_directory_test.c \
+            firmware/common/s760_sample_directory.c \
+            -o /tmp/s760_sample_directory_test
+          /tmp/s760_sample_directory_test
+          python3 tests/test_s760_sample_directory_parity.py
+
+      - name: Run queue, consumer and directory tests under ASan/UBSan
+        working-directory: s760-source
+        run: |
+          set -euo pipefail
+          SAN="-std=c99 -Wall -Wextra -Werror -pedantic -O1 -fsanitize=address,undefined -fno-omit-frame-pointer"
+          cc $SAN tests/s760_page_request_queue_test.c \
+            firmware/common/s760_page_request_queue.c \
+            -o /tmp/s760_page_request_queue_test_san
+          /tmp/s760_page_request_queue_test_san
+          cc $SAN tests/s760_sample_page_request_consumer_test.c \
+            firmware/common/s760_sample_page_request_consumer.c \
+            firmware/common/s760_sample_page_cache.c \
+            firmware/common/s760_page_request_queue.c \
+            firmware/common/s760_sample_directory.c \
+            -o /tmp/s760_sample_page_request_consumer_test_san
+          /tmp/s760_sample_page_request_consumer_test_san
+          cc $SAN tests/s760_sample_directory_test.c \
+            firmware/common/s760_sample_directory.c \
+            -o /tmp/s760_sample_directory_test_san
+          /tmp/s760_sample_directory_test_san
