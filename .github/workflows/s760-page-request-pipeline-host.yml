@@ -14,7 +14,8 @@ on:
       - "firmware/common/s760_sample_page_request_consumer.*"
       - "firmware/common/s760_sample_directory.*"
       - "firmware/common/s760_page_pipeline_ready.*"
-      - "tests/s760_page_request_queue_test.c"\n      - "tests/s760_page_request_queue_preemption_test.c"
+      - "tests/s760_page_request_queue_test.c"
+      - "tests/s760_page_request_queue_preemption_test.c"
       - "tests/s760_sample_page_request_consumer_test.c"
       - "tests/s760_page_pipeline_ready_test.c"
       - "validation/s760_page_request_pipeline_extended_test.c"
@@ -43,6 +44,10 @@ jobs:
             tests/s760_page_request_queue_test.c firmware/common/s760_page_request_queue.c \
             -o /tmp/s760_page_request_queue_test
           /tmp/s760_page_request_queue_test
+          cc -std=c99 -Wall -Wextra -Werror -pedantic -O2 -DS760_PAGE_REQUEST_QUEUE_TEST_HOOK \
+            tests/s760_page_request_queue_preemption_test.c firmware/common/s760_page_request_queue.c \
+            -o /tmp/s760_page_request_queue_preemption_test
+          /tmp/s760_page_request_queue_preemption_test
           cc -std=c99 -Wall -Wextra -Werror -pedantic -O2 \
             tests/s760_sample_page_request_consumer_test.c \
             firmware/common/s760_sample_page_request_consumer.c \
@@ -84,6 +89,9 @@ jobs:
           SAN="-std=c99 -Wall -Wextra -Werror -pedantic -O1 -fsanitize=address,undefined -fno-omit-frame-pointer"
           cc $SAN tests/s760_page_request_queue_test.c firmware/common/s760_page_request_queue.c -o /tmp/queue_san
           /tmp/queue_san
+          cc $SAN -DS760_PAGE_REQUEST_QUEUE_TEST_HOOK tests/s760_page_request_queue_preemption_test.c \
+            firmware/common/s760_page_request_queue.c -o /tmp/queue_preemption_san
+          /tmp/queue_preemption_san
           cc $SAN tests/s760_sample_page_request_consumer_test.c \
             firmware/common/s760_sample_page_request_consumer.c firmware/common/s760_sample_page_cache.c \
             firmware/common/s760_page_request_queue.c firmware/common/s760_sample_directory.c -o /tmp/consumer_san
