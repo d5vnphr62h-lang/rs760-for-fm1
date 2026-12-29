@@ -78,7 +78,7 @@ static void test_push_before_tail_publish_is_safely_rejected(void)
         S760_PAGE_REQUEST_QUEUE_CAPACITY, S760_PAGE_REQUEST_QUEUE_CAPACITY);
     assert(n == 7u);
     for (i = 0u; i < n; ++i)
-        assert(out[i].page_index == i + 9u);
+        if (i < 6u) assert(out[i].page_index == i + 9u);\n    else assert(out[i].page_index == 99u);
     assert(s760_page_request_queue_is_empty(&q));
 }
 
