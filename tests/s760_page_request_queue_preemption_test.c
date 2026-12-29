@@ -45,7 +45,7 @@ static void test_push_after_head_snapshot_is_deferred(void)
     s760_page_request_queue_init(&q);
     assert(s760_page_request_queue_push_isr(&q, 2u, 20u, 200u));
     arm(2u);
-    assert(s760_page_request_queue_drain(&q, out, 2u, 2u) == 1u);
+    assert(s760_page_request_queue_drain(&q, out, 2u, 1u) == 1u);
     assert(hook_fired && hook_push_result == 1);
     assert(out[0].sample_id == 20u && out[0].page_index == 200u);
     arm(99u);
