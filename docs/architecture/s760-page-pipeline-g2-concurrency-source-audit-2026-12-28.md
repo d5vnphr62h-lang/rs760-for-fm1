@@ -153,3 +153,27 @@ Reviewed `firmware/fm1/s760_fm1_app.c` at the audited branch revision. The appli
 This is a positive isolation finding, not startup proof. The actual platform startup path and ISR dispatch are supplied by the selected Dinghy/Felucca base firmware and are not implemented in this repository file. Therefore there is no current G2 startup sequence to approve. When integration is proposed, the owner must review the exact pinned platform startup revision and the full ISR call path before adding any G2 object access. The readiness check must be the first G2 operation in the ISR, and object initialization must precede one-shot publication.
 
 The audit did not change `app_audio()`, add a producer, instantiate cache/queue objects, or modify platform startup.
+
+
+## 10. Deterministic queue preemption tests — 29 Dec 2026
+
+Added a compile-time-only test hook to the queue drain implementation. The hook is absent from normal production builds unless `S760_PAGE_REQUEST_QUEUE_TEST_HOOK` is explicitly defined. It exposes three deterministic injection points:
+
+1. After the consumer snapshots `tail`, before it snapshots `head`.
+2. After the consumer snapshots `head`, before it copies the entry.
+3. After the consumer copies the entry, before it publishes the advanced `tail`.
+
+The new `tests/s760_page_request_queue_preemption_test.c` exercises the following outcomes:
+
+- At point 1, an ISR push into an empty queue is visible to the subsequent `head` snapshot and is consumed without reading a partial entry.
+- At point 2, a push after the consumer's `head` snapshot is deferred to the next drain; the already-snapshotted request is read intact and the new request remains queued.
+- At point 3, a push while the queue still appears full is rejected and increments the overflow counter. After `tail` publication, a subsequent push succeeds. Existing unread entries remain intact and in FIFO order.
+
+Exact-head host evidence:
+- Commit: `73f792ae8a7b053d58f818c8d1bc60fb74c5fb47`.
+- Host workflow run [#157](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52432589392): **success**, strict C99 and ASan/UBSan, including the new deterministic tests.
+- G1 parser workflow run [#102](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52432589389): **success** on the same exact HEAD.
+- The PI32v2 G2 compile workflow had succeeded on preceding source-equivalent commit `23b75266d0a949d417d91841f33e526076e98fd6`; the later change in `73f792a` modifies only the host test source. This is not a PI32v2 compile claim on `73f792a`.
+
+These tests establish deterministic algorithmic behaviour at the three modeled queue checkpoints. They do **not** prove actual target interrupt preemption, PI32v2 memory atomicity, interrupt priority behaviour, or cache pin/evict interleavings. The queue's one-producer/one-consumer ownership contract remains mandatory. The cache concurrency and actual firmware startup/ISR gates remain open.
+
