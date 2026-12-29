@@ -14,7 +14,7 @@ on:
       - "firmware/common/s760_sample_page_request_consumer.*"
       - "firmware/common/s760_sample_directory.*"
       - "firmware/common/s760_page_pipeline_ready.*"
-      - "tests/s760_page_request_queue_test.c"
+      - "tests/s760_page_request_queue_test.c"\n      - "tests/s760_page_request_queue_preemption_test.c"
       - "tests/s760_sample_page_request_consumer_test.c"
       - "tests/s760_page_pipeline_ready_test.c"
       - "validation/s760_page_request_pipeline_extended_test.c"
