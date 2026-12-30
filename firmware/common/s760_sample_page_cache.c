@@ -1,5 +1,9 @@
 #include "s760_sample_page_cache.h"
 
+#ifdef S760_PAGE_CACHE_TEST_HOOK
+extern void s760_page_cache_test_after_copy(s760_page_cache_t *cache, uint8_t slot_index);
+#endif
+
 #ifdef S760_PAGE_CACHE_FM1_TARGET
 #include "s760_page_cache_irq.h"
 #define CACHE_MAIN_LOCK() s760_page_cache_irq_lock()
@@ -182,6 +186,10 @@ s760_page_cache_result_t s760_page_cache_complete(
      * slot. Copy and CRC stay outside the interrupt-masked critical section. */
     copy_bytes(slot->payload, payload, payload_bytes);
     cache_publish_barrier();
+#ifdef S760_PAGE_CACHE_TEST_HOOK
+    /* Test-only deterministic ISR probe; absent from production builds. */
+    s760_page_cache_test_after_copy(cache, slot_index);
+#endif
     CACHE_MAIN_LOCK();
     if (slot->state != S760_PAGE_CACHE_LOADING ||
         slot->generation != generation || slot->load_token != load_token ||
