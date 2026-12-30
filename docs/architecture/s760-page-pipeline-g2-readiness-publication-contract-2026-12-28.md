@@ -19,7 +19,7 @@ The pinned Dinghy startup sequence enables interrupts before `app_main()`. There
 
 The publication function places a release-side compiler memory barrier before the volatile one-byte ready store. The ISR read function places an acquire-side compiler memory barrier after it observes `ready == 1`, preventing subsequent pipeline reads from moving before the successful gate check. The intended single-core ordering is: complete all prior main-loop writes, then publish ready; an ISR that observes ready may then access those initialized objects.
 
-This is a narrow publication contract, not a proof of all PI32v2 memory-order semantics. It relies on the target's single-core interrupt execution model and byte-sized flag access being indivisible. Exact PI32v2 disassembly/ABI review and a target interleaving proof remain required before ISR connection.
+This is a narrow publication contract, not a proof of all PI32v2 memory-order semantics. It relies on the target's single-core interrupt execution model and byte-sized flag access being indivisible. Exact-head PI32v2 disassembly/ABI review is now recorded below. A target runtime interleaving proof, target byte-access atomicity confirmation, and interrupt-priority validation remain required before ISR connection.
 
 ## Failure-safe behavior
 
@@ -47,3 +47,16 @@ Do not wire `s760_page_pipeline_ready_isr()` or the queue producer into `app_aud
 - review linker map and total RAM ownership.
 
 The existing app remains silent. No physical storage adapter, paged PCM resolver, voice integration, flash mapping, hardware playback, firmware flash or merge is part of this change.
+
+
+## PI32v2 emitted-code review — 30 Dec 2026
+
+The readiness object was inspected in the exact-head G2 PI32v2 artifact for commit `23ca1c0ad2c4baa2199499f1731511fcbe15bacd` (workflow run [#18](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52801461487), success; artifact ID `18260289914`). The artifact SHA-256 was verified as `7eb349097f92a92f1bdd5d2396297d77d7e0bfcc55398db33c0e7391d3e0f03d`, matching the GitHub artifact digest.
+
+Observed emitted instructions:
+- `s760_page_pipeline_ready_isr()` performs a byte-width load of the readiness flag and returns not-ready unless its value is exactly 1.
+- `s760_page_pipeline_publish_ready()` performs a byte-width read to enforce one-shot publication, followed by a byte-width store of 1.
+- The compiler barriers are compile-time ordering constraints; they emit no separate target instruction in this build.
+- The readiness object type is one byte in the PI32v2 ABI probe.
+
+This is exact-toolchain code-generation evidence. It does not prove that byte accesses are indivisible on the target memory system or that the ISR observes publication under every hardware condition. The readiness check remains unwired. Before connecting it to `app_audio()`, retain the fail-closed static-zero gate, verify the full ISR call path and priority behaviour on target, and prove that every G2 object access is dominated by the successful gate check.
