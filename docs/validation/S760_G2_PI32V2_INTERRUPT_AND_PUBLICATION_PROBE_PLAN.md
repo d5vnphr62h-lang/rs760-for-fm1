@@ -9,6 +9,24 @@
 
 This plan defines a minimal, isolated target probe for the assumptions blocking G2 integration. It does not change the production ISR, connect the page-request queue, enable page playback, select a physical storage address, or authorize a firmware flash.
 
+## Pinned HAL facts used by this plan
+
+The following source files were fetched directly from Dinghy revision `14cda7a85d867d9fce7fdc1359b811866cad360e`:
+
+| File | Blob SHA | Probe-relevant fact |
+|---|---|---|
+| `firmware/hal/fm1_irq.h` | `f76f3f6a94ca34804dd809cab8cf07fff96ee12e` | ALNK0 vector 11, TIMER5 vector 63; `fm1_irq_off()` emits `cli`; `fm1_irq_on()` emits `csync; sti` |
+| `firmware/hal/fm1_isr.S` | `7bf35833e90f8f2429e614eedfc2348b914f5def` | Both wrappers save state, call the C body, restore state, execute `csync`, then `rti`; the wrapper contains no explicit `sti` |
+| `firmware/hal/fm1_audio.h` | `02e2cc32dd1cd9f00aad1e92fc87cb45771bc40a` | ALNK0 uses a double-buffered DMA audio path; the free-half/ack sequence is peripheral-specific |
+| `firmware/hal/fm1_timer.h` | `c20e10fee980481b6292782e755f95ddcee40e10` | TIMER5 is a 10 kHz system tick and its handler must acknowledge the source |
+| `firmware/hal/fm1_time.h` | `d62920d5a72ed30e4876ea39af87db0a86ce98aa` | TIMER4 is a free-running 24 MHz counter with no interrupt; unsigned counter differences are the intended timing method |
+| `firmware/src/platform.c` | `dbd8b685ab01dc92ef6571293851ec9c42795677` | Audio half size is 256 stereo frames; ALNK0 is configured with priority argument 3, TIMER5 with argument 4; global IRQ enable precedes `app_main()` |
+
+At 44.1 kHz, one 256-frame half is approximately 5.805 ms. TIMER5's 10 kHz interrupt is a system service source, not a suitable probe stopwatch. Use TIMER4 snapshots for elapsed-time measurements. Masking TIMER5 can delay/coalesce system ticks and perturb the very system being measured.
+
+The absence of `sti` in the Dinghy ISR wrapper means the probe must not assume nested interrupt preemption. The priority arguments are configuration inputs; they do not prove that a second handler can enter while the first is active. IRQ-2 must observe actual entry/exit ordering and remain INCONCLUSIVE if the required source overlap was not achieved.
+
+
 ## 1. Questions the probe must answer
 
 Keep these claims separate; passing one does not imply the others.
@@ -29,7 +47,7 @@ The Dinghy source audit establishes startup order and configured priority argume
 - Do not call G2 queue/cache/consumer APIs from either probe ISR.
 - Do not use real storage, mutate flash, alter boot metadata, or write persistent sample data.
 - Keep audio output muted or disconnected during physical execution; no speaker/listening test is needed for these interrupt measurements.
-- Use only bounded loops and fixed-size static state. No allocation, storage access, logging I/O or unbounded waits in an ISR.
+- Use only bounded loops and fixed-size static state. Use TIMER4 (not TIMER5) for elapsed-time measurement. No allocation, storage access, logging I/O or unbounded waits in an ISR.
 - Record the exact source SHA, Dinghy SHA, toolchain archive SHA-256, linker command, ELF SHA-256 and artifact SHA-256.
 - The first deliverable is compile/link plus disassembly only. Target execution is a separate stage and requires explicit hardware-test authorization and an approved rollback path.
 - A compile-only success must be labelled compile evidence, never runtime proof.
@@ -39,7 +57,7 @@ The Dinghy source audit establishes startup order and configured priority argume
 ### Method
 
 1. Add a diagnostic counter at the first instruction-level-safe point in the ALNK0 probe handler.
-2. In main context, snapshot the counter, enter the exact Dinghy `fm1_irq_off()` helper, and hold the mask only for a preselected bounded interval measured with a free-running hardware counter.
+2. In main context, snapshot the ALNK0 count and TIMER4, enter the exact Dinghy `fm1_irq_off()` helper, and hold the mask only for a preselected bounded interval measured with the free-running TIMER4 counter.
 3. Ensure at least one ALNK0 source event becomes pending during that interval. The test must prove this independently; merely observing no handler entry during a short interval is inconclusive.
 4. Restore with the exact paired `fm1_irq_on()` helper.
 5. Record whether ALNK0 is serviced after restore, how many source events were observed/acknowledged, and whether the peripheral reports a single pending bit or a count/FIFO of events.
@@ -61,7 +79,7 @@ The source configures ALNK0 with argument 3 and TIMER5 with argument 4, and cont
 ### Method
 
 - Instrument entry and exit of both diagnostic handlers with separate counters and a low-overhead trace marker.
-- Arrange for TIMER5 to become pending during a bounded ALNK0 handler interval, then reverse the experiment where the hardware/peripheral setup permits.
+- Arrange for TIMER5 to become pending during a bounded ALNK0 handler interval, then reverse the experiment where the hardware/peripheral setup permits. Because the Dinghy wrapper contains no explicit `sti`, do not expect nested entry without first confirming the controller's entry-gate semantics. Avoid using TIMER5 as a measurement clock: it is the 10 kHz system tick, and a delayed/coalesced tick can perturb platform timing.
 - Record raw ICFG snapshots where safely available, actual handler nesting order, and whether the second handler runs only after the first returns.
 - Keep each handler short and deterministic. Do not use a long busy-wait to force nesting.
 - Compare the observation against the exact Dinghy ISR assembly wrapper and pinned hardware documentation.
