@@ -39,7 +39,7 @@ Keep these claims separate; passing one does not imply the others.
 | PUB-1 | Can the ALNK0 ISR run after global IRQ enable but before `app_main()` finishes initialization without touching any G2 object? | Early-IRQ count, closed-gate access counters and assembly/control-flow review proving the gate test precedes every G2 pointer/object access |
 | TIME-1 | What is the maximum duration of the relevant IRQ-masked section, and what is its impact on the audio service deadline? | Target cycle/timer measurements under representative and worst-case bounded operations |
 
-The Dinghy source audit establishes startup order and configured priority arguments only: ALNK0 is passed priority argument 3, TIMER5 argument 4, and global IRQ enable occurs before `app_main()`. The HAL exposes `cli` and `csync; sti`. These source facts do not close any row above.
+The Dinghy source audit establishes startup order and configured priority arguments only: ALNK0 is passed priority argument 3, TIMER5 argument 4, and global IRQ enable occurs before `app_main()`. The HAL exposes `cli` and `csync; sti`. These source facts do not close any row above. The pinned platform sequence calls `fm1_audio_init()` (which attaches ALNK0 and enables the audio peripheral) before `fm1_irq_enable_all()`, then calls `app_main()`. This creates a real startup interval in which an ALNK0 event may become pending before global delivery is enabled; PUB-1 must demonstrate whether an early handler entry actually occurs before app initialization completes.
 
 ## 2. Probe isolation and safety boundary
 
