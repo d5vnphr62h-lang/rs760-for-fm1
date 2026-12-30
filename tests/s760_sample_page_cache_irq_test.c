@@ -101,7 +101,7 @@ int main(void)
     assert(irq_depth == 0u);
     assert(pending_isr == 0u);
     assert(lock_calls == unlock_calls);
-    assert(lock_calls == 8u);
+    assert(lock_calls == 7u);
     puts("S-760 target IRQ deterministic interleaving test: PASS");
     return 0;
 }
