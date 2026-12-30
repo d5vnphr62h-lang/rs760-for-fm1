@@ -1,0 +1,67 @@
+# S-760 G2 PI32v2 isolated diagnostic — compile/link report
+
+**Status:** COMPILE/LINK PASS — STATIC EVIDENCE ONLY. The diagnostic has not been executed on an FM-1.  
+**PR:** [#37](https://github.com/d5vnphr62h-lang/rs760-for-fm1/pull/37), still Draft/open.  
+**Exact source commit:** `91c7a769286b8b864055b32484e11db558dce300`  
+**Probe source:** [`validation/s760_g2_irq_publication_probe.c`](../../validation/s760_g2_irq_publication_probe.c)  
+**Workflow:** [S-760 G2 isolated PI32v2 diagnostic link](../../.github/workflows/s760-g2-pi32v2-diagnostic-link.yml)  
+**Workflow run:** [run #3 — success](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52862619631)  
+**Artifact:** [s760-g2-isolated-pi32v2-diagnostic-link](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52862619631/artifacts/18285903505)
+
+## 1. Reproducible build identity
+
+| Input | Identity |
+|---|---|
+| PI32v2 toolchain | `pi32v2-23.1.7-2` |
+| Toolchain archive SHA-256 | `cf889baf870ab959609343ba42bb5141dca731ed4fde96a24d8e8a97258a4257` |
+| Dinghy source | `zvenson/dinghy@14cda7a85d867d9fce7fdc1359b811866cad360e` |
+| Build target | `-mcpu=ac791n` |
+| Link mode | `-nostdlib`, pinned Dinghy `app.ld`, `crt0.S`, `fm1_isr.S`, `fm1_vec.S` |
+| Source checkout | `91c7a769286b8b864055b32484e11db558dce300` |
+
+The workflow verifies the toolchain archive SHA-256 before extraction and verifies the exact Dinghy Git revision before compiling. It also retains SHA-256 values for the pinned Dinghy inputs.
+
+## 2. Link result and memory footprint
+
+The diagnostic-only ELF linked successfully with an empty undefined-symbol report.
+
+| ELF section | Size | Address |
+|---|---:|---:|
+| `.text` | 2,096 B | `0x02000120` |
+| `.ram_text` | 0 B | `0x01C00000` |
+| `.data` | 0 B | `0x01C08000` |
+| `.bss` | 4,164 B | `0x01C08000` |
+| `.pool` | 0 B | `0x01C20000` |
+| `.noinit` | 64 B | `0x01C7C000` |
+
+The 4,164-byte BSS includes the 4,096-byte two-half diagnostic audio buffer. The 64-byte `.noinit` region is the Dinghy fatal-crash record. This is the diagnostic image's footprint, not the production S-760 application or G2 runtime RAM budget.
+
+The linker map places the aligned 32-bit shared test word at `0x01C08004`; the byte test object is separately byte-addressed. The disassembly shows the tested aligned 32-bit store lowered to one target store instruction and the byte store lowered to a byte-width store instruction. This establishes compiler lowering for this exact build. It does **not** prove physical bus indivisibility, controller ordering, or runtime behaviour under nested interrupts.
+
+## 3. Evidence package and checksums
+
+- Artifact ZIP size: 18,161 bytes.
+- GitHub artifact SHA-256: `26c550a44fa4b03d98eb52f5ff8fb92b07eb9fe1f214d0513df8a4421d0eb41e`.
+- Independently downloaded artifact ZIP SHA-256: the same value.
+- ELF SHA-256: `ada8d178fa33dd581a743d7eba0b87dacfa5c3b8f05b503a9e1d3e7f5c41cac7`.
+
+The artifact contains the ELF, linker map, linked section table, symbol sizes, full linked disassembly, undefined-symbol report, toolchain version and archive checksum, pinned Dinghy revision and source checksums, exact source commit, link command and per-file artifact checksums.
+
+## 4. What this closes — and what it does not
+
+**Closed for this exact source revision:**
+- The isolated probe C source compiles with the pinned PI32v2 compiler and strict warnings.
+- Dinghy startup and ISR wrapper assembly compile.
+- The diagnostic image links against the pinned Dinghy linker script.
+- The linked ELF has no undefined symbols.
+- The linker map, section report, symbol report and disassembly were generated and retained.
+- Both push and pull-request diagnostic workflow runs passed for this exact source commit. The G1 parser and G2 host-contract push and pull-request runs also passed for this commit.
+
+**Still open pending separately authorized target execution:**
+- IRQ-1: actual ALNK0 deferral and service after `cli` / `csync; sti`.
+- IRQ-2: actual ALNK0/TIMER5 priority, nesting and entry/exit ordering.
+- MEM-1: target-observed aligned 8-bit/32-bit access behaviour and shared-state stress.
+- PUB-1: observed early ALNK0 entry while the readiness gate remains closed.
+- TIME-1: measured critical-section duration and audio-service deadline impact.
+
+No target execution, firmware flash, production application link, production G2 integration, storage access, flash write, or audible playback test occurred. The diagnostic source deliberately starts the audio peripheral and enables the two interrupt sources if it is ever executed; therefore the ELF must not be flashed or run until a separate hardware-test authorization, controlled test setup and rollback plan are in place.
