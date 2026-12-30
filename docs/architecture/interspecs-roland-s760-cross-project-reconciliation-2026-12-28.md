@@ -109,3 +109,54 @@ The shared principles—generation-scoped asynchronous validity, publish-after-v
 This update corrects the older mixed-scope and stale-status sections in the previous version of this document. It does not move or remove any product source, test or firmware file.
 
 **Governance:** documentation only. No merge, firmware flash, physical storage mutation, license change or application runtime integration is performed or authorized by this note.
+
+
+## 9. Target startup and IRQ-source audit — 2026-12-30
+
+A direct source read of the pinned Dinghy revision `zvenson/dinghy@14cda7a85d867d9fce7fdc1359b811866cad360e` adds concrete startup and interrupt-configuration evidence.
+
+### 9.1 Pinned upstream source identity
+
+| File | Blob SHA | Relevant source observation |
+|---|---|---|
+| `firmware/src/platform.c` | `dbd8b685ab01dc92ef6571293851ec9c42795677` | Startup order, ALNK0/TIMER5 setup, app_main entry |
+| `firmware/hal/fm1_irq.h` | `f76f3f6a94ca34804dd809cab8cf07fff96ee12e` | IRQ source IDs, priority encoding, CLI/CSYNC/STI helpers |
+| `firmware/hal/fm1_isr.S` | `7bf35833e90f8f2429e614eedfc2348b914f5def` | ISR wrapper save/call/restore/CSYNC/RTI sequence |
+
+### 9.2 Startup ordering confirmed in source
+
+In `fm1_cstart()`, Dinghy:
+1. calls `fm1_irq_init()`;
+2. clears BSS and initializes runtime data;
+3. initializes audio and attaches `isr_alnk0`;
+4. starts TIMER5;
+5. calls `fm1_irq_enable_all()`;
+6. calls `app_main()`.
+
+The pinned platform source configures ALNK0 through `fm1_audio_init(abuf, HALF_WORDS, isr_alnk0, 3)` and TIMER5 through `fm1_timer5_start(isr_timer5, 4)`. The source comment says TIMER5 outranks the audio ISR. The IRQ HAL encodes the supplied priority in ICFG and exposes `fm1_irq_off()` as `cli`, and `fm1_irq_on()` as `csync; sti`.
+
+This confirms the configured priority values and that global IRQ enable precedes `app_main()`. It does **not** independently establish the silicon's exact priority arbitration, whether `cli` masks every relevant ALNK0 delivery in every state, or whether the chosen critical-section duration is safe under the audio deadline. Those remain target-runtime/architecture validation items.
+
+### 9.3 Exact-head run #19 artifact reinspection
+
+G2 PI32v2 compile/size workflow run #19 belongs to PR #37 source head `f0e5f8c613ffe161486fe0c4832377d719447ce7`. Its artifact ID is `18261063716`, GitHub digest and independently computed local SHA-256 both equal:
+
+`5dc8f9adf1a310482a36564d8ad2bdf9c570409e1fa854f18a22479728149e24`.
+
+The artifact contains five separately compiled production translation units, object disassemblies, undefined-symbol reports and the ABI size probe. It contains no linked application ELF or linker map. The readiness disassembly confirms a byte load of the volatile gate and a byte store for one-shot publication. The C acquire/release barriers are compiler barriers and emit no target instruction. The queue disassembly confirms request fields are written before the byte head publication store; the overflow counter increment is emitted as a word operation. The cache disassembly confirms CLI/CSYNC/STI sequences in main-loop mutators and word accesses for the pin counter.
+
+These are emitted-code observations only. They do not prove the indivisibility of byte/word accesses at the memory bus, hardware memory ordering, or ISR/main-loop interleaving on the physical chip. In particular:
+- the 32-bit `overflow_count` getter is a concurrent diagnostic read if used while the ISR can increment it; do not use it for correctness/control, and require a target atomicity proof or IRQ-masked snapshot before relying on a coherent value;
+- the cache pin counter is 32-bit and is shared between the ISR pin/unpin side and main-loop mutation checks; its generated word accesses still need target atomicity evidence;
+- the readiness byte is the single publication point; compiler barriers alone do not prove the hardware memory-ordering contract.
+
+### 9.4 Revised next gate
+
+The source audit narrows the unknowns but does not close them. Required next evidence remains:
+1. authoritative PI32v2/AC791N documentation or a controlled target test for CLI global masking and ICFG priority/preemption;
+2. controlled target validation of aligned byte and word access indivisibility for the exact shared objects;
+3. a target test of readiness publication with the real ALNK0 ISR enabled before `app_main()`, proving the ISR cannot touch any pipeline object before the gate is published;
+4. measured maximum IRQ-masked section duration and audio deadline impact;
+5. a complete application ELF/linker map with actual statically allocated instances and live call sites.
+
+No G2 ISR integration was added. The application audio callback remains silent. No firmware flash, merge, physical storage mutation or license change was performed.
