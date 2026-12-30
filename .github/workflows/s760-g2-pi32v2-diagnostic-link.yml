@@ -1,0 +1,128 @@
+name: S-760 G2 isolated PI32v2 diagnostic link
+
+on:
+  push:
+    branches:
+      - docs/s760-page-request-pipeline-contract-2026-12-28
+    paths:
+      - "validation/s760_g2_irq_publication_probe.c"
+      - "docs/validation/S760_G2_PI32V2_INTERRUPT_AND_PUBLICATION_PROBE_PLAN.md"
+      - ".github/workflows/s760-g2-pi32v2-diagnostic-link.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "validation/s760_g2_irq_publication_probe.c"
+      - "docs/validation/S760_G2_PI32V2_INTERRUPT_AND_PUBLICATION_PROBE_PLAN.md"
+      - ".github/workflows/s760-g2-pi32v2-diagnostic-link.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  isolated-diagnostic-link:
+    name: Compile/link isolated G2 diagnostic (never execute)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out exact candidate source revision
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Record source identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/g2-diagnostic"
+          git rev-parse HEAD | tee "$RUNNER_TEMP/g2-diagnostic/source-commit.txt"
+
+      - name: Download and verify pinned PI32v2 toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/pi32v2-llvm-23.1.7-2-linux-x64.tar.xz"
+          url="https://github.com/jvitkauskas/pi32v2-llvm/releases/download/pi32v2-23.1.7-2/pi32v2-llvm-23.1.7-2-linux-x64.tar.xz"
+          curl --fail --location --retry 3 "$url" --output "$archive"
+          echo "cf889baf870ab959609343ba42bb5141dca731ed4fde96a24d8e8a97258a4257  $archive" | sha256sum --check
+          sha256sum "$archive" > "$RUNNER_TEMP/g2-diagnostic/toolchain-archive.sha256"
+          mkdir -p "$RUNNER_TEMP/pi32v2"
+          tar -xJf "$archive" -C "$RUNNER_TEMP/pi32v2"
+          compiler="$(find "$RUNNER_TEMP/pi32v2" -path '*/bin/pi32v2-clang' -print -quit)"
+          test -n "$compiler"
+          echo "PI32V2_BIN=$(dirname "$compiler")" >> "$GITHUB_ENV"
+          "$compiler" --version | tee "$RUNNER_TEMP/g2-diagnostic/toolchain-version.txt"
+
+      - name: Fetch and verify pinned Dinghy HAL and startup
+        shell: bash
+        run: |
+          set -euo pipefail
+          upstream="$RUNNER_TEMP/dinghy"
+          git init "$upstream"
+          git -C "$upstream" remote add origin https://github.com/zvenson/dinghy.git
+          git -C "$upstream" fetch --depth 1 origin 14cda7a85d867d9fce7fdc1359b811866cad360e
+          git -C "$upstream" checkout --detach FETCH_HEAD
+          test "$(git -C "$upstream" rev-parse HEAD)" = "14cda7a85d867d9fce7fdc1359b811866cad360e"
+          echo "14cda7a85d867d9fce7fdc1359b811866cad360e" > "$RUNNER_TEMP/g2-diagnostic/dinghy-commit.txt"
+          sha256sum "$upstream/firmware/app.ld" "$upstream/firmware/crt0.S" \
+            "$upstream/firmware/hal/fm1_isr.S" "$upstream/firmware/hal/fm1_vec.S" \
+            "$upstream/firmware/hal/fm1_irq.h" "$upstream/firmware/hal/fm1_audio.h" \
+            "$upstream/firmware/hal/fm1_timer.h" "$upstream/firmware/hal/fm1_time.h" \
+            > "$RUNNER_TEMP/g2-diagnostic/dinghy-source.sha256"
+          echo "DINGHY_ROOT=$upstream/firmware" >> "$GITHUB_ENV"
+
+      - name: Compile and link diagnostic-only target ELF
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/g2-diagnostic"
+          flags="-mcpu=ac791n -std=gnu99 -Os -ffreestanding -fno-builtin -ffunction-sections -fdata-sections -Wall -Wextra -Werror -Wno-unused-function"
+          "$PI32V2_BIN/pi32v2-clang" $flags -I"$DINGHY_ROOT/hal" \
+            -c validation/s760_g2_irq_publication_probe.c -o "$out/probe.pi32v2.o"
+          "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -c "$DINGHY_ROOT/crt0.S" -o "$out/crt0.pi32v2.o"
+          "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -c "$DINGHY_ROOT/hal/fm1_isr.S" -o "$out/fm1_isr.pi32v2.o"
+          "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -c "$DINGHY_ROOT/hal/fm1_vec.S" -o "$out/fm1_vec.pi32v2.o"
+
+          printf '%s\n' \
+            'pi32v2-clang -mcpu=ac791n -nostdlib -Wl,--gc-sections -Wl,-e,_start' \
+            "-Wl,-T,$DINGHY_ROOT/app.ld" \
+            "-Wl,-Map,$out/s760-g2-diagnostic.map" \
+            "$out/crt0.pi32v2.o $out/fm1_vec.pi32v2.o $out/fm1_isr.pi32v2.o $out/probe.pi32v2.o" \
+            "-o $out/s760-g2-diagnostic.elf" > "$out/link-command.txt"
+
+          "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -nostdlib \
+            -Wl,--gc-sections -Wl,-e,_start -Wl,-T,"$DINGHY_ROOT/app.ld" \
+            -Wl,-Map,"$out/s760-g2-diagnostic.map" \
+            "$out/crt0.pi32v2.o" "$out/fm1_vec.pi32v2.o" \
+            "$out/fm1_isr.pi32v2.o" "$out/probe.pi32v2.o" \
+            -o "$out/s760-g2-diagnostic.elf"
+
+          "$PI32V2_BIN/llvm-nm" -u "$out/s760-g2-diagnostic.elf" > "$out/linked-undefined-symbols.txt"
+          test ! -s "$out/linked-undefined-symbols.txt"
+          "$PI32V2_BIN/llvm-nm" -S --size-sort "$out/s760-g2-diagnostic.elf" > "$out/linked-symbol-sizes.txt"
+          "$PI32V2_BIN/pi32v2-objdump" -h "$out/s760-g2-diagnostic.elf" > "$out/linked-sections.txt"
+          "$PI32V2_BIN/pi32v2-objdump" -dr "$out/s760-g2-diagnostic.elf" > "$out/linked-disassembly.txt"
+          "$PI32V2_BIN/llvm-size" -A "$out/s760-g2-diagnostic.elf" > "$out/linked-size.txt"
+          test -s "$out/s760-g2-diagnostic.map"
+          test -s "$out/linked-disassembly.txt"
+          echo "Compile/link evidence only. The ELF is not executed or flashed."
+
+      - name: Record artifact checksums
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/g2-diagnostic"
+          if test -d "$out"; then
+            find "$out" -type f ! -name artifact-sha256.txt -print0 | sort -z | xargs -0 -r sha256sum > "$out/artifact-sha256.txt"
+          fi
+
+      - name: Upload isolated diagnostic evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: s760-g2-isolated-pi32v2-diagnostic-link
+          path: ${{ runner.temp }}/g2-diagnostic/
+          if-no-files-found: warn
+          retention-days: 14
