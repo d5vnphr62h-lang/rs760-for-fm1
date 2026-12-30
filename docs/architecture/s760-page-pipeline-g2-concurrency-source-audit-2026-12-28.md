@@ -231,3 +231,36 @@ The startup sequence is now source-observed for the pinned Dinghy revision. It d
 | Storage resolver, physical mapping and page-read latency | Not implemented / pending |
 
 No G2 objects, producer calls, readiness checks, or platform startup changes were added to `s760_fm1_app.c` or the pinned platform. The audio path remains intentionally disconnected.
+
+
+## 12. Exact-head PI32v2 disassembly and ABI review — 30 Dec 2026
+
+The G2 target workflow was rerun on exact PR head `23ca1c0ad2c4baa2199499f1731511fcbe15bacd` (workflow run [#18](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52801461487), success). Its artifact `s760-g2-pi32v2-compile-evidence` (artifact ID `18260289914`) was downloaded and independently SHA-256 checked against the GitHub artifact digest:
+
+`7eb349097f92a92f1bdd5d2396297d77d7e0bfcc55398db33c0e7391d3e0f03d`
+
+The archived PI32v2 disassembly was inspected directly. The following code-generation facts were confirmed:
+
+- Queue `head` and `tail` are byte loads/stores at structure offsets 192 and 193. Queue entry fields are stored before the byte-width `head` publication store.
+- Queue `overflow_count` is word-aligned at offset 196; its increment and getter use word operations. It remains diagnostic only.
+- Cache `pin_count` is word-aligned at slot offset 28. The slot stride is 1,060 bytes, divisible by four. `pin()` and `unpin()` use word loads and word memory increment/decrement operations for the count.
+- Cache slot state is accessed with byte-width operations.
+- The readiness gate is accessed using a byte load in `s760_page_pipeline_ready_isr()` and a byte store in `s760_page_pipeline_publish_ready()`. The compiler barriers are ordering constraints and do not appear as runtime instructions in this disassembly.
+- The target cache mutators contain the expected `cli` entry and `csync; sti` exit instructions. This is emitted-code evidence for the pinned toolchain, not proof of interrupt-controller masking at runtime.
+
+The exact-head target ABI probe reports:
+
+| Object type | PI32v2 size |
+|---|---:|
+| Request queue | 200 bytes |
+| Page cache | 8,488 bytes |
+| Sample directory | 16,392 bytes |
+| Consumer workspace | 1,024 bytes |
+| Readiness gate | 1 byte |
+| **Combined type-size total** | **26,105 bytes** |
+
+The 26,105-byte total is a sum of object type sizes, not a linker map or a claim that these instances have been allocated in the application. It excludes application state, stack, platform runtime, and any future voice/PCM state.
+
+The object undefined-symbol checks found no unexpected compiler runtime helpers in the queue, cache, directory, or readiness objects. The consumer object's four undefined symbols are the expected calls to queue drain and cache reserve/complete/fail; they are not compiler helper dependencies.
+
+**Evidence boundary:** this confirms instruction selection, field offsets, alignment, and type sizes for the pinned PI32v2 compiler/toolchain at this exact source head. It does not prove that byte or word operations are indivisible on the target memory system, that `cli` suppresses the relevant ALNK0 interrupt at the required priority, or that nested/competing ISR access is impossible. Target runtime atomicity, interrupt priority and timing remain open. No G2 object has been instantiated in `s760_fm1_app.c`; the audio callback remains disconnected.
