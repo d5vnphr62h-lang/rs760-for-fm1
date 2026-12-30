@@ -18,6 +18,7 @@ on:
       - "tests/s760_page_request_queue_preemption_test.c"
       - "tests/s760_sample_page_request_consumer_test.c"
       - "tests/s760_page_pipeline_ready_test.c"
+      - "tests/s760_sample_page_cache_irq_test.c"
       - "validation/s760_page_request_pipeline_extended_test.c"
 
 permissions:
