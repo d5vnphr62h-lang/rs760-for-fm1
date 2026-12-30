@@ -199,6 +199,35 @@ static void test_pin_count_overflow(void)
     assert(cache.slots[slot].pin_count == UINT32_MAX);
 }
 
+
+static void test_stale_unpin_after_same_slot_recycling(void)
+{
+    s760_page_cache_t cache;
+    uint8_t a[2] = {0xA1u, 0xA2u}, b[2] = {0xB1u, 0xB2u};
+    uint8_t sa, sb; uint32_t ta, tb; int created;
+    s760_page_cache_handle_t old_handle, new_handle;
+    s760_page_cache_init(&cache, 12u);
+    assert(s760_page_cache_reserve(&cache,12u,21u,0u,2u,crc32(a,2u),&sa,&ta,&created)==S760_PAGE_CACHE_OK);
+    assert(created==1);
+    assert(s760_page_cache_complete(&cache,sa,12u,ta,a,2u)==S760_PAGE_CACHE_OK);
+    assert(s760_page_cache_pin(&cache,sa,&old_handle)==S760_PAGE_CACHE_OK);
+    assert(cache.slots[sa].pin_count==1u);
+    assert(s760_page_cache_unpin(&cache,&old_handle)==S760_PAGE_CACHE_OK);
+    assert(cache.slots[sa].pin_count==0u);
+    assert(s760_page_cache_evict(&cache,sa)==S760_PAGE_CACHE_OK);
+    assert(s760_page_cache_reserve(&cache,12u,22u,0u,2u,crc32(b,2u),&sb,&tb,&created)==S760_PAGE_CACHE_OK);
+    assert(created==1 && sb==sa && tb!=ta);
+    assert(s760_page_cache_complete(&cache,sb,12u,tb,b,2u)==S760_PAGE_CACHE_OK);
+    assert(s760_page_cache_pin(&cache,sb,&new_handle)==S760_PAGE_CACHE_OK);
+    assert(cache.slots[sb].pin_count==1u);
+    assert(s760_page_cache_unpin(&cache,&old_handle)==S760_PAGE_CACHE_ERR_STALE);
+    assert(cache.slots[sb].state==S760_PAGE_CACHE_READY);
+    assert(cache.slots[sb].generation==12u && cache.slots[sb].load_token==tb);
+    assert(cache.slots[sb].pin_count==1u);
+    assert(s760_page_cache_unpin(&cache,&new_handle)==S760_PAGE_CACHE_OK);
+    assert(cache.slots[sb].pin_count==0u);
+}
+
 int main(void)
 {
     test_load_publish_and_coalesce();
@@ -208,6 +237,7 @@ int main(void)
     test_generation_barrier_and_old_handles();
     test_unpin_handle_validation();
     test_pin_count_overflow();
+    test_stale_unpin_after_same_slot_recycling();
     puts("S-760 page-cache state-machine tests: PASS");
     return 0;
 }
