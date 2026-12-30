@@ -160,3 +160,21 @@ The source audit narrows the unknowns but does not close them. Required next evi
 5. a complete application ELF/linker map with actual statically allocated instances and live call sites.
 
 No G2 ISR integration was added. The application audio callback remains silent. No firmware flash, merge, physical storage mutation or license change was performed.
+
+
+## 10. PI32v2 toolchain documentation cross-check — version boundary
+
+A secondary review of the public `tidelands/pi32v2-isa` documentation found a useful compiler capability statement: its current `docs/TOOLCHAIN.md` describes `__atomic_*` / `__sync_*` support up to 32 bits and says read-modify-write operations mask interrupts and take the shared core lock. It also describes larger atomic operations as interrupt-masked.
+
+This is **not** accepted as proof for the current G2 objects:
+- the Roland workflow pins PI32v2 LLVM release `pi32v2-23.1.7-2`;
+- the current public TOOLCHAIN.md example refers to `pi32v2-23.1.8-6`;
+- the documentation does not establish that plain volatile byte/word loads/stores are atomic;
+- the G2 sources currently use volatile fields and compiler barriers, not `__atomic_*` operations;
+- compiler documentation is not a silicon-level bus/interrupt test.
+
+It is a candidate route for a future implementation review, not a basis to replace the present target proof gate. If atomic builtins are considered, compile the exact current sources with the exact pinned release, inspect generated code and runtime helpers, and verify worst-case interrupt masking and audio deadline impact. Do not silently add an atomic runtime helper to the ISR path.
+
+Reference: `https://github.com/tidelands/pi32v2-isa/blob/main/docs/TOOLCHAIN.md` (current documentation branch; version differs from the Roland workflow's pinned release).
+
+No source or workflow change was made.
