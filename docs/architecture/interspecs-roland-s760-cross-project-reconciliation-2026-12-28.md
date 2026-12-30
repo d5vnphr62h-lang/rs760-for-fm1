@@ -2,7 +2,7 @@
 
 Date: 2026-12-30  
 Status: **DRAFT / PROJECT-SPECIFIC / DOCUMENTATION ONLY**  
-Active project candidate: [PR #37](https://github.com/d5vnphr62h-lang/rs760-for-fm1/pull/37), branch `docs/s760-page-request-pipeline-contract-2026-12-28`, exact head `f25c43a47ca2cd68dcbd7e212b3f0057fa5de1d9`.
+Active project candidate: [PR #37](https://github.com/d5vnphr62h-lang/rs760-for-fm1/pull/37), branch `docs/s760-page-request-pipeline-contract-2026-12-28`, product-code baseline `f25c43a47ca2cd68dcbd7e212b3f0057fa5de1d9`.
 
 This document records only Roland-specific architecture, evidence and unresolved gates. Reusable cross-project principles are maintained in the [Interspecs reconciliation plan](https://github.com/d5vnphr62h-lang/fm1-interop-specs/blob/docs/fm1-firmware-research-cross-project-2026-12-27/docs/cross-project-reconciliation-plan-2026-12-28.md). This companion note does not define a shared runtime API.
 
@@ -22,9 +22,9 @@ S7DR directory semantics, S7PG payload semantics, page/cache geometry, sample/vo
 
 ## 2. Current PR #37 source and CI identity
 
-PR #37 is open, Draft and unmerged. Its current head is `f25c43a47ca2cd68dcbd7e212b3f0057fa5de1d9`; base is `main`.
+PR #37 is open, Draft and unmerged; base is `main`. The product-code baseline exercised by the latest host runs is `f25c43a47ca2cd68dcbd7e212b3f0057fa5de1d9`. The later changes in this reconciliation are documentation-only and do not alter that tested product code.
 
-Exact-current-head workflow results:
+Exact product-code-baseline workflow results:
 
 | Workflow | Run | Result | Evidence scope |
 |---|---:|---|---|
