@@ -163,6 +163,8 @@ These are emitted-code observations only. They do not prove the indivisibility o
 
 ### 9.4 Revised next gate
 
+A diagnostic-only, non-flashing probe plan is now recorded in [`docs/validation/S760_G2_PI32V2_INTERRUPT_AND_PUBLICATION_PROBE_PLAN.md`](../validation/S760_G2_PI32V2_INTERRUPT_AND_PUBLICATION_PROBE_PLAN.md). It separates CLI/ALNK0 masking, ALNK0/TIMER5 nesting, aligned byte/word stress, readiness-before-access and critical-section timing into independent evidence rows. The plan is design-only; it does not add a probe implementation or authorize target execution.
+
 The source audit narrows the unknowns but does not close them. Required next evidence remains:
 1. authoritative PI32v2/AC791N documentation or a controlled target test for CLI global masking and ICFG priority/preemption;
 2. controlled target validation of aligned byte and word access indivisibility for the exact shared objects;
