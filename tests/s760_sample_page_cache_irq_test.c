@@ -28,6 +28,7 @@ void fm1_irq_on(void)
      * the main-loop critical section re-enables interrupts. */
     if (pending_pin) {
         pending_pin = 0;
+        assert(irq_depth == 0u);
         pending_result = s760_page_cache_pin(
             pending_cache, pending_slot, &pending_handle);
     }
@@ -47,6 +48,23 @@ static uint32_t crc32(const uint8_t *p, size_t n)
 }
 
 static const uint8_t payload[4] = {0x10u, 0x20u, 0x30u, 0x40u};
+
+static unsigned after_copy_hook_calls;
+static s760_page_cache_result_t after_copy_pin_result;
+static s760_page_cache_t *after_copy_cache;
+static uint8_t after_copy_slot;
+void s760_page_cache_test_after_copy(s760_page_cache_t *cache, uint8_t slot)
+{
+    s760_page_cache_handle_t handle;
+    assert(irq_depth==0u);
+    ++after_copy_hook_calls; after_copy_cache=cache; after_copy_slot=slot;
+    assert(cache->slots[slot].state==S760_PAGE_CACHE_LOADING);
+    assert(cache->slots[slot].actual_bytes==0u);
+    assert(cache->slots[slot].payload[0]==payload[0]);
+    assert(cache->slots[slot].payload[3]==payload[3]);
+    after_copy_pin_result=s760_page_cache_pin(cache,slot,&handle);
+}
+
 
 static void schedule_pin(s760_page_cache_t *cache, uint8_t slot)
 {
@@ -71,6 +89,21 @@ static uint8_t make_ready(s760_page_cache_t *cache, uint32_t sample_id)
     return slot;
 }
 
+
+static void test_pending_pin_during_reserve_sees_loading(void)
+{
+    s760_page_cache_t cache; uint8_t slot=S760_PAGE_CACHE_INVALID_SLOT;
+    uint32_t token=0u; int created=0;
+    s760_page_cache_init(&cache,1u); schedule_pin(&cache,0u);
+    assert(s760_page_cache_reserve(&cache,1u,12u,0u,sizeof payload,
+           crc32(payload,sizeof payload),&slot,&token,&created)==S760_PAGE_CACHE_OK);
+    assert(!pending_pin && pending_result==S760_PAGE_CACHE_ERR_STATE);
+    assert(created==1 && slot==0u && token!=0u);
+    assert(cache.slots[slot].state==S760_PAGE_CACHE_LOADING);
+    assert(cache.slots[slot].generation==1u && cache.slots[slot].load_token==token);
+    assert(cache.slots[slot].pin_count==0u);
+}
+
 static void test_pin_before_evict_blocks_eviction(void)
 {
     s760_page_cache_t cache;
@@ -80,6 +113,30 @@ static void test_pin_before_evict_blocks_eviction(void)
     assert(s760_page_cache_evict(&cache, slot) == S760_PAGE_CACHE_ERR_PINNED);
     assert(s760_page_cache_unpin(&cache, &handle) == S760_PAGE_CACHE_OK);
     assert(s760_page_cache_evict(&cache, slot) == S760_PAGE_CACHE_OK);
+}
+
+
+static void test_pin_during_complete_copy_window_sees_loading(void)
+{
+    s760_page_cache_t cache; uint8_t slot; uint32_t token; int created;
+    s760_page_cache_handle_t handle;
+    s760_page_cache_init(&cache,1u);
+    assert(s760_page_cache_reserve(&cache,1u,13u,0u,sizeof payload,
+           crc32(payload,sizeof payload),&slot,&token,&created)==S760_PAGE_CACHE_OK);
+    assert(created==1);
+    after_copy_hook_calls=0u; after_copy_pin_result=S760_PAGE_CACHE_OK;
+    after_copy_cache=NULL; after_copy_slot=S760_PAGE_CACHE_INVALID_SLOT;
+    assert(s760_page_cache_complete(&cache,slot,1u,token,payload,sizeof payload)==S760_PAGE_CACHE_OK);
+    assert(after_copy_hook_calls==1u && after_copy_cache==&cache && after_copy_slot==slot);
+    assert(after_copy_pin_result==S760_PAGE_CACHE_ERR_STATE);
+    assert(cache.slots[slot].state==S760_PAGE_CACHE_READY);
+    assert(cache.slots[slot].generation==1u && cache.slots[slot].load_token==token);
+    assert(cache.slots[slot].actual_bytes==sizeof payload && cache.slots[slot].pin_count==0u);
+    assert(cache.slots[slot].payload[0]==payload[0] && cache.slots[slot].payload[3]==payload[3]);
+    assert(s760_page_cache_pin(&cache,slot,&handle)==S760_PAGE_CACHE_OK);
+    assert(cache.slots[slot].pin_count==1u);
+    assert(s760_page_cache_unpin(&cache,&handle)==S760_PAGE_CACHE_OK);
+    assert(cache.slots[slot].pin_count==0u);
 }
 
 static void test_pending_pin_after_evict_cannot_pin_cleared_slot(void)
@@ -143,6 +200,8 @@ static void test_existing_pin_blocks_generation_switch(void)
 
 int main(void)
 {
+    test_pending_pin_during_reserve_sees_loading();
+    test_pin_during_complete_copy_window_sees_loading();
     test_pin_before_evict_blocks_eviction();
     test_pending_pin_after_evict_cannot_pin_cleared_slot();
     test_pending_pin_after_generation_switch_sees_empty_slot();
