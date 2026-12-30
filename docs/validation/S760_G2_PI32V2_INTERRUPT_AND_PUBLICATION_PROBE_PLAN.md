@@ -20,11 +20,11 @@ The following source files were fetched directly from Dinghy revision `14cda7a85
 | `firmware/hal/fm1_audio.h` | `02e2cc32dd1cd9f00aad1e92fc87cb45771bc40a` | ALNK0 uses a double-buffered DMA audio path; the free-half/ack sequence is peripheral-specific |
 | `firmware/hal/fm1_timer.h` | `c20e10fee980481b6292782e755f95ddcee40e10` | TIMER5 is a 10 kHz system tick and its handler must acknowledge the source |
 | `firmware/hal/fm1_time.h` | `d62920d5a72ed30e4876ea39af87db0a86ce98aa` | TIMER4 is a free-running 24 MHz counter with no interrupt; unsigned counter differences are the intended timing method |
-| `firmware/src/platform.c` | `dbd8b685ab01dc92ef6571293851ec9c42795677` | Audio half size is 256 stereo frames; ALNK0 is configured with priority argument 3, TIMER5 with argument 4; global IRQ enable precedes `app_main()` |
+| `firmware/src/platform.c` | `dbd8b685ab01dc92ef6571293851ec9c42795677` | Audio half size is 256 stereo frames; ALNK0 is configured with priority argument 3, TIMER5 with argument 4; source comment says TIMER5 nests during audio rendering; global IRQ enable precedes `app_main()` |
 
-At 44.1 kHz, one 256-frame half is approximately 5.805 ms. TIMER5's 10 kHz interrupt is a system service source, not a suitable probe stopwatch. Use TIMER4 snapshots for elapsed-time measurements. Masking TIMER5 can delay/coalesce system ticks and perturb the very system being measured.
+At 44.1 kHz, one 256-frame half is approximately 5.805 ms. TIMER5's 10 kHz interrupt is a system service source, not a suitable probe stopwatch. Use TIMER4 snapshots for elapsed-time measurements. The pinned platform source comment explicitly says TIMER5 outranks and nests during audio rendering; the handler sets/uses `in_audio`, acknowledges TIMER5, samples TIMER4, advances the millisecond accumulator from elapsed TIMER4 ticks, and maintains a separate modulo-10 subcounter for USB/UART scheduling. Thus a delayed TIMER5 invocation can catch up elapsed milliseconds but may still perturb scan and USB/UART cadence. The priority/nesting comment is source intent, not a substitute for target observation.
 
-The absence of `sti` in the Dinghy ISR wrapper means the probe must not assume nested interrupt preemption. The priority arguments are configuration inputs; they do not prove that a second handler can enter while the first is active. IRQ-2 must observe actual entry/exit ordering and remain INCONCLUSIVE if the required source overlap was not achieved.
+The Dinghy ISR wrapper contains no explicit `sti`, while the platform source explicitly describes TIMER5 as nesting during audio rendering. Do not resolve that apparent tension by inference: verify the controller's entry-gate semantics and observe actual entry/exit ordering. The priority arguments and source comment express intended behaviour, not measured behaviour. IRQ-2 must remain INCONCLUSIVE if the required source overlap was not achieved.
 
 
 ## 1. Questions the probe must answer
