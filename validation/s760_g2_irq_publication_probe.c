@@ -18,6 +18,9 @@
 #define PROBE_HOLD_ALNK_TICKS    7200u /* 300 us */
 #define PROBE_HOLD_TIMER_TICKS 168000u /* 7 ms; intentionally diagnostic */
 
+extern void isr_alnk0(void);
+extern void isr_timer5(void);
+
 static int32_t probe_audio_buffer[2u * PROBE_AUDIO_HALF_WORDS]
     __attribute__((aligned(4)));
 
@@ -148,8 +151,8 @@ static void probe_app_main(void)
     while ((uint32_t)(fm1_ticks() - start) < PROBE_MASK_TICKS)
         ;
     probe_mask_elapsed_ticks = fm1_ticks() - start;
-    probe_alnk_pending_at_unmask = probe_alnk_entries - alnk_before;
     fm1_irq_on();
+    probe_alnk_pending_at_unmask = probe_alnk_entries - alnk_before;
 
     /* IRQ-2A: hold ALNK0 long enough to make TIMER5 pending. */
     probe_hold_alnk_once = 1u;
