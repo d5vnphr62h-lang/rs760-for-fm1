@@ -66,17 +66,20 @@ static void probe_spin_ticks(uint32_t ticks)
 
 void fm1_alnk0_irq(void)
 {
-    uint32_t start = fm1_ticks();
+    uint32_t start;
     uint8_t pending;
 
-    /* Gate is deliberately the first probe-state access in this ISR. */
+    /* Mark C-handler entry before any other handler bookkeeping. */
+    probe_in_alnk = 1u;
+    start = fm1_ticks();
+
+    /* Gate is deliberately the first readiness-state access in this ISR. */
     if (!probe_ready)
         probe_early_alnk_entries++;
 
     if (probe_in_timer)
         probe_alnk_nested_in_timer++;
 
-    probe_in_alnk = 1u;
     probe_alnk_entries++;
     probe_shared8 = (uint8_t)probe_alnk_entries;
     probe_shared32 = 0xA5000000u | (probe_alnk_entries & 0x00FFFFFFu);
@@ -114,13 +117,15 @@ void fm1_alnk0_irq(void)
 
 void fm1_timer5_irq(void)
 {
-    uint32_t start = fm1_ticks();
+    uint32_t start;
 
+    /* Mark C-handler entry before acknowledging or sampling shared state. */
+    probe_in_timer = 1u;
+    start = fm1_ticks();
     fm1_timer5_ack();
     if (probe_in_alnk)
         probe_timer_nested_in_alnk++;
 
-    probe_in_timer = 1u;
     probe_timer_entries++;
     probe_shared8 = (uint8_t)probe_timer_entries;
     probe_shared32 = 0x5A000000u | (probe_timer_entries & 0x00FFFFFFu);
