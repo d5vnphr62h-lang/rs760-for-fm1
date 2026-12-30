@@ -264,3 +264,43 @@ The 26,105-byte total is a sum of object type sizes, not a linker map or a claim
 The object undefined-symbol checks found no unexpected compiler runtime helpers in the queue, cache, directory, or readiness objects. The consumer object's four undefined symbols are the expected calls to queue drain and cache reserve/complete/fail; they are not compiler helper dependencies.
 
 **Evidence boundary:** this confirms instruction selection, field offsets, alignment, and type sizes for the pinned PI32v2 compiler/toolchain at this exact source head. It does not prove that byte or word operations are indivisible on the target memory system, that `cli` suppresses the relevant ALNK0 interrupt at the required priority, or that nested/competing ISR access is impossible. Target runtime atomicity, interrupt priority and timing remain open. No G2 object has been instantiated in `s760_fm1_app.c`; the audio callback remains disconnected.
+
+
+## 13. Cache interleaving gap closure C1/C2/C5 — 30 Dec 2026
+
+The cache test suite was extended on exact branch HEAD `c54a093ffdb1253fca17828b31b26fd35e3a82c5`.
+
+### C1 — ISR pin attempt during reserve
+
+The fake IRQ adapter schedules a pending ISR pin for slot zero before `reserve()`. The callback is dispatched only after the reserve critical section unlocks and the fake interrupt depth returns to zero. The test verifies that pin returns `S760_PAGE_CACHE_ERR_STATE`, the slot is `LOADING`, generation and load token match the reservation, and `pin_count` remains zero.
+
+### C2 — ISR pin attempt in the payload-copy / READY-publication window
+
+A compile-time-only seam, enabled solely by `S760_PAGE_CACHE_TEST_HOOK`, calls the test callback after the payload copy and compiler barrier but before `complete()` enters its final IRQ-masked publication section. The callback verifies that the bytes have been copied while the slot is still `LOADING`, then calls `pin()` and expects `S760_PAGE_CACHE_ERR_STATE`. Completion subsequently publishes `READY`; a normal pin then succeeds and can be unpinned.
+
+The hook is not compiled into production builds unless the explicit test macro is defined. The test demonstrates the state-machine behaviour at this deterministic host checkpoint; it is not a real PI32v2 interrupt-preemption test.
+
+### C5 — stale unpin after same-slot recycling
+
+The state-machine test now:
+1. loads and pins page A in slot S;
+2. unpins and evicts A;
+3. reserves and completes page B in the same physical slot S;
+4. pins B;
+5. attempts to unpin A's old handle.
+
+The old handle returns `S760_PAGE_CACHE_ERR_STALE`; B remains READY with its new token and `pin_count == 1`. Unpinning B's current handle then succeeds and returns the count to zero.
+
+### IRQ dispatch guard and CI coverage
+
+The fake IRQ adapter now asserts that a deferred ISR callback is dispatched only when `irq_depth == 0`. The PR path filter includes both `tests/s760_sample_page_cache_test.c` and `tests/s760_sample_page_cache_irq_test.c`. The IRQ test is compiled with `S760_PAGE_CACHE_TEST_HOOK` in both strict C99 and ASan/UBSan phases; the production translation units in the PI32v2 workflow are built without that macro.
+
+Exact-head evidence for `c54a093ffdb1253fca17828b31b26fd35e3a82c5`:
+
+- G2 host push run [#177](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52809400216): **success**; strict C99 and ASan/UBSan, with both cache test executables reporting PASS.
+- G2 host PR run [#178](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52809410464): **success**; strict C99 and ASan/UBSan.
+- G1 parser push run [#122](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52809400163): **success**.
+- G1 parser PR run [#123](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52809410441): **success**.
+- G2 PI32v2 compile/ABI probe run [#21](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52809400160): **success**; pinned toolchain and Dinghy HAL verification, production G2 translation-unit compile, ABI size probe and evidence artifact upload all completed.
+
+**Evidence boundary:** C1, C2 and C5 are now host-tested on the exact commit, in strict C99 and under ASan/UBSan. The PI32v2 run proves target compilation and ABI probe completion for the production configuration without the test hook. None of these results proves physical interrupt masking, target memory atomicity, ALNK0 priority behaviour, or actual hardware ISR timing. The app remains disconnected from G2 and no firmware integration or flash validation is implied.
