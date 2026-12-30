@@ -17,6 +17,8 @@
 #define PROBE_MASK_TICKS       160000u /* 6.67 ms; intentionally diagnostic */
 #define PROBE_HOLD_ALNK_TICKS    7200u /* 300 us */
 #define PROBE_HOLD_TIMER_TICKS 168000u /* 7 ms; intentionally diagnostic */
+#define PROBE_UNMASK_WAIT_TICKS  24000u /* 1 ms */
+#define PROBE_MEM_STRESS_ITERS  200000u
 
 extern void isr_alnk0(void);
 extern void isr_timer5(void);
@@ -35,6 +37,8 @@ static volatile uint8_t probe_hold_alnk_once;
 static volatile uint8_t probe_hold_timer_once;
 static volatile uint8_t probe_shared8;
 static volatile uint32_t probe_shared32 __attribute__((aligned(4)));
+static volatile uint8_t probe_main_to_isr8;
+static volatile uint32_t probe_main_to_isr32 __attribute__((aligned(4)));
 
 static volatile uint32_t probe_alnk_entries;
 static volatile uint32_t probe_timer_entries;
@@ -47,6 +51,10 @@ static volatile uint32_t probe_max_alnk_ticks;
 static volatile uint32_t probe_max_timer_ticks;
 static volatile uint32_t probe_shared8_observed;
 static volatile uint32_t probe_shared32_observed;
+static volatile uint32_t probe_invalid8;
+static volatile uint32_t probe_invalid32;
+static volatile uint32_t probe_mem_stress_samples;
+static volatile uint32_t probe_mem_stress_completed;
 static volatile uint32_t probe_done;
 
 static void probe_spin_ticks(uint32_t ticks)
@@ -72,6 +80,13 @@ void fm1_alnk0_irq(void)
     probe_alnk_entries++;
     probe_shared8 = (uint8_t)probe_alnk_entries;
     probe_shared32 = 0xA5000000u | (probe_alnk_entries & 0x00FFFFFFu);
+    {
+        uint8_t v8 = probe_main_to_isr8;
+        uint32_t v32 = probe_main_to_isr32;
+        if (v8 != 0x55u && v8 != 0xAAu) probe_invalid8++;
+        if (v32 != 0xAAAAAAAAu && v32 != 0x55555555u) probe_invalid32++;
+        probe_mem_stress_samples++;
+    }
 
     pending = fm1_audio_pending();
     fm1_audio_ack_aux(pending);
@@ -109,6 +124,13 @@ void fm1_timer5_irq(void)
     probe_timer_entries++;
     probe_shared8 = (uint8_t)probe_timer_entries;
     probe_shared32 = 0x5A000000u | (probe_timer_entries & 0x00FFFFFFu);
+    {
+        uint8_t v8 = probe_main_to_isr8;
+        uint32_t v32 = probe_main_to_isr32;
+        if (v8 != 0x55u && v8 != 0xAAu) probe_invalid8++;
+        if (v32 != 0xAAAAAAAAu && v32 != 0x55555555u) probe_invalid32++;
+        probe_mem_stress_samples++;
+    }
 
     if (probe_hold_timer_once) {
         probe_hold_timer_once = 0u;
@@ -152,6 +174,10 @@ static void probe_app_main(void)
         ;
     probe_mask_elapsed_ticks = fm1_ticks() - start;
     fm1_irq_on();
+    start = fm1_ticks();
+    while (probe_alnk_entries == alnk_before &&
+           (uint32_t)(fm1_ticks() - start) < PROBE_UNMASK_WAIT_TICKS)
+        ;
     probe_alnk_pending_at_unmask = probe_alnk_entries - alnk_before;
 
     /* IRQ-2A: hold ALNK0 long enough to make TIMER5 pending. */
@@ -165,10 +191,26 @@ static void probe_app_main(void)
         ;
 
     /*
-     * MEM-1: capture the naturally aligned volatile objects written from the
-     * interrupt handlers. Disassembly is part of the evidence; this snapshot
-     * alone is not an atomicity proof.
+     * MEM-1: interrupt handlers sample main-loop-owned aligned byte/word
+     * objects while this bounded loop alternates two legal signatures.
+     * Invalid/torn values are counted. The reverse-direction ISR-to-main
+     * snapshot and emitted assembly are retained separately.
      */
+    probe_main_to_isr8 = 0x55u;
+    probe_main_to_isr32 = 0xAAAAAAAAu;
+    {
+        uint32_t i;
+        for (i = 0; i < PROBE_MEM_STRESS_ITERS; ++i) {
+            if (i & 1u) {
+                probe_main_to_isr8 = 0xAAu;
+                probe_main_to_isr32 = 0x55555555u;
+            } else {
+                probe_main_to_isr8 = 0x55u;
+                probe_main_to_isr32 = 0xAAAAAAAAu;
+            }
+        }
+    }
+    probe_mem_stress_completed = 1u;
     probe_shared8_observed = probe_shared8;
     probe_shared32_observed = probe_shared32;
     probe_done = 1u;
