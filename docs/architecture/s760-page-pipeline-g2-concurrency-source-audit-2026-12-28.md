@@ -177,3 +177,57 @@ Exact-head host evidence:
 
 These tests establish deterministic algorithmic behaviour at the three modeled queue checkpoints. They do **not** prove actual target interrupt preemption, PI32v2 memory atomicity, interrupt priority behaviour, or cache pin/evict interleavings. The queue's one-producer/one-consumer ownership contract remains mandatory. The cache concurrency and actual firmware startup/ISR gates remain open.
 
+
+
+## 11. Cache ISR interleaving model and pinned platform startup audit — 30 Dec 2026
+
+### 11.1 Cache test harness
+
+The target IRQ host test was extended to model one pending audio ISR that becomes runnable immediately after the fake main-loop critical section executes its unlock operation. The fake HAL keeps an interrupt-depth flag; a scheduled ISR callback is deferred while depth is one and dispatched only after the unlock returns depth to zero.
+
+The new cases cover:
+
+- **Pin before eviction:** an already-pinned READY slot causes eviction to return `S760_PAGE_CACHE_ERR_PINNED`.
+- **Pending pin during eviction:** the main loop clears a READY slot while interrupts are masked; the pending ISR runs after unlock and sees EMPTY, returning `S760_PAGE_CACHE_ERR_STATE`.
+- **Pending pin during generation activation:** old-generation READY data is invalidated under the lock; the pending ISR runs after unlock and sees EMPTY.
+- **Pending pin after READY publication:** completion copies and validates payload, publishes READY while masked, then unlocks; the pending ISR runs and successfully pins the fully copied payload.
+- **Pin before generation activation:** a live pin causes generation activation to return BUSY; after unpin, activation succeeds.
+
+Exact-head host evidence:
+- Commit: `7399c5e29874eaa9634dab4409a2ab6f7134d474`.
+- G2 host run [#161](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52769934825): **success**, strict C99 and ASan/UBSan, including the expanded cache interleaving test.
+- G1 parser run [#106](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52769934841): **success** on the same exact HEAD.
+
+This host harness verifies the intended serialized outcomes when an interrupt is pending across a critical section. It does not execute PI32v2 interrupt instructions, prove that CLI actually masks the ALNK0 interrupt at the required priority, or prove target bus/atomicity semantics. The production lock precondition remains unchanged: main-loop-only, global interrupts enabled on entry, non-nested; pin/unpin are the only ISR-side cache calls.
+
+### 11.2 Pinned Dinghy platform startup and audio ISR call path
+
+Inspected the pinned base firmware source at `zvenson/dinghy@14cda7a85d867d9fce7fdc1359b811866cad360e`, the revision used by the G2 target compile workflow:
+
+- `firmware/crt0.S` enters `fm1_cstart()` with `cli` executed before the C startup call.
+- `firmware/src/platform.c:458-462` calls `fm1_irq_init()`, clears `.bss` and the pool, then copies initialized data/runtime sections.
+- `firmware/src/platform.c:483-490` initializes ALNK0 with the `isr_alnk0` wrapper, starts USB and TIMER5, and only then calls `fm1_irq_enable_all()`.
+- `firmware/src/platform.c:491` calls `app_main()` **after global interrupts are enabled**.
+- `firmware/hal/fm1_audio.h:71-74` attaches the ALNK0 IRQ wrapper during audio initialization.
+- `firmware/hal/fm1_isr.S` defines `isr_alnk0` as an assembly wrapper that saves context, calls `fm1_alnk0_irq`, restores context, executes `csync`, and returns with `rti`.
+- `firmware/src/platform.c:366-388` implements `fm1_alnk0_irq()`. It sets `in_audio`, reads/acknowledges ALNK0 status, clears the free half-buffer, and calls `app_audio(o, HALF_FRAMES)` at line 378.
+
+**Startup implication:** `app_main()` is not guaranteed to initialize G2 before the first audio ISR can run. Any future G2 objects initialized from `app_main()` therefore require a statically allocated, zero-initialized readiness gate. The ISR-side callback must check that gate before any queue, cache, directory, workspace, or other G2 object access. Main-loop initialization must finish all objects and validate the directory before the one-shot ready publication. The existing gate implementation is designed for this fail-closed startup sequence, but it is not currently wired into the application callback.
+
+**Current application isolation:** `firmware/fm1/s760_fm1_app.c` still has a silent `app_audio()` callback and no G2 includes, object instances, initialization or calls. It is an app-layer source file; the selected base firmware supplies the platform translation unit and startup. No G2 startup integration exists in the current branch. This source audit does not infer a complete firmware image or linker integration from the app-layer file.
+
+The startup sequence is now source-observed for the pinned Dinghy revision. It does not establish that the same call path applies to any different Felucca/Dinghy revision or a future platform integration. Any integration PR must pin the exact base-firmware revision and re-audit the call path.
+
+### 11.3 Remaining gates
+
+| Gate | Status after this update |
+|---|---|
+| Queue checkpoint algorithmic interleavings | Host-tested at exact HEAD |
+| Cache pin/evict/generation/publication modeled interleavings | Host-tested at exact HEAD |
+| Production CLI/CSYNC/STI behaviour on PI32v2 | Source/disassembly evidence only; target runtime pending |
+| Actual application startup ordering | Source-observed for pinned Dinghy revision; G2 is not integrated |
+| Readiness gate wired as first G2 callback operation | Not implemented |
+| Actual ALNK0 ISR interleaving and timing | Hardware/target test pending |
+| Storage resolver, physical mapping and page-read latency | Not implemented / pending |
+
+No G2 objects, producer calls, readiness checks, or platform startup changes were added to `s760_fm1_app.c` or the pinned platform. The audio path remains intentionally disconnected.
