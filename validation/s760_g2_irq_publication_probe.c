@@ -43,8 +43,8 @@ static volatile uint32_t probe_main_to_isr32 __attribute__((aligned(4)));
 static volatile uint32_t probe_alnk_entries;
 static volatile uint32_t probe_timer_entries;
 static volatile uint32_t probe_early_alnk_entries;
-static volatile uint32_t probe_alnk_nested_in_timer;
-static volatile uint32_t probe_timer_nested_in_alnk;
+static volatile uint32_t probe_alnk_cbody_overlap;
+static volatile uint32_t probe_timer_cbody_overlap;
 static volatile uint32_t probe_alnk_pending_at_unmask;
 static volatile uint32_t probe_mask_elapsed_ticks;
 static volatile uint32_t probe_max_alnk_ticks;
@@ -78,7 +78,7 @@ void fm1_alnk0_irq(void)
         probe_early_alnk_entries++;
 
     if (probe_in_timer)
-        probe_alnk_nested_in_timer++;
+        probe_alnk_cbody_overlap++;
 
     probe_alnk_entries++;
     probe_shared8 = (uint8_t)probe_alnk_entries;
@@ -124,7 +124,7 @@ void fm1_timer5_irq(void)
     start = fm1_ticks();
     fm1_timer5_ack();
     if (probe_in_alnk)
-        probe_timer_nested_in_alnk++;
+        probe_timer_cbody_overlap++;
 
     probe_timer_entries++;
     probe_shared8 = (uint8_t)probe_timer_entries;
