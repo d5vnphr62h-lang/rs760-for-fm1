@@ -2,7 +2,7 @@
 
 Date: 2026-12-30  
 Status: **DRAFT / PROJECT-SPECIFIC / DOCUMENTATION ONLY**  
-Active project candidate: [PR #37](https://github.com/d5vnphr62h-lang/rs760-for-fm1/pull/37), branch `docs/s760-page-request-pipeline-contract-2026-12-28`, exact head `f0e5f8c613ffe161486fe0c4832377d719447ce7`.
+Active project candidate: [PR #37](https://github.com/d5vnphr62h-lang/rs760-for-fm1/pull/37), branch `docs/s760-page-request-pipeline-contract-2026-12-28`, exact head `f25c43a47ca2cd68dcbd7e212b3f0057fa5de1d9`.
 
 This document records only Roland-specific architecture, evidence and unresolved gates. Reusable cross-project principles are maintained in the [Interspecs reconciliation plan](https://github.com/d5vnphr62h-lang/fm1-interop-specs/blob/docs/fm1-firmware-research-cross-project-2026-12-27/docs/cross-project-reconciliation-plan-2026-12-28.md). This companion note does not define a shared runtime API.
 
@@ -22,19 +22,20 @@ S7DR directory semantics, S7PG payload semantics, page/cache geometry, sample/vo
 
 ## 2. Current PR #37 source and CI identity
 
-PR #37 is open, Draft and unmerged. Its current head is `f0e5f8c613ffe161486fe0c4832377d719447ce7`; base is `main`. The current branch contains the queue, consumer, cache, directory and readiness-gate modules listed in the PR changed-file inventory. Earlier source-tree-gap notes in this file's history referred to older heads and are superseded by this exact-head snapshot.
+PR #37 is open, Draft and unmerged. Its current head is `f25c43a47ca2cd68dcbd7e212b3f0057fa5de1d9`; base is `main`.
 
-Exact-head workflow results:
+Exact-current-head workflow results:
 
 | Workflow | Run | Result | Evidence scope |
 |---|---:|---|---|
-| Page pipeline host tests, push | 168 / 52802565472 | PASS | Host tests on exact PR head |
-| Page pipeline host tests, PR | 169 / 52802575649 | PASS | Host tests on exact PR head |
-| G2 PI32v2 compile and size probe, push | 19 / 52802565513 | PASS | Target compilation, emitted-object inspection and ABI type sizes |
-| G1 S7DR parser tests, push | 113 / 52802565452 | PASS | Host parser tests on exact PR head |
-| G1 S7DR parser tests, PR | 114 / 52802575497 | PASS | Host parser tests on exact PR head |
+| Page pipeline host tests, PR | 184 / 52809787322 | PASS | Exact PR head; strict C99 plus ASan/UBSan queue, cache, readiness, consumer and directory tests |
+| G1 S7DR parser tests, PR | 129 / 52809787263 | PASS | Exact PR head; strict C99 parser tests plus ASan/UBSan |
+| Page pipeline host tests, push | 183 / 52809776754 | PASS | Exact pushed head; host validation |
+| G1 S7DR parser tests, push | 128 / 52809776758 | PASS | Exact pushed head; parser validation |
 
-Historical PI32v2 link run #304 is tied to source commit `a5cd4a67a901b884a444a4987e9e725ccf9b7b80`, not the current PR #37 head. It is not current-head application-link evidence. The exact-head G2 run #19 is a compile/size probe; it must not be described as a full application link or live runtime proof.
+The G2 PI32v2 compile/size probe run #19 (`52802565513`) belongs to the earlier source head `f0e5f8c613ffe161486fe0c4832377d719447ce7`, not the current documentation-only head. Its artifact is compile/disassembly/ABI-size evidence only; it is not a full application link or live runtime proof. The current head has no new PI32v2 compile, linked application ELF, linker map or target-runtime result.
+
+Historical PI32v2 link run #304 is tied to source commit `a5cd4a67a901b884a444a4987e9e725ccf9b7b80`, not the current PR #37 head. It is not current-head application-link evidence.
 
 ## 3. G2 emitted-code and ABI observations
 
@@ -102,14 +103,24 @@ The pinned Dinghy `st_read()` return convention differs from the consumer's byte
 7. Integrate a stable cache-page view with PCM voice ownership, including release tails and voice stealing, before enabling playback.
 8. Keep physical storage adapter, V16 readback, hardware playback and firmware flash blocked until the relevant owner-approved evidence exists.
 
-## 8. Reconciliation status
+## 8. Roland-specific mapping to shared Interspecs principles
 
-The shared principles—generation-scoped asynchronous validity, publish-after-validation, bounded handoff/backpressure, explicit ownership lifetime, realtime separation and layered evidence—are indexed centrally in Interspecs. This file retains the Roland-specific implementation meaning and open decisions.
+The reusable principles and cross-project boundaries are defined centrally in the [Interspecs reconciliation plan](https://github.com/d5vnphr62h-lang/fm1-interop-specs/blob/d8df4290450e86d51052fd9590f4bda7f2e8740b/docs/cross-project-reconciliation-plan-2026-12-28.md), especially its shared-principles and Roland reconciliation sections. This project-local note does not create a shared queue API, generic synchronization primitive, universal reset policy or cross-project numeric requirement.
 
-This update corrects the older mixed-scope and stale-status sections in the previous version of this document. It does not move or remove any product source, test or firmware file.
+The Roland-specific application of those principles is:
 
-**Governance:** documentation only. No merge, firmware flash, physical storage mutation, license change or application runtime integration is performed or authorized by this note.
+| Shared principle (defined centrally) | Roland-specific meaning retained here |
+|---|---|
+| Generation-scoped asynchronous validity | Sample-directory/page generation; stale S7DR page requests and late consumer completions must not publish into a different media generation |
+| Publish only validated data | S7PG/page payload becomes READY only after exact-length read and integrity validation |
+| Bounded handoff and explicit backpressure | This repository's 16-entry ring has 15 usable entries; max-eight consumer drain; queue-full, cache-full and storage-failure behaviour are recorded in Sections 5 and 6 |
+| Explicit ownership lifetime | Cache-page pins must cover every active/releasing PCM voice reference; the separate G3 contracts define the proposed page-handle lifecycle |
+| Realtime separation | S7DR parsing, storage access, CRC and page loading remain outside the ALNK0 audio ISR |
+| Evidence layers remain distinct | Host tests, PI32v2 object compilation, application link/map, target runtime timing and physical S-760/FM-1 playback are separate gates |
 
+S7DR/S7PG format details, queue/cache capacities, drop/retry/eviction behaviour, Dinghy startup and storage-read conventions, parser performance, page/voice ownership and physical storage gates remain exclusively Roland-specific. The central document indexes the reusable principles; this note records their Roland implementation implications.
+
+This update is a scope reconciliation only. It does not move or remove product source, tests or firmware.
 
 ## 9. Target startup and IRQ-source audit — 2026-12-30
 
