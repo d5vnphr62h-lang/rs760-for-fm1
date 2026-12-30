@@ -202,8 +202,8 @@ The isolated diagnostic source and a dedicated compile/link-only workflow are no
 - `.github/workflows/s760-g2-pi32v2-diagnostic-link.yml`
 - [Compile/link evidence report](S760_G2_PI32V2_DIAGNOSTIC_COMPILE_LINK_REPORT.md)
 
-Exact candidate source commit: `91c7a769286b8b864055b32484e11db558dce300`.
+Exact probe source commit: `eb74b1b33d5badf1568b2e2ba10968a2e37f8087`.
 
-The diagnostic image compiled and linked successfully with pinned PI32v2 toolchain `pi32v2-23.1.7-2` and Dinghy revision `14cda7a85d867d9fce7fdc1359b811866cad360e`. Push and pull-request workflow runs passed. The linked ELF has no undefined symbols; the linker map and disassembly are retained in artifact [18285903505](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52862619631/artifacts/18285903505). The artifact ZIP SHA-256 is `26c550a44fa4b03d98eb52f5ff8fb92b07eb9fe1f214d0513df8a4421d0eb41e`; the ELF SHA-256 is `ada8d178fa33dd581a743d7eba0b87dacfa5c3b8f05b503a9e1d3e7f5c41cac7`.
+The diagnostic image compiled and linked successfully with pinned PI32v2 toolchain `pi32v2-23.1.7-2` and Dinghy revision `14cda7a85d867d9fce7fdc1359b811866cad360e`. Push and pull-request workflow runs passed. The linked ELF has no undefined symbols; the linker map and disassembly are retained in artifact [18286023461](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52862856711/artifacts/18286023461). The artifact ZIP SHA-256 is `27650e3af39026af0a3b28ca9ae61aaa32d1968336c0edd32024f312fc67086d`; the ELF SHA-256 is `e31fd9e368a05792d460c5455b9751079b70314249f3dae5a62d7bcedf1c09a6`. The harness includes a bounded main-loop byte/word signature stress loop sampled by both interrupt handlers; the invalid-value counters are runtime observations and remain uncollected until target execution.
 
 This closes compile/link and static disassembly only. It does not close IRQ-1, IRQ-2, MEM-1, PUB-1 or TIME-1 at runtime. The diagnostic has not been executed, flashed or used with production firmware. Its hardware execution remains a separate owner-authorization gate.
