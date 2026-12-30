@@ -18,6 +18,7 @@ on:
       - "tests/s760_page_request_queue_preemption_test.c"
       - "tests/s760_sample_page_request_consumer_test.c"
       - "tests/s760_page_pipeline_ready_test.c"
+      - "tests/s760_sample_page_cache_test.c"
       - "tests/s760_sample_page_cache_irq_test.c"
       - "validation/s760_page_request_pipeline_extended_test.c"
 
@@ -60,7 +61,7 @@ jobs:
             -o /tmp/s760_sample_page_cache_test
           /tmp/s760_sample_page_cache_test
           cc -std=c99 -Wall -Wextra -Werror -pedantic -O2 \
-            -DS760_PAGE_CACHE_FM1_TARGET -DS760_PAGE_CACHE_IRQ_TEST -Itests/fakes -Ifirmware/common \
+            -DS760_PAGE_CACHE_FM1_TARGET -DS760_PAGE_CACHE_IRQ_TEST -DS760_PAGE_CACHE_TEST_HOOK -Itests/fakes -Ifirmware/common \
             tests/s760_sample_page_cache_irq_test.c firmware/common/s760_sample_page_cache.c \
             -o /tmp/s760_sample_page_cache_irq_test
           /tmp/s760_sample_page_cache_irq_test
@@ -99,7 +100,7 @@ jobs:
           /tmp/consumer_san
           cc $SAN tests/s760_sample_page_cache_test.c firmware/common/s760_sample_page_cache.c -o /tmp/cache_san
           /tmp/cache_san
-          cc $SAN -DS760_PAGE_CACHE_FM1_TARGET -DS760_PAGE_CACHE_IRQ_TEST -Itests/fakes -Ifirmware/common \
+          cc $SAN -DS760_PAGE_CACHE_FM1_TARGET -DS760_PAGE_CACHE_IRQ_TEST -DS760_PAGE_CACHE_TEST_HOOK -Itests/fakes -Ifirmware/common \
             tests/s760_sample_page_cache_irq_test.c firmware/common/s760_sample_page_cache.c -o /tmp/cache_irq_san
           /tmp/cache_irq_san
           cc $SAN tests/s760_page_pipeline_ready_test.c firmware/common/s760_page_pipeline_ready.c -o /tmp/readiness_san
