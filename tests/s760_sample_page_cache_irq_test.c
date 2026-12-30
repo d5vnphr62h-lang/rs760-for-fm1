@@ -3,7 +3,7 @@
 #include <stdint.h>
 #include <stdio.h>
 
-static unsigned lock_calls, unlock_calls, irq_depth, pending_isr, isr_calls;
+static unsigned lock_calls, unlock_calls, irq_depth, pending_isr, isr_calls, arm_isr;
 static s760_page_cache_t *isr_cache;
 static uint8_t isr_slot;
 static s760_page_cache_handle_t isr_handle;
@@ -14,7 +14,7 @@ void fm1_irq_off(void)
     assert(irq_depth == 0u);
     ++lock_calls;
     irq_depth = 1u;
-    pending_isr = 1u; /* ALNK0 becomes pending while CLI is active. */
+    if (arm_isr) pending_isr = 1u; /* ALNK0 becomes pending while CLI is active. */
 }
 
 void fm1_irq_on(void)
@@ -24,6 +24,7 @@ void fm1_irq_on(void)
     irq_depth = 0u; /* CSYNC; STI: delivery is restored before dispatch. */
     if (pending_isr) {
         pending_isr = 0u;
+        arm_isr = 0u;
         ++isr_calls;
         isr_result = s760_page_cache_pin(isr_cache, isr_slot, &isr_handle);
     }
@@ -63,6 +64,7 @@ static void arm_pending_pin(s760_page_cache_t *cache, uint8_t slot)
     isr_slot = slot;
     isr_result = S760_PAGE_CACHE_ERR_ARGUMENT;
     pending_isr = 0u;
+    arm_isr = 1u;
 }
 
 int main(void)
