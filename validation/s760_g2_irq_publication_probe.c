@@ -198,5 +198,7 @@ void fm1_cstart(void)
     fm1_timer5_start(isr_timer5, 4u);
     fm1_irq_enable_all();
 
+    /* Deliberately leave the publication gate closed for one audio-half span. */
+    probe_spin_ticks(PROBE_MASK_TICKS);
     probe_app_main();
 }
