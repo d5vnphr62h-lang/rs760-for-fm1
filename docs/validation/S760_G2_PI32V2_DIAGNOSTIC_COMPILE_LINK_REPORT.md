@@ -2,11 +2,11 @@
 
 **Status:** COMPILE/LINK PASS — STATIC EVIDENCE ONLY. The diagnostic has not been executed on an FM-1.  
 **PR:** [#37](https://github.com/d5vnphr62h-lang/rs760-for-fm1/pull/37), still Draft/open.  
-**Exact source commit:** `91c7a769286b8b864055b32484e11db558dce300`  
+**Exact probe source commit:** `eb74b1b33d5badf1568b2e2ba10968a2e37f8087`  
 **Probe source:** [`validation/s760_g2_irq_publication_probe.c`](../../validation/s760_g2_irq_publication_probe.c)  
 **Workflow:** [S-760 G2 isolated PI32v2 diagnostic link](../../.github/workflows/s760-g2-pi32v2-diagnostic-link.yml)  
-**Workflow run:** [run #3 — success](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52862619631)  
-**Artifact:** [s760-g2-isolated-pi32v2-diagnostic-link](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52862619631/artifacts/18285903505)
+**Workflow runs:** [push run #? — success](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52862849966) · [pull-request run #9 — success](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52862856711)  
+**Artifact:** [s760-g2-isolated-pi32v2-diagnostic-link](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52862856711/artifacts/18286023461)
 
 ## 1. Reproducible build identity
 
@@ -27,16 +27,16 @@ The diagnostic-only ELF linked successfully with an empty undefined-symbol repor
 
 | ELF section | Size | Address |
 |---|---:|---:|
-| `.text` | 2,096 B | `0x02000120` |
+| `.text` | 2,268 B | `0x02000120` |
 | `.ram_text` | 0 B | `0x01C00000` |
 | `.data` | 0 B | `0x01C08000` |
-| `.bss` | 4,164 B | `0x01C08000` |
+| `.bss` | 4,188 B | `0x01C08000` |
 | `.pool` | 0 B | `0x01C20000` |
 | `.noinit` | 64 B | `0x01C7C000` |
 
 The 4,164-byte BSS includes the 4,096-byte two-half diagnostic audio buffer. The 64-byte `.noinit` region is the Dinghy fatal-crash record. This is the diagnostic image's footprint, not the production S-760 application or G2 runtime RAM budget.
 
-The linker map places the aligned 32-bit shared test word at `0x01C08004`; the byte test object is separately byte-addressed. The disassembly shows the tested aligned 32-bit store lowered to one target store instruction and the byte store lowered to a byte-width store instruction. This establishes compiler lowering for this exact build. It does **not** prove physical bus indivisibility, controller ordering, or runtime behaviour under nested interrupts.
+The linker map places the aligned 32-bit shared test word at `0x01C08004`; the byte test object is separately byte-addressed. The disassembly shows the tested aligned 32-bit load/store lowered to single target load/store instructions and the byte load/store lowered to byte-width instructions. The bounded main-loop stress alternates two legal signatures for an aligned byte and word while both interrupt handlers sample them and count any invalid values; the reverse direction also snapshots ISR-written values. This makes the runtime harness useful for detecting torn/invalid observations, but only if actually executed. Static compiler lowering does **not** prove physical bus indivisibility, controller ordering, or runtime behaviour under nested interrupts.
 
 ## 3. Evidence package and checksums
 
@@ -55,7 +55,7 @@ The artifact contains the ELF, linker map, linked section table, symbol sizes, f
 - The diagnostic image links against the pinned Dinghy linker script.
 - The linked ELF has no undefined symbols.
 - The linker map, section report, symbol report and disassembly were generated and retained.
-- Both push and pull-request diagnostic workflow runs passed for this exact source commit. The G1 parser and G2 host-contract push and pull-request runs also passed for this commit.
+- Both push and pull-request diagnostic workflow runs passed for exact probe source commit `eb74b1b33d5badf1568b2e2ba10968a2e37f8087`. The G1 parser and G2 host-contract push and pull-request runs also passed for that same commit.
 
 **Still open pending separately authorized target execution:**
 - IRQ-1: actual ALNK0 deferral and service after `cli` / `csync; sti`.
@@ -64,4 +64,4 @@ The artifact contains the ELF, linker map, linked section table, symbol sizes, f
 - PUB-1: observed early ALNK0 entry while the readiness gate remains closed.
 - TIME-1: measured critical-section duration and audio-service deadline impact.
 
-No target execution, firmware flash, production application link, production G2 integration, storage access, flash write, or audible playback test occurred. The diagnostic source deliberately starts the audio peripheral and enables the two interrupt sources if it is ever executed; therefore the ELF must not be flashed or run until a separate hardware-test authorization, controlled test setup and rollback plan are in place.
+No target execution, firmware flash, production application link, production G2 integration, storage access, flash write, or audible playback test occurred. The diagnostic source deliberately starts the audio peripheral and enables the two interrupt sources if it is ever executed. It keeps the readiness gate closed for one nominal audio-half interval, masks interrupts for a bounded interval, induces bounded ALNK0/TIMER5 overlap windows, and runs a finite byte/word stress loop. Therefore the ELF must not be flashed or run until a separate hardware-test authorization, controlled test setup and rollback plan are in place.
