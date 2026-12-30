@@ -1,6 +1,6 @@
 # S-760 G2 PI32v2 interrupt, access and readiness probe plan
 
-**Status:** DESIGN / TEST PLAN ONLY — not implementation approval.  
+**Status:** DESIGN / TEST PLAN + ISOLATED DIAGNOSTIC SOURCE COMMITTED — compile/link passed; target execution remains unauthorized and unperformed.  
 **Project:** `rs760-for-fm1`  
 **PR:** [#37](https://github.com/d5vnphr62h-lang/rs760-for-fm1/pull/37), Draft/open  
 **Product-code baseline:** `f25c43a47ca2cd68dcbd7e212b3f0057fa5de1d9`  
@@ -192,3 +192,18 @@ This plan does not:
 - authorize firmware flashing, merge, or physical storage mutation.
 
 **Conclusion:** the immediate engineering deliverable is a non-flashing diagnostic target package with inspectable source, ELF, linker map and disassembly. Runtime claims remain blocked until the separately authorized physical target measurements are captured and independently reviewed.
+
+
+## 7. Isolated diagnostic implementation and compile/link result
+
+The isolated diagnostic source and a dedicated compile/link-only workflow are now present:
+
+- `validation/s760_g2_irq_publication_probe.c`
+- `.github/workflows/s760-g2-pi32v2-diagnostic-link.yml`
+- [Compile/link evidence report](S760_G2_PI32V2_DIAGNOSTIC_COMPILE_LINK_REPORT.md)
+
+Exact candidate source commit: `91c7a769286b8b864055b32484e11db558dce300`.
+
+The diagnostic image compiled and linked successfully with pinned PI32v2 toolchain `pi32v2-23.1.7-2` and Dinghy revision `14cda7a85d867d9fce7fdc1359b811866cad360e`. Push and pull-request workflow runs passed. The linked ELF has no undefined symbols; the linker map and disassembly are retained in artifact [18285903505](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52862619631/artifacts/18285903505). The artifact ZIP SHA-256 is `26c550a44fa4b03d98eb52f5ff8fb92b07eb9fe1f214d0513df8a4421d0eb41e`; the ELF SHA-256 is `ada8d178fa33dd581a743d7eba0b87dacfa5c3b8f05b503a9e1d3e7f5c41cac7`.
+
+This closes compile/link and static disassembly only. It does not close IRQ-1, IRQ-2, MEM-1, PUB-1 or TIME-1 at runtime. The diagnostic has not been executed, flashed or used with production firmware. Its hardware execution remains a separate owner-authorization gate.
