@@ -332,6 +332,24 @@ static void test_all_pinned_cache_full_publishes_reverse_failure(void)
             S760_PAGE_CACHE_OK);
 }
 
+static void test_reverse_failure_ring_overflow_is_sticky_and_bounded(void)
+{
+    s760_page_request_t failure;
+    uint32_t i;
+    setup_pages(&(fake_storage_t){0}, 1u);
+    for (i = 0u; i < S760_PAGE_FAILURE_QUEUE_CAPACITY - 1u; ++i)
+        assert(s760_page_failure_publish_main(&queue_state, 1u, 42u, i) == 1);
+    assert(s760_page_failure_publish_main(&queue_state, 1u, 42u, 99u) == 0);
+    assert(s760_page_failure_take_overflow_isr(&queue_state) == 1);
+    assert(s760_page_failure_take_overflow_isr(&queue_state) == 0);
+    for (i = 0u; i < S760_PAGE_FAILURE_QUEUE_CAPACITY - 1u; ++i) {
+        assert(s760_page_failure_pop_isr(&queue_state, &failure) == 1);
+        assert(failure.generation == 1u && failure.sample_id == 42u);
+        assert(failure.page_index == i);
+    }
+    assert(s760_page_failure_pop_isr(&queue_state, &failure) == 0);
+}
+
 int main(void)
 {
     test_consumer_drains_at_most_eight_and_recovers_cache_full();
@@ -342,6 +360,7 @@ int main(void)
     test_terminal_failure_marker_and_fresh_request_recovery();
     test_retry_table_full_publishes_terminal_failure();
     test_all_pinned_cache_full_publishes_reverse_failure();
+    test_reverse_failure_ring_overflow_is_sticky_and_bounded();
     puts("S-760 page request pipeline extended characterization: PASS");
     return 0;
 }
