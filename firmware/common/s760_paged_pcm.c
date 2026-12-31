@@ -553,7 +553,7 @@ int s760_paged_pcm_render(s760_paged_pcm_engine_t *engine,
 {
     uint32_t f, i;
     if (out == NULL || frames > S760_PCM_MAX_RENDER_FRAMES) return -1;
-    memset(out, 0, (size_t)frames * 2u * sizeof *out);
+    zero_bytes(out, (size_t)frames * 2u * sizeof *out);
     if (engine == NULL) return 0;
     retry_queue_full_once_per_render(engine);
     for (f = 0u; f < frames; ++f) {
