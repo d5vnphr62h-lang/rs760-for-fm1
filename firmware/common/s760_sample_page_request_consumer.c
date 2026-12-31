@@ -79,6 +79,23 @@ static void schedule_storage_retry(
     ++stats->retry_table_full;
 }
 
+
+static int retry_is_pending(
+    const s760_page_request_consumer_workspace_t *workspace,
+    const s760_page_request_t *request)
+{
+    uint32_t i;
+    for (i = 0u; i < S760_PAGE_REQUEST_RETRY_CAPACITY; ++i) {
+        const s760_page_request_retry_t *entry = &workspace->retries[i];
+        if (entry->active != 0u &&
+            entry->request.generation == request->generation &&
+            entry->request.sample_id == request->sample_id &&
+            entry->request.page_index == request->page_index)
+            return 1;
+    }
+    return 0;
+}
+
 static void process_one_request(
     const s760_page_request_t *request,
     const s760_sample_directory_t *directory,
@@ -97,6 +114,11 @@ static void process_one_request(
     if (retries_made != 0u) ++stats->storage_retries;
     if (request->generation != cache->active_generation) {
         ++stats->stale_generation;
+        return;
+    }
+    /* Duplicate ISR requests must not bypass an already scheduled backoff. */
+    if (retry_is_pending(workspace, request)) {
+        ++stats->coalesced;
         return;
     }
     sample = find_sample(directory, request->sample_id);
