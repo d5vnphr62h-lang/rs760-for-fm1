@@ -15,7 +15,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: s760-g2-mobile-installer-pages
+  group: s760-alpha-pages
   cancel-in-progress: true
 
 jobs:
@@ -25,14 +25,35 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     steps:
-      - name: Check out installer
+      - name: Check out diagnostic installer source
         uses: actions/checkout@v4
+        with:
+          ref: work/s760-g2-mobile-installer-2026-12-31
+          path: installer-source
+
+      - name: Check out complete S-760 webplayer
+        uses: actions/checkout@v4
+        with:
+          ref: work/s760-virtual-instrument-alpha-0.1
+          path: site
+
+      - name: Add installer below the existing webplayer
+        run: |
+          test -f site/web/index.html
+          test -f site/web/app.js
+          test -f site/web/s760-web-engine.js
+          test -f installer-source/mobile-installer/index.html
+          mkdir -p site/web/diagnostic-installer
+          cp -R installer-source/mobile-installer/. site/web/diagnostic-installer/
+
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
-      - name: Upload static installer
+
+      - name: Upload complete S-760 webplayer and diagnostic installer
         uses: actions/upload-pages-artifact@v3
         with:
-          path: mobile-installer
-      - name: Deploy installer
+          path: site/web
+
+      - name: Deploy combined site
         id: deployment
         uses: actions/deploy-pages@v4
