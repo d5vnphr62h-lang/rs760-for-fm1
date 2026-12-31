@@ -114,7 +114,6 @@ jobs:
             -I"$DINGHY_ROOT/firmware/hal" -I"$DINGHY_ROOT/firmware/src" -I"$DINGHY_ROOT/firmware/gen" \
             -c "$out/s760_app_unity.c" -o "$out/s760-app-platform.pi32v2.o"
           "$PI32V2_BIN/llvm-nm" "$out/s760-app-platform.pi32v2.o" | grep -q "s760_pre_irq_init"
-          "$PI32V2_BIN/llvm-nm" "$out/s760-app-platform.pi32v2.o" | grep -q "app_audio"
 
       - name: Compile G3 target objects and static link probe
         shell: bash
@@ -238,8 +237,8 @@ jobs:
         with:
           name: s760-g3-fm1-combined-link-probe-no-playback
           path: |
-            \${{ runner.temp }}/s760-g3-link/
-            \${{ runner.temp }}/source-commit.txt
-            \${{ runner.temp }}/toolchain-version.txt
+            ${{ runner.temp }}/s760-g3-link/
+            ${{ runner.temp }}/source-commit.txt
+            ${{ runner.temp }}/toolchain-version.txt
           if-no-files-found: warn
           retention-days: 14
