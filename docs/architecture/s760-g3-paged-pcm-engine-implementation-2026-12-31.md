@@ -122,8 +122,9 @@ This is a static design bound, not a measured runtime trace. It leaves no spare 
 1. **Request failure recovery:** a successful queue enqueue remains latched until the page becomes READY. If the consumer later fails the storage read and clears the reservation, the same voice does not autonomously retry. Decide whether to add a bounded retry/backoff policy and how the consumer reports failure/retry eligibility.
 2. **Cache-full policy:** the consumer currently consumes requests when reserve returns FULL. Decide and test a deterministic main-loop eviction/retry policy without evicting pinned pages.
 3. **Target integration:** the isolated G3 object compiles, but it has not been linked into the actual FM-1 application. The readiness gate, static object ownership, ISR call path and directory publication remain unconnected.
-4. **Target runtime:** ISR lookup/pin atomicity, interrupt ordering, voice render WCET, storage latency and main-loop budget remain unverified.
-5. **Application RAM:** the 448-byte G3 engine type must be combined with all actual G2 instances, stacks, audio buffers and other firmware globals in a real linker map.
+4. **Prefetch horizon:** the current renderer requests the adjacent page only when linear interpolation first needs a frame from it (at most one source frame before crossing). This is functionally bounded but is not a credible real-time prefetch horizon until worst-case storage latency and main-loop service time are measured. A configurable lookahead policy is still required.
+5. **Target runtime:** ISR lookup/pin atomicity, interrupt ordering, voice render WCET, storage latency and main-loop budget remain unverified.
+6. **Application RAM:** the 448-byte G3 engine type must be combined with all actual G2 instances, stacks, audio buffers and other firmware globals in a real linker map.
 
 No production app source was modified. No physical storage adapter, flash mapping, audible playback, firmware flash or PR merge was performed.
 
@@ -134,3 +135,13 @@ On candidate SHA `ade1e61ddfd8b90e157edb488c35912794b354fb`, both exact-head wor
 - PI32v2 G3 object compile and ABI size run #13: success.
 
 The host suite now also checks that a final partial-page sample retires immediately after its final output frame, that cross-page interpolation retains both pages until both reads complete, and that release-envelope time continues to elapse during page misses. The existing G1/G2 production source files remain unchanged from the PR #37 baseline.
+
+## 11. Owner decisions required before real-time tuning
+
+The first G3 implementation deliberately does not invent the following policies:
+
+- **Prefetch lead:** current demand is one source frame ahead at the interpolation boundary. A real-time lead should be derived from measured worst-case storage-read plus main-loop service latency, with margin.
+- **Storage failure retry:** the voice's accepted request remains latched until READY. A failed storage read is not automatically retried by that voice.
+- **Cache-full recovery:** G2 consumes a request when reserve returns FULL. No eviction is selected by G3. A safe candidate is a main-loop-only round-robin scan that evicts only unpinned READY slots, then retries reserve once; if all slots are pinned or LOADING, it leaves the request unresolved.
+
+These are deliberately not silently implemented because they affect playback continuity, storage load and page residency. Hardware timing evidence is needed to select the prefetch horizon; retry and eviction semantics need an owner-approved policy.
