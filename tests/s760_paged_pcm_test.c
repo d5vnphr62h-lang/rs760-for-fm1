@@ -395,6 +395,88 @@ static void test_cache_full_notification_applies_voice_cooldown_and_recovers(voi
     assert(engine.voices[0].request_latched == 0u);
     assert(f.cache.slots[slot].state == S760_PAGE_CACHE_READY);
 }
+
+static void test_all_cache_slots_pinned_retry_storm_is_bounded(void)
+{
+    fixture_t f;
+    s760_paged_pcm_engine_t engine;
+    s760_page_cache_handle_t handles[S760_PAGE_CACHE_SLOT_COUNT];
+    s760_page_request_t request;
+    int32_t output[2];
+    uint32_t i;
+    uint32_t cycle;
+    uint32_t requests = 0u;
+
+    fixture_init(&f);
+
+    /* Occupy and pin every cache slot with unrelated READY pages. */
+    for (i = 0u; i < S760_PAGE_CACHE_SLOT_COUNT; ++i) {
+        uint8_t slot;
+        uint32_t token;
+        int created;
+        assert(s760_page_cache_reserve(&f.cache, 7u, 100u + i, 0u,
+            sizeof f.payload0,
+            s760_sample_directory_crc32(f.payload0, sizeof f.payload0),
+            &slot, &token, &created) == S760_PAGE_CACHE_OK);
+        assert(created == 1);
+        assert(s760_page_cache_complete(&f.cache, slot, 7u, token,
+            f.payload0, sizeof f.payload0) == S760_PAGE_CACHE_OK);
+        assert(s760_page_cache_pin(&f.cache, slot, &handles[i]) ==
+               S760_PAGE_CACHE_OK);
+    }
+
+    init_engine(&f, &engine, 48000u);
+    assert(s760_paged_pcm_note_on(&engine, &f.sample, 60u, 127u, 0) == 0);
+    engine.voices[0].phase_q32 = (uint64_t)512u << 32;
+    engine.voices[0].step_q32 = 0u;
+
+    /* With all slots pinned, every consumer reserve fails. Across 100
+     * sustained-full cycles, the voice may retry only once per cooldown. */
+    assert(s760_paged_pcm_render(&engine, output, 1u) == 0);
+    assert(s760_page_request_queue_drain(&f.queue, &request, 1u, 1u) == 1u);
+    assert(request.sample_id == 42u && request.page_index == 1u);
+
+    for (cycle = 0u; cycle < 100u; ++cycle) {
+        uint8_t slot;
+        uint32_t token;
+        int created;
+
+        assert(s760_page_cache_reserve(&f.cache, request.generation,
+            request.sample_id, request.page_index,
+            f.directory.pages[1].payload_bytes,
+            f.directory.pages[1].payload_crc32,
+            &slot, &token, &created) == S760_PAGE_CACHE_ERR_FULL);
+        assert(s760_page_failure_publish_main(&f.queue, request.generation,
+            request.sample_id, request.page_index) == 1);
+        assert(s760_paged_pcm_render(&engine, output, 1u) == 0);
+        assert(engine.voices[0].request_cooldown_renders ==
+               S760_PAGED_PCM_REQUEST_RETRY_COOLDOWN_RENDERS);
+        assert(s760_page_request_queue_is_empty(&f.queue));
+
+        assert(s760_paged_pcm_render(&engine, output, 1u) == 0);
+        assert(s760_page_request_queue_is_empty(&f.queue));
+        assert(s760_paged_pcm_render(&engine, output, 1u) == 0);
+        assert(s760_page_request_queue_is_empty(&f.queue));
+        assert(s760_paged_pcm_render(&engine, output, 1u) == 0);
+        assert(s760_page_request_queue_is_empty(&f.queue));
+
+        assert(s760_paged_pcm_render(&engine, output, 1u) == 0);
+        assert(s760_page_request_queue_drain(&f.queue, &request, 1u, 1u) == 1u);
+        assert(request.sample_id == 42u && request.page_index == 1u);
+        ++requests;
+    }
+
+    assert(requests == 100u);
+    assert(s760_page_request_queue_is_empty(&f.queue));
+    assert(s760_paged_pcm_active_voices(&engine) == 1u);
+    for (i = 0u; i < S760_PAGE_CACHE_SLOT_COUNT; ++i) {
+        assert(f.cache.slots[i].state == S760_PAGE_CACHE_READY);
+        assert(f.cache.slots[i].pin_count == 1u);
+        assert(s760_page_cache_unpin(&f.cache, &handles[i]) ==
+               S760_PAGE_CACHE_OK);
+    }
+}
+
 int main(void)
 {
     test_cross_page_interpolation_and_retirement();
@@ -407,6 +489,7 @@ int main(void)
     test_contiguous_output_parity();
     test_terminal_page_failure_is_voice_scoped_and_recoverable();
     test_cache_full_notification_applies_voice_cooldown_and_recovers();
+    test_all_cache_slots_pinned_retry_storm_is_bounded();
     puts("S-760 paged PCM G3 tests: PASS");
     return 0;
 }
