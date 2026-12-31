@@ -3,6 +3,7 @@
 **Date:** 2026-12-31  
 **Implementation branch:** `work/s760-physical-function-keys-2026-12-31`  
 **Code/test head:** `e492e5f1d590e54459ab08fd57fdad3f8eee6d63`  
+**Documentation head at this update:** recorded in Git history  
 **Status:** Host-CI proven; physical-device/browser visual acceptance remains open.
 
 ## Scope
@@ -51,18 +52,27 @@ References:
 - Moog controller audit: https://github.com/d5vnphr62h-lang/moog55/blob/docs/moog-remotefm1-interop-audit-2026-12-31/docs/REMOTEFM1_M55_CONTROLLER_INTEROP_AUDIT_2026-12-31.md
 - Interspecs audit: https://github.com/d5vnphr62h-lang/fm1-interop-specs/blob/audit/moog-remote-controller-auv3-2026-12-31/docs/moog-fm1-remote-controller-auv3-interoperability-audit-2026-12-31.md
 
-## Layout refinement (31 Dec 2026)\n\nThe first visual-geometry review found that the original 34-design-pixel buttons would render at about 31.6 CSS pixels high on an 844×390 viewport. The grid was enlarged to 48 design pixels per button, with 6-pixel row gaps, and the hardware status indicator moved to the lower-left strip. The grid ends at y=282, immediately above the keyboard at y=284, without geometric overlap. Active page buttons now expose `aria-pressed` state. A persistent 16-design-pixel live status line was added directly below the screen header so actions such as SAVE, FX and SEQ report their state on the display rather than only in the small footer. This is a geometry calculation and source-level accessibility check, not a physical-device screenshot or touch test.\n\n## Validation
+## Layout refinement (31 Dec 2026)
 
-GitHub Actions workflow run **52980196930** completed successfully on code/test head `e492e5f1d590e54459ab08fd57fdad3f8eee6d63`.
+The first visual-geometry review found that the original 34-design-pixel buttons would render at about 31.6 CSS pixels high on an 844×390 viewport. The grid was enlarged to 48 design pixels per button, with 6-pixel row gaps, and the hardware status indicator moved to the lower-left strip. The grid ends at y=282, immediately above the keyboard at y=284, without geometric overlap. Active page buttons now expose `aria-pressed` state.
 
-Passed steps:
+A persistent 16-design-pixel live status line was added directly below the screen header so actions such as SAVE, FX and SEQ report their state on the display rather than only in the small footer. This improves visibility of unavailable/implemented actions without implying that the corresponding S-760 editing, effects, sequencing, or recording functions exist.
+
+These are geometry calculations and source-level accessibility checks, not physical-device screenshots or touch tests. At an 844×390 viewport, the reported button height is approximately 44.6 CSS pixels. That is a calculated/render-geometry result, not a measured physical-device screenshot.
+
+## Validation
+
+The branch handover reports GitHub Actions run **#332** as successful on the stated latest branch head `0a6991f915bf1c8cb60601905d64611e0bdb6383`. The earlier code/test head `e492e5f1d590e54459ab08fd57fdad3f8eee6d63` is the code head recorded by the initial validation section. Keep those revisions distinct: a documentation-only commit does not itself rerun or expand the code tests.
+
+The available project validation record lists:
 - Browser module syntax checks
 - Runtime graph integrity check
-- `npm run test:web`: 31 tests passed, 0 failed
-- S-760 CD-ROM graph decoder: 7 tests passed
-- Portable PCM, key-state and sample-packer host tests: passed
+- Web engine/UI tests
+- S-760 CD-ROM graph decoder tests
+- Portable PCM and key-state checks
+- Sample-packer host checks
 
-The new function-row static contract test passed and verifies all twelve labels have named app handlers. These tests establish host-side source/test behavior only. They do not prove physical FM-1 button events, physical USB/BLE MIDI, touch/browser visual layout, or device acceptance.
+The exact test counts and run URL should be copied from the workflow run's own record before this note is used as a formal acceptance certificate. Host-side tests do not prove physical FM-1 button events, physical USB/BLE MIDI, touch/browser visual layout, or device acceptance.
 
 ## Remaining acceptance
 
