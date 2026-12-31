@@ -207,9 +207,48 @@ static void test_contiguous_output_parity(void)
     assert(f.cache.slots[0].pin_count == 1u);
 }
 
+
+static void test_partial_final_page_clamps_last_interpolation_frame(void)
+{
+    fixture_t f;
+    s760_paged_pcm_engine_t engine;
+    int32_t output[2];
+    fixture_init(&f);
+    load_page(&f, 0u);
+    load_page(&f, 1u);
+    init_engine(&f, &engine, 120u);
+    assert(s760_paged_pcm_note_on(&engine, &f.sample, 60u, 127u, 0) == 0);
+    engine.voices[0].phase_q32 = (uint64_t)512u << 32;
+    assert(s760_paged_pcm_render(&engine, output, 1u) == 0);
+    assert(output[0] == -1000 && output[1] == -1000);
+    assert(f.cache.slots[1].pin_count == 1u);
+    engine.voices[0].phase_q32 = (uint64_t)TEST_FRAMES << 32;
+    assert(s760_paged_pcm_render(&engine, output, 1u) == 0);
+    assert(s760_paged_pcm_active_voices(&engine) == 0u);
+    assert(f.cache.slots[1].pin_count == 0u);
+}
+
+static void test_phase_overflow_retires_and_releases_pin(void)
+{
+    fixture_t f;
+    s760_paged_pcm_engine_t engine;
+    int32_t output[2];
+    fixture_init(&f);
+    load_page(&f, 0u);
+    init_engine(&f, &engine, 120u);
+    assert(s760_paged_pcm_note_on(&engine, &f.sample, 60u, 127u, 0) == 0);
+    engine.voices[0].phase_q32 = UINT64_C(0x00000000FFFFFFFF);
+    engine.voices[0].step_q32 = UINT64_MAX;
+    assert(s760_paged_pcm_render(&engine, output, 1u) == 0);
+    assert(s760_paged_pcm_active_voices(&engine) == 0u);
+    assert(f.cache.slots[0].pin_count == 0u);
+}
+
 int main(void)
 {
     test_cross_page_interpolation_and_retirement();
+    test_partial_final_page_clamps_last_interpolation_frame();
+    test_phase_overflow_retires_and_releases_pin();
     test_missing_page_silence_and_single_request();
     test_release_tail_keeps_pin_until_retirement();
     test_voice_steal_releases_victim_pin();
