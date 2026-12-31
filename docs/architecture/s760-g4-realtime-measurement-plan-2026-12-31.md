@@ -92,13 +92,12 @@ Required follow-up test:
   boundary, distinct from the retained page;
 - render all four voices together;
 - assert no pin underflow, stale-handle use, duplicate unpin, or leaked pin;
-- record which voices receive both frame pages and which take the bounded miss
-  path when the eight-slot cache cannot satisfy all requests;
+- instrument the pin count during the render and verify that no more than six
+  handles are live, even when each voice uses different page keys;
 - verify all pins return to zero after retirement.
 
-Do not state a theoretical eight-pin renderer bound as proven until this
-additional state is either excluded by a documented invariant or covered by
-tests and target observation.
+Do not state the six-handle renderer bound as measured until this additional
+state is covered by a host test and target observation.
 
 ## 4. Queue and consumer budget
 
