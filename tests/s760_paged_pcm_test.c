@@ -556,6 +556,7 @@ static void test_stale_current_page_plus_two_interpolation_pages_peaks_at_six_pi
         page->sample_id = 42u;
         page->page_index = i;
         page->first_frame = i;
+        page->storage_offset = i * 2u;
         page->frame_count = 1u;
         page->payload_bytes = 2u;
         page->payload_crc32 =
