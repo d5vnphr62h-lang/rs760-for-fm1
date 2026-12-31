@@ -140,7 +140,7 @@ test('graph playback can select an independent sample buffer and root key per no
 test('standalone audition WAV takes precedence over a loaded S-760 object graph', async () => {
   const app = await readFile(new URL('../web/app.js', import.meta.url), 'utf8');
   const keyboardHandler = app.slice(app.indexOf("key.addEventListener('pointerdown'"), app.indexOf("const release = event", app.indexOf("key.addEventListener('pointerdown'")));
-  assert.match(keyboardHandler, /if \(sampleInfo && engine\.buffer\)\s*\{\s*engine\.noteOn\(item\.note, 100\);\s*\}\s*else if \(objectGraph\)/);
+  assert.match(keyboardHandler, /if \(sampleInfo && engine\.buffer\)\s*\{[\s\S]*?startedVoice = engine\.noteOn\(item\.note, 100\);[\s\S]*?\} else if \(objectGraph\)/);
   const importHandler = app.slice(app.indexOf('async function importWavFiles'), app.indexOf('fitStage();'));
   assert.match(importHandler, /sampleInfo = null;\s*engine\.buffer = null;/);
 });
