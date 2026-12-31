@@ -139,7 +139,10 @@ s760_page_cache_result_t s760_page_cache_reserve(
 
     for (i = 0u; i < S760_PAGE_CACHE_SLOT_COUNT; ++i) {
         s760_page_cache_slot_t *slot = &cache->slots[i];
-        if (slot->state == S760_PAGE_CACHE_EMPTY) {
+        /* FAILED markers carry no payload or pins and are reclaimable by
+         * an unrelated request; this is not READY-page eviction. */
+        if (slot->state == S760_PAGE_CACHE_EMPTY ||
+            slot->state == S760_PAGE_CACHE_FAILED) {
             slot->generation = generation;
             slot->sample_id = sample_id;
             slot->page_index = page_index;
