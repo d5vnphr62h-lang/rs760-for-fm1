@@ -1,6 +1,6 @@
 # S-760 G3 paged PCM engine — implementation record
 
-**Status:** Initial isolated implementation; strict C99 and ASan/UBSan host tests pass on exact candidate SHA `170ede01f5913aead26024da97a30ffd9af4fd65`. PI32v2 object compilation/size probe is pending. Not accepted for live audio integration.
+**Status:** Initial isolated implementation; exact-head strict C99, ASan/UBSan, G1/G2 regressions and PI32v2 object compile/size probe pass on candidate SHA `a5efade62e9f059774e8705d9a7c193cc9239a36`. Not accepted for live audio integration. Not accepted for live audio integration.
 **Branch:** `feat/s760-g3-paged-pcm-engine-2026-12-31`
 **Baseline:** PR #37 head `a815695d92539a6e2e0fa222f50807f31c18e743`
 **Architecture:** A — separate paged PCM engine. The existing `s760_pcm_sample_t`, `s760_pcm_voice_t`, and `s760_pcm_render()` are not modified.
@@ -83,3 +83,46 @@ Candidate SHA: `170ede01f5913aead26024da97a30ffd9af4fd65`.
 - AddressSanitizer and UndefinedBehaviorSanitizer build and execution — success.
 
 The test suite includes cross-page interpolation, missing-page silence and request latching, release-tail pin retention, voice-steal cleanup and contiguous-renderer output parity. This is host-only evidence; target compile and hardware behaviour remain separate gates.
+
+## 7. Exact-head regression and PI32v2 evidence — 31 Dec 2026
+
+**Exact candidate HEAD:** `a5efade62e9f059774e8705d9a7c193cc9239a36`.
+
+**Host CI-PROVEN on this exact HEAD:**
+- [G3 paged PCM exact-head host run #11](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52872148816) — success.
+- Strict C99 G3 suite — success.
+- Existing G1/G2 strict C99 regression suite — success.
+- Existing G1/G2 ASan/UBSan regression suite — success.
+- G3 ASan/UBSan suite — success.
+
+The G3 tests additionally cover the one-frame partial final page, final-frame interpolation clamp and phase-overflow retirement.
+
+**PI32v2 BUILD-OBSERVED on the same exact HEAD:**
+- [G3 PI32v2 object compile and size run #7](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52872148997) — success.
+- Pinned compiler: PI32v2 LLVM 23.1.7-2; archive SHA-256 `cf889baf870ab959609343ba42bb5141dca731ed4fde96a24d8e8a97258a4257`.
+- Pinned Dinghy HAL: `14cda7a85d867d9fce7fdc1359b811866cad360e`.
+- G3 paged PCM, contiguous PCM pitch dependency, cache, queue and directory translation units compiled.
+- Object undefined-symbol checks found no 64-bit divide/modulo or atomic runtime helper references.
+- Target ABI sizes:
+  - `s760_paged_pcm_engine_t`: 448 bytes;
+  - `s760_paged_pcm_voice_t`: 100 bytes;
+  - `s760_paged_pcm_sample_t`: 28 bytes;
+  - `s760_paged_pcm_page_handle_t`: 24 bytes.
+
+The 448-byte engine includes four voice records, source references and statistics. It is an ABI type-size measurement, not an application linker map or total RAM proof. The render function's stack usage and the full linked application remain unmeasured.
+
+## 8. Cache pin bound
+
+The current renderer retains at most one current page handle per voice and temporarily acquires one adjacent page for cross-page interpolation. With four voices, the instantaneous bound is therefore eight page pins, matching the eight-slot G2 cache. No prefetch pin is retained. During a simultaneous four-voice boundary, all cache slots can be pinned for the interpolation operation; after the old page pins are released, one current pin per active voice remains.
+
+This is a static design bound, not a measured runtime trace. It leaves no spare slot during the boundary instant. The G2 consumer still has no integrated eviction/retry scheduler, so cache-full and storage-failure recovery remain open.
+
+## 9. Remaining G3/G4 decisions and gates
+
+1. **Request failure recovery:** a successful queue enqueue remains latched until the page becomes READY. If the consumer later fails the storage read and clears the reservation, the same voice does not autonomously retry. Decide whether to add a bounded retry/backoff policy and how the consumer reports failure/retry eligibility.
+2. **Cache-full policy:** the consumer currently consumes requests when reserve returns FULL. Decide and test a deterministic main-loop eviction/retry policy without evicting pinned pages.
+3. **Target integration:** the isolated G3 object compiles, but it has not been linked into the actual FM-1 application. The readiness gate, static object ownership, ISR call path and directory publication remain unconnected.
+4. **Target runtime:** ISR lookup/pin atomicity, interrupt ordering, voice render WCET, storage latency and main-loop budget remain unverified.
+5. **Application RAM:** the 448-byte G3 engine type must be combined with all actual G2 instances, stacks, audio buffers and other firmware globals in a real linker map.
+
+No production app source was modified. No physical storage adapter, flash mapping, audible playback, firmware flash or PR merge was performed.
