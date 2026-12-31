@@ -202,9 +202,9 @@ The isolated diagnostic source and a dedicated compile/link-only workflow are no
 - `.github/workflows/s760-g2-pi32v2-diagnostic-link.yml`
 - [Compile/link evidence report](S760_G2_PI32V2_DIAGNOSTIC_COMPILE_LINK_REPORT.md)
 
-Exact probe source commit: `92c4c928e69b5588da5e926b445684659c233eda`.
+Exact probe source commit: `067e9c91fe58b6ed68247da5203d5f98e3d3fcfc`.
 
-The diagnostic image compiled and linked successfully with pinned PI32v2 toolchain `pi32v2-23.1.7-2` and Dinghy revision `14cda7a85d867d9fce7fdc1359b811866cad360e`. Push and pull-request workflow runs passed. The linked ELF has no undefined symbols; the linker map and disassembly are retained in artifact [18286298407](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52863234839/artifacts/18286298407). The artifact ZIP SHA-256 is `03c2970b88483a4bd3ea3ac0a3ffedabbd6eb06f0750197ee5862fd213726e3b`; the ELF SHA-256 is `1c31e3c5a832d1a82ac940f5fb1e3ca7ca801c52a431227b6a200d603be3831e`. The harness includes a bounded main-loop byte/word signature stress loop sampled by both interrupt handlers; the invalid-value counters are runtime observations and remain uncollected until target execution. The overlap counters cover C-handler body overlap only; they can miss nesting in the assembly wrapper entry/exit windows, so zero values cannot establish absence of vector-level nesting.
+The diagnostic image compiled and linked successfully with pinned PI32v2 toolchain `pi32v2-23.1.7-2` and Dinghy revision `14cda7a85d867d9fce7fdc1359b811866cad360e`. Push and pull-request workflow runs passed. The linked ELF has no undefined symbols; the linker map and disassembly are retained in artifact [18289186338](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52867304263/artifacts/18289186338). The artifact ZIP SHA-256 is `4f5701e97b5032e018553454ecd1296777414d2158bec1d1e2ba75716874726a`; the ELF SHA-256 is `e9e491444952738c885e3a5a375f0f08632e1adb09187549b351b69435252369`. The harness includes a bounded main-loop byte/word signature stress loop sampled by both interrupt handlers; the invalid-value counters are runtime observations and remain uncollected until target execution. The overlap counters cover C-handler body overlap only; they can miss nesting in the assembly wrapper entry/exit windows, so zero values cannot establish absence of vector-level nesting.
 
 This closes compile/link and static disassembly only. It does not close IRQ-1, IRQ-2, MEM-1, PUB-1 or TIME-1 at runtime. The diagnostic has not been executed, flashed or used with production firmware. Its hardware execution remains a separate owner-authorization gate.
 
@@ -219,6 +219,6 @@ The diagnostic source was hardened after a static review:
 - Invalid byte/word observations and sample counts are split by interrupt source so nested ISR writers do not race on the same diagnostic counters.
 - A bounded 10 ms observation tail follows the main-loop stress pattern to allow further ISR samples.
 
-Latest source commit: `067e9c91fe58b6ed68247da5203d5f98e3d3fcfc`. Exact-head CI is running; no compile/link or test result is claimed for this revision until those runs complete. The last fully verified build remains commit `92c4c928e69b5588da5e926b445684659c233eda`.
+Latest source commit: `067e9c91fe58b6ed68247da5203d5f98e3d3fcfc`. Exact-head push and pull-request diagnostic compile/link workflows passed, as did G1 parser and G2 host-contract workflows. The compile/link report records the verified artifact checksums and ELF section sizes.
 
 The diagnostic still does not prove production G2 readiness correctness: it has no production queue, cache, directory or consumer workspace linked. It exercises only the startup gating pattern and its own isolated state. It has not been executed on target.
