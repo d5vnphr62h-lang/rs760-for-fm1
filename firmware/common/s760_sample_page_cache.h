@@ -15,7 +15,8 @@ extern "C" {
 typedef enum {
     S760_PAGE_CACHE_EMPTY = 0u,
     S760_PAGE_CACHE_LOADING = 1u,
-    S760_PAGE_CACHE_READY = 2u
+    S760_PAGE_CACHE_READY = 2u,
+    S760_PAGE_CACHE_FAILED = 3u
 } s760_page_cache_state_t;
 
 typedef enum {
@@ -83,6 +84,12 @@ s760_page_cache_result_t s760_page_cache_complete(
     uint32_t load_token, const void *payload, size_t payload_bytes);
 
 s760_page_cache_result_t s760_page_cache_fail(
+    s760_page_cache_t *cache, uint8_t slot_index, uint32_t generation,
+    uint32_t load_token);
+
+/* Retains the page key as a terminal failure marker until a fresh request
+ * reserves it again or the generation is retired. */
+s760_page_cache_result_t s760_page_cache_fail_terminal(
     s760_page_cache_t *cache, uint8_t slot_index, uint32_t generation,
     uint32_t load_token);
 
