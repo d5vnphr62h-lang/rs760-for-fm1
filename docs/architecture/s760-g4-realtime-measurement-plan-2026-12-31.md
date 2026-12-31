@@ -60,25 +60,31 @@ real firmware callback's block size before calculating a complete call budget.
 
 ## 3. Cache pin ownership: bound and missing coverage
 
-The cache has eight resident-page slots. **The total number of live pins is not capped at eight**: multiple voices can pin the same slot, and each slot has its own 32-bit pin count. Each voice stores one persistent current-page handle and uses up to two temporary local handles while obtaining the two interpolation frames. The renderer therefore has a source-level upper bound of up to 12 simultaneously live handles across four voices, subject to the page acquisitions succeeding. The number of distinct resident pages needed by those handles can be as high as 12 in the theoretical three-distinct-pages-per-voice state, which exceeds the eight-slot cache.
+The cache has eight resident-page slots, and each slot can carry multiple
+pins. Therefore, the total pin count is not capped by the number of slots.
+Each active voice owns at most one persistent current-page handle. The render
+loop processes voices serially; the two temporary interpolation handles are
+local to the currently processed voice and are released or transferred before
+the next voice is processed. The source-level maximum is consequently four
+persistent handles plus two temporary handles, or **six live handles at once**.
+The number of distinct page keys needed at that instant is also at most six.
+This is a source-level bound, not a measured runtime trace.
 
 The existing four-voice boundary test starts with no current-page handles,
-then loads page 0 and page 1. It proves that four voices can simultaneously
-hold both interpolation pages, with four pins on each slot (eight handles in
-total), migrate to page 1, and release the pins on retirement. It does **not**
-prove every possible transient ownership state or the maximum total pin count.
+then loads page 0 and page 1. It verifies that all four voices migrate to page
+1 and that four persistent pins remain there, then are released on retirement.
+It does not sample the transient peak while each voice obtains both frames.
 
-A source-level edge case requires explicit G4 review: if a voice still owns a
-current-page pin that is different from both pages needed by the current
-interpolation pair, the renderer can temporarily hold that old pin plus the
-first-frame temporary pin plus the second-frame temporary pin. This can occur
-when phase progression skips ahead to a page boundary while the old current
-handle remains retained until both reads complete. Four voices with non-overlapping three-page requirements would need 12
-resident page keys, beyond the eight-slot cache; if voices share page keys,
-the cache can instead satisfy more than eight total handles through multiple
-pins per slot. The acquisition failure path is bounded and should produce
-silence/phase progression, but worst-case pin pressure and recovery need a
-dedicated host test and target trace.
+A relevant edge case remains: if the currently processed voice still owns a
+current-page pin different from both pages needed for interpolation, it can
+briefly hold that old pin plus the first-frame and second-frame temporary pins.
+The other three voices can each retain one current-page pin. This reaches the
+six-handle source-level bound. The G4 follow-up test should seed four current
+pins, move one voice across a later page boundary, verify the three-page
+transient ownership path, and prove that the renderer releases/replaces handles
+without leaks or stale reads. The test should also establish whether the
+validated S7DR sample-rate range and target output rate can reach such a phase
+skip during normal playback.
 
 Required follow-up test:
 - seed each voice with a valid current-page pin;
