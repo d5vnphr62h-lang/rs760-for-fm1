@@ -477,6 +477,42 @@ static void test_all_cache_slots_pinned_retry_storm_is_bounded(void)
     }
 }
 
+
+static void test_all_voices_cross_page_transition_preserves_pin_ownership(void)
+{
+    fixture_t f;
+    s760_paged_pcm_engine_t engine;
+    int32_t output[8];
+    uint32_t i;
+
+    fixture_init(&f);
+    load_page(&f, 0u);
+    load_page(&f, 1u);
+    init_engine(&f, &engine, 120u);
+
+    for (i = 0u; i < S760_PAGED_PCM_MAX_VOICES; ++i) {
+        assert(s760_paged_pcm_note_on(&engine, &f.sample,
+            (uint8_t)(60u + i), 127u, 0) == (int)i);
+        engine.voices[i].phase_q32 =
+            (UINT64_C(511) << 32) | UINT64_C(0x80000000);
+    }
+
+    /* Every voice crosses the same page boundary in one render call.
+     * Each must acquire the adjacent page before releasing its old pin. */
+    assert(s760_paged_pcm_render(&engine, output, 1u) == 0);
+    assert(s760_paged_pcm_active_voices(&engine) ==
+           S760_PAGED_PCM_MAX_VOICES);
+    assert(f.cache.slots[0].pin_count == 0u);
+    assert(f.cache.slots[1].pin_count == S760_PAGED_PCM_MAX_VOICES);
+
+    /* Retiring all voices must release every migrated pin exactly once. */
+    s760_paged_pcm_all_notes_off(&engine);
+    while (s760_paged_pcm_active_voices(&engine) != 0u)
+        assert(s760_paged_pcm_render(&engine, output, 1u) == 0);
+    assert(f.cache.slots[0].pin_count == 0u);
+    assert(f.cache.slots[1].pin_count == 0u);
+}
+
 int main(void)
 {
     test_cross_page_interpolation_and_retirement();
@@ -490,6 +526,7 @@ int main(void)
     test_terminal_page_failure_is_voice_scoped_and_recoverable();
     test_cache_full_notification_applies_voice_cooldown_and_recovers();
     test_all_cache_slots_pinned_retry_storm_is_bounded();
+    test_all_voices_cross_page_transition_preserves_pin_ownership();
     puts("S-760 paged PCM G3 tests: PASS");
     return 0;
 }
