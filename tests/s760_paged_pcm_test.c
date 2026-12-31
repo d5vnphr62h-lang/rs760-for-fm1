@@ -334,6 +334,11 @@ static void test_cache_full_notification_applies_voice_cooldown_and_recovers(voi
     assert(s760_paged_pcm_render(&engine, output, 1u) == 0);
     assert(engine.voices[0].request_latched == 1u);
     assert(s760_page_request_queue_drain(&f.queue, &request, 1u, 1u) == 1u);
+    /* A second voice is waiting on a different page and must not inherit the
+     * first voice's retry cooldown. */
+    assert(s760_paged_pcm_note_on(&engine, &f.sample, 64u, 127u, 0) == 1);
+    engine.voices[1].phase_q32 = 0u;
+    engine.voices[1].step_q32 = 0u;
 
     /* A cache-full notification releases the latch but imposes a per-voice
      * cooldown, preventing a request on every render while capacity is full. */
@@ -342,6 +347,9 @@ static void test_cache_full_notification_applies_voice_cooldown_and_recovers(voi
     assert(engine.voices[0].request_latched == 0u);
     assert(engine.voices[0].request_cooldown_renders ==
            S760_PAGED_PCM_REQUEST_RETRY_COOLDOWN_RENDERS);
+    /* Voice 1 can still publish its independent page-0 request immediately. */
+    assert(s760_page_request_queue_drain(&f.queue, &request, 1u, 1u) == 1u);
+    assert(request.sample_id == 42u && request.page_index == 0u);
     assert(s760_page_request_queue_is_empty(&f.queue));
     assert(s760_paged_pcm_render(&engine, output, 1u) == 0);
     assert(s760_page_request_queue_is_empty(&f.queue));
