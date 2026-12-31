@@ -85,21 +85,30 @@ static void probe_screen_line(uint32_t y, const char *label, uint32_t value)
     draw_text_box(0u, y, 240u, &FONT_S, line, C_WHITE, 0);
 }
 
+static void probe_hex24(char *out, uint32_t value)
+{
+    static const char digits[] = "0123456789ABCDEF";
+    uint32_t i;
+    for (i = 0u; i < 6u; ++i)
+        out[i] = digits[(value >> (20u - 4u * i)) & 15u];
+    out[6] = '\0';
+}
+
 static void probe_screen_line3(uint32_t y, const char *label,
                                uint32_t a, uint32_t b, uint32_t c)
 {
-    char line[25];
+    char line[32];
     uint32_t i = 0u;
     while (label[i] != '\0' && i < 5u) {
         line[i] = label[i];
         ++i;
     }
     line[i++] = ' ';
-    probe_hex32(&line[i], a); i += 8u;
+    probe_hex24(&line[i], a); i += 6u;
     line[i++] = '/';
-    probe_hex32(&line[i], b); i += 8u;
+    probe_hex24(&line[i], b); i += 6u;
     line[i++] = '/';
-    probe_hex32(&line[i], c);
+    probe_hex24(&line[i], c);
     draw_text_box(0u, y, 240u, &FONT_S, line, C_WHITE, 0);
 }
 
