@@ -1,0 +1,243 @@
+name: S-760 G3 + FM-1 application combined link probe (muted, no flash)
+
+on:
+  push:
+    branches:
+      - integration/s760-g3-fm1-link-probe-2026-12-31
+    paths:
+      - "firmware/common/s760_paged_pcm.*"
+      - "firmware/common/s760_page_request_queue.*"
+      - "firmware/common/s760_sample_page_cache.*"
+      - "firmware/common/s760_sample_page_request_consumer.*"
+      - "firmware/common/s760_sample_directory.*"
+      - "firmware/common/s760_page_cache_irq.h"
+      - "firmware/common/s760_pcm.*"
+      - "firmware/common/s760_audio_cmd.*"
+      - "firmware/common/s760_audio_runtime.*"
+      - "firmware/fm1/s760_fm1_app.c"
+      - "firmware/fm1/patches/dinghy-0.6.1-pre-irq-init.patch"
+      - "tests/s760_g3_app_link_probe.c"
+      - ".github/workflows/s760-g3-fm1-app-link-probe.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "firmware/common/s760_paged_pcm.*"
+      - "firmware/common/s760_page_request_queue.*"
+      - "firmware/common/s760_sample_page_cache.*"
+      - "firmware/common/s760_sample_page_request_consumer.*"
+      - "firmware/common/s760_sample_directory.*"
+      - "firmware/common/s760_page_cache_irq.h"
+      - "firmware/common/s760_pcm.*"
+      - "firmware/common/s760_audio_cmd.*"
+      - "firmware/common/s760_audio_runtime.*"
+      - "firmware/fm1/s760_fm1_app.c"
+      - "firmware/fm1/patches/dinghy-0.6.1-pre-irq-init.patch"
+      - "tests/s760_g3_app_link_probe.c"
+      - ".github/workflows/s760-g3-fm1-app-link-probe.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  combined-link:
+    name: Pinned PI32v2 app + G3 link, RAM and stack probe (no playback)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Record exact source identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD | tee "$RUNNER_TEMP/source-commit.txt"
+          test -z "$(git status --short)"
+
+      - name: Download and verify pinned PI32v2 toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/pi32v2-llvm-23.1.7-2-linux-x64.tar.xz"
+          url="https://github.com/jvitkauskas/pi32v2-llvm/releases/download/pi32v2-23.1.7-2/pi32v2-llvm-23.1.7-2-linux-x64.tar.xz"
+          curl --fail --location --retry 3 "$url" --output "$archive"
+          echo "cf889baf870ab959609343ba42bb5141dca731ed4fde96a24d8e8a97258a4257  $archive" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/pi32v2"
+          tar -xJf "$archive" -C "$RUNNER_TEMP/pi32v2"
+          compiler="$(find "$RUNNER_TEMP/pi32v2" -path '*/bin/pi32v2-clang' -print -quit)"
+          test -n "$compiler"
+          echo "PI32V2_BIN=$(dirname "$compiler")" >> "$GITHUB_ENV"
+          "$compiler" --version | tee "$RUNNER_TEMP/toolchain-version.txt"
+
+      - name: Fetch and verify pinned Dinghy 0.6.1
+        shell: bash
+        run: |
+          set -euo pipefail
+          upstream="$RUNNER_TEMP/dinghy"
+          git init "$upstream"
+          git -C "$upstream" remote add origin https://github.com/zvenson/dinghy.git
+          git -C "$upstream" fetch --depth 1 origin 14cda7a85d867d9fce7fdc1359b811866cad360e
+          git -C "$upstream" checkout --detach FETCH_HEAD
+          test "$(git -C "$upstream" rev-parse HEAD)" = "14cda7a85d867d9fce7fdc1359b811866cad360e"
+          echo "DINGHY_ROOT=$upstream" >> "$GITHUB_ENV"
+          git -C "$upstream" apply "$GITHUB_WORKSPACE/firmware/fm1/patches/dinghy-0.6.1-pre-irq-init.patch"
+
+      - name: Compile the candidate FM-1 application translation unit
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/s760-g3-link"
+          mkdir -p "$out" "$RUNNER_TEMP/target-headers"
+          cat > "$RUNNER_TEMP/target-headers/string.h" <<'EOF'
+          #ifndef S760_TARGET_COMPILE_STRING_H
+          #define S760_TARGET_COMPILE_STRING_H
+          void *memset(void *destination, int value, __SIZE_TYPE__ count);
+          #endif
+          EOF
+          cat > "$out/s760_app_unity.c" <<EOF
+          #include <stdint.h>
+          #define STORE_MAGIC 0x30363753u
+          static void s760_lcd_idle(void);
+          static void s760_pre_irq_init(void);
+          #define LCD_IDLE() s760_lcd_idle()
+          #define S760_PRE_IRQ_INIT() s760_pre_irq_init()
+          #include "$DINGHY_ROOT/firmware/src/platform.c"
+          #include "$GITHUB_WORKSPACE/firmware/common/s760_audio_cmd.c"
+          #include "$GITHUB_WORKSPACE/firmware/common/s760_pcm.c"
+          #include "$GITHUB_WORKSPACE/firmware/common/s760_audio_runtime.c"
+          #include "$GITHUB_WORKSPACE/firmware/fm1/s760_fm1_app.c"
+          EOF
+          "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -std=gnu99 -Os -ffunction-sections -fdata-sections -fno-builtin -fstack-usage \
+            -Wall -Wno-unused-function -I"$RUNNER_TEMP/target-headers" -Ifirmware/common \
+            -I"$DINGHY_ROOT/firmware/hal" -I"$DINGHY_ROOT/firmware/src" -I"$DINGHY_ROOT/firmware/gen" \
+            -c "$out/s760_app_unity.c" -o "$out/s760-app-platform.pi32v2.o"
+          "$PI32V2_BIN/llvm-nm" "$out/s760-app-platform.pi32v2.o" | grep -q "s760_pre_irq_init"
+          "$PI32V2_BIN/llvm-nm" "$out/s760-app-platform.pi32v2.o" | grep -q "app_audio"
+
+      - name: Compile G3 target objects and static link probe
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/s760-g3-link"
+          CFLAGS="-mcpu=ac791n -std=gnu99 -Os -ffreestanding -fno-builtin -ffunction-sections -fdata-sections -fstack-usage -Wall -Wextra -Werror -Wno-unused-function"
+          compile_one() {
+            name="$1"; shift
+            if ! "$PI32V2_BIN/pi32v2-clang" "$@" >"$out/$name.compile.log" 2>&1; then
+              echo "PI32v2 compile failed: $name" >&2
+              cat "$out/$name.compile.log" >&2
+              return 1
+            fi
+          }
+          compile_one s760_paged_pcm $CFLAGS -Ifirmware/common -c firmware/common/s760_paged_pcm.c -o "$out/s760_paged_pcm.pi32v2.o"
+          compile_one s760_sample_page_cache $CFLAGS -Ifirmware/common -I"$DINGHY_ROOT/firmware/hal" -DS760_PAGE_CACHE_FM1_TARGET -c firmware/common/s760_sample_page_cache.c -o "$out/s760_sample_page_cache.pi32v2.o"
+          compile_one s760_page_request_queue $CFLAGS -Ifirmware/common -c firmware/common/s760_page_request_queue.c -o "$out/s760_page_request_queue.pi32v2.o"
+          compile_one s760_sample_page_request_consumer $CFLAGS -Ifirmware/common -c firmware/common/s760_sample_page_request_consumer.c -o "$out/s760_sample_page_request_consumer.pi32v2.o"
+          compile_one s760_sample_directory $CFLAGS -Ifirmware/common -c firmware/common/s760_sample_directory.c -o "$out/s760_sample_directory.pi32v2.o"
+          compile_one s760_g3_app_link_probe $CFLAGS -Ifirmware/common -c tests/s760_g3_app_link_probe.c -o "$out/s760_g3_app_link_probe.pi32v2.o"
+          for object in "$out"/*.o; do
+            "$PI32V2_BIN/llvm-nm" -u "$object" > "$object.undefined.txt"
+            "$PI32V2_BIN/pi32v2-objdump" -dr "$object" > "$object.disasm"
+          done
+          if grep -hE '__u?divdi3|__u?moddi3|__atomic|__sync' "$out"/*.undefined.txt; then
+            echo "Unexpected arithmetic or atomic runtime helper in G3 object set" >&2
+            exit 1
+          fi
+
+      - name: Link combined application and G3 diagnostic ELF
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/s760-g3-link"
+          "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -c "$DINGHY_ROOT/firmware/crt0.S" -o "$out/crt0.pi32v2.o"
+          "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -c "$DINGHY_ROOT/firmware/hal/fm1_vec.S" -o "$out/fm1_vec.pi32v2.o"
+          "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -c "$DINGHY_ROOT/firmware/hal/fm1_isr.S" -o "$out/fm1_isr.pi32v2.o"
+          "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -nostdlib \
+            -Wl,--gc-sections -Wl,-u,s760_g3_app_link_probe -Wl,-e,_start \
+            -Wl,-T,"$DINGHY_ROOT/firmware/app.ld" -Wl,-Map,"$out/s760-g3-fm1-combined.map" \
+            "$out/crt0.pi32v2.o" "$out/fm1_vec.pi32v2.o" "$out/fm1_isr.pi32v2.o" \
+            "$out/s760-app-platform.pi32v2.o" "$out/s760_paged_pcm.pi32v2.o" \
+            "$out/s760_sample_page_cache.pi32v2.o" "$out/s760_page_request_queue.pi32v2.o" \
+            "$out/s760_sample_page_request_consumer.pi32v2.o" "$out/s760_sample_directory.pi32v2.o" \
+            "$out/s760_g3_app_link_probe.pi32v2.o" -o "$out/s760-g3-fm1-combined.pi32v2.elf"
+          "$PI32V2_BIN/llvm-nm" -u "$out/s760-g3-fm1-combined.pi32v2.elf" > "$out/linked-undefined-symbols.txt"
+          test ! -s "$out/linked-undefined-symbols.txt"
+          "$PI32V2_BIN/llvm-nm" -S -n "$out/s760-g3-fm1-combined.pi32v2.elf" > "$out/linked-symbols.txt"
+          "$PI32V2_BIN/pi32v2-objdump" -h "$out/s760-g3-fm1-combined.pi32v2.elf" > "$out/linked-sections.txt"
+          "$PI32V2_BIN/pi32v2-objdump" -dr "$out/s760-g3-fm1-combined.pi32v2.elf" > "$out/linked-disassembly.txt"
+          "$PI32V2_BIN/llvm-size" -A "$out/s760-g3-fm1-combined.pi32v2.elf" > "$out/linked-size.txt"
+          grep -q "s760_g3_app_link_probe" "$out/linked-symbols.txt"
+          grep -q "s760_paged_pcm_render" "$out/linked-symbols.txt"
+          grep -q "s760_page_request_consumer_process" "$out/linked-symbols.txt"
+          grep -q "app_audio" "$out/linked-symbols.txt"
+          grep -E "g3_link_(directory|cache|queue|workspace|stats|engine)" "$out/linked-symbols.txt" > "$out/g3-static-instance-symbols.txt"
+          test "$(wc -l < "$out/g3-static-instance-symbols.txt")" -ge 6
+
+      - name: Audit linked memory ranges and report stack frames
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/s760-g3-link"
+          python3 - "$out/linked-sections.txt" <<'PY'
+          import re, sys
+          sections = {}
+          for line in open(sys.argv[1], encoding="utf-8"):
+              match = re.match(r"\s*\d+\s+(\.\S+)\s+([0-9a-fA-F]+)\s+([0-9a-fA-F]+)\s+([0-9a-fA-F]+)", line)
+              if match:
+                  name, size, vma, lma = match.groups()
+                  sections[name] = tuple(int(value, 16) for value in (size, vma, lma))
+          required = {".text", ".ram_text", ".data", ".bss", ".pool", ".noinit"}
+          missing = required - sections.keys()
+          if missing:
+              raise SystemExit(f"missing ELF sections: {sorted(missing)}")
+          text_size, text_vma, text_lma = sections[".text"]
+          rt_size, rt_vma, rt_lma = sections[".ram_text"]
+          data_size, data_vma, data_lma = sections[".data"]
+          bss_size, bss_vma, _ = sections[".bss"]
+          pool_size, pool_vma, _ = sections[".pool"]
+          noinit_size, noinit_vma, _ = sections[".noinit"]
+          xip_start, xip_end = 0x02000120, 0x02000120 + 0x8DFBC
+          ram_start, ram_end = 0x01C08000, 0x01C20000
+          rt_start, rt_end = 0x01C00000, 0x01C06000
+          pool_start, pool_end = 0x01C20000, 0x01C74000
+          noinit_start, noinit_end = 0x01C7C000, 0x01C7FD50
+          checks = [
+              (text_vma == xip_start and text_lma == xip_start and text_vma + text_size <= xip_end, ".text XIP range"),
+              (rt_vma == rt_start and rt_vma + rt_size <= rt_end and rt_lma >= text_lma + text_size, ".ram_text range/load"),
+              (data_vma == ram_start and data_lma >= rt_lma + rt_size, ".data range/load"),
+              (bss_vma >= data_vma + data_size and bss_vma + bss_size <= ram_end, ".data/.bss RAM range"),
+              (pool_vma == pool_start and pool_vma + pool_size <= pool_end, ".pool range"),
+              (noinit_vma >= noinit_start and noinit_vma + noinit_size <= noinit_end, ".noinit range"),
+              (data_lma + data_size <= xip_end, "XIP load image range"),
+          ]
+          for passed, label in checks:
+              if not passed:
+                  raise SystemExit(f"ELF memory audit failed: {label}")
+          print(f"Combined ELF memory audit PASS: RAM {bss_vma + bss_size - ram_start}/{ram_end-ram_start} B; POOL {pool_vma + pool_size - pool_start}/{pool_end-pool_start} B; RAMTEXT {rt_size}/{rt_end-rt_start} B; XIP end {data_lma+data_size:#010x}/{xip_end:#010x}")
+          PY
+          grep -E 's760_paged_pcm_render|s760_page_request_consumer_process|s760_page_cache_(reserve|complete|pin|unpin)' "$out/linked-symbols.txt" > "$out/g3-linked-symbols.txt"
+          find "$out" -maxdepth 1 -type f -name '*.su' -print -exec cat {} \; > "$out/stack-usage-report.txt"
+          echo "Link probe only: app_audio remains silent; s760_g3_app_link_probe is retained but never called."
+          echo "No sample directory is loaded, no storage read is performed, and no playback is activated."
+
+      - name: Hash and upload combined link evidence (not a flashable release)
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/s760-g3-link"
+          if test -d "$out"; then
+            (cd "$out" && sha256sum * > SHA256SUMS)
+            cat "$out/SHA256SUMS"
+          fi
+
+      - name: Upload combined link evidence (not a flashable release)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: s760-g3-fm1-combined-link-probe-no-playback
+          path: |
+            \${{ runner.temp }}/s760-g3-link/
+            \${{ runner.temp }}/source-commit.txt
+            \${{ runner.temp }}/toolchain-version.txt
+          if-no-files-found: warn
+          retention-days: 14
