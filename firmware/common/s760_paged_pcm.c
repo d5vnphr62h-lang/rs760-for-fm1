@@ -182,6 +182,8 @@ static s760_paged_pcm_page_result_t acquire_page(
             continue;
         if (state == S760_PAGE_CACHE_LOADING)
             return S760_PAGED_PCM_PAGE_LOADING;
+        if (state == S760_PAGE_CACHE_FAILED)
+            return S760_PAGED_PCM_PAGE_FAILED;
         if (state != S760_PAGE_CACHE_READY)
             return S760_PAGED_PCM_PAGE_ERROR;
         if (slot->actual_bytes != page->payload_bytes ||
@@ -291,8 +293,10 @@ static void request_missing_page(s760_paged_pcm_engine_t *engine,
         voice->request_valid = 1u;
         voice->requested_page_index = page_index;
         voice->request_latched = 0u;
+        voice->request_failed = 0u;
     }
-    if (voice->request_latched != 0u || voice->request_attempted != 0u) return;
+    if (voice->request_failed != 0u ||
+        voice->request_latched != 0u || voice->request_attempted != 0u) return;
     voice->request_attempted = 1u;
     if (s760_page_request_queue_push_isr(engine->source.queue,
             voice->sample.generation, voice->sample.sample_id, page_index)) {
@@ -535,17 +539,29 @@ static int get_frame_page(s760_paged_pcm_engine_t *engine,
             voice->requested_page_index == page_index) {
             voice->request_valid = 0u;
             voice->request_latched = 0u;
+            voice->request_failed = 0u;
         }
         return 0;
     }
     if (result == S760_PAGED_PCM_PAGE_STALE) ++engine->stats.stale_pages;
     else if (result == S760_PAGED_PCM_PAGE_ERROR) ++engine->stats.source_errors;
-    else if (result == S760_PAGED_PCM_PAGE_MISSING) {
+    else if (result == S760_PAGED_PCM_PAGE_FAILED) {
+        /* A voice that already submitted this request observes terminal
+         * failure and stays quiet. A newly started voice may submit one
+         * explicit fresh request, which converts FAILED back to LOADING. */
+        if (voice->request_latched != 0u)
+            voice->request_failed = 1u;
+        else {
+            ++engine->stats.page_misses;
+            request_missing_page(engine, voice, page_index);
+        }
+    } else if (result == S760_PAGED_PCM_PAGE_MISSING) {
         ++engine->stats.page_misses;
         request_missing_page(engine, voice, page_index);
     }
     return result == S760_PAGED_PCM_PAGE_LOADING ||
-           result == S760_PAGED_PCM_PAGE_MISSING ? 1 : -1;
+           result == S760_PAGED_PCM_PAGE_MISSING ||
+           result == S760_PAGED_PCM_PAGE_FAILED ? 1 : -1;
 }
 
 int s760_paged_pcm_render(s760_paged_pcm_engine_t *engine,
