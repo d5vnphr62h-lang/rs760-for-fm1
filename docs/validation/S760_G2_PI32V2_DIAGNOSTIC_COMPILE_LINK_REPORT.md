@@ -6,8 +6,8 @@
 **Probe source:** [`firmware/diagnostic/s760_g2_pi32v2_probe.c`](../../firmware/diagnostic/s760_g2_pi32v2_probe.c)  
 **Readiness implementation:** [`firmware/common/s760_page_pipeline_ready.c`](../../firmware/common/s760_page_pipeline_ready.c)  
 **Workflow:** [S-760 G2 isolated PI32v2 probe compile-link (NO FLASH)](../../.github/workflows/s760-g2-isolated-probe-compile.yml)  
-**Workflow runs:** [push run — success](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52867776486) · [pull-request run — success](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52867776486)  
-**Artifact:** [s760-g2-isolated-probe-compile-link-no-flash](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52867613875/artifacts/18288503599)
+**Exact-head pull-request run:** [success](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52867776486)  
+**Artifact:** [s760-g2-isolated-probe-compile-link-no-flash](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52867776486/artifacts/18288503599)
 
 ## 1. Reproducible build identity
 
@@ -18,7 +18,7 @@
 | Dinghy source | `zvenson/dinghy@14cda7a85d867d9fce7fdc1359b811866cad360e` |
 | Build target | `-mcpu=ac791n` |
 | Link mode | `-nostdlib`, pinned Dinghy `app.ld`, `crt0.S`, `fm1_isr.S`, `fm1_vec.S` |
-| Source checkout | `a497454eaf6ca2f9956a918472ed49d00363c4ea` |
+| Source checkout | `bf0ea5aa8adf142644e33b8ef4b617b726dd49a9` |
 | Dirty source status | empty |
 
 The workflow verifies the toolchain archive SHA-256 before extraction and verifies the exact Dinghy Git revision before compiling. It compiles the diagnostic entry and the actual production `s760_page_pipeline_ready.c` implementation into the same isolated ELF.
@@ -36,7 +36,7 @@ The diagnostic-only ELF linked successfully with an empty undefined-symbol repor
 | `.pool` | 0 B | `0x01C20000` |
 | `.noinit` | 64 B | `0x01C7C000` |
 
-The BSS contains the 4,096-byte two-half diagnostic audio buffer and 68 bytes of state, including the production one-byte readiness gate. The 64-byte `.noinit` region is the Dinghy fatal-crash record. This is the diagnostic image's footprint, not the production S-760 application or G2 runtime RAM budget.
+The BSS contains the 4,096-byte two-half diagnostic audio buffer and 76 bytes of state, including the production one-byte readiness gate. The 64-byte `.noinit` region is the Dinghy fatal-crash record. This is the diagnostic image's footprint, not the production S-760 application or G2 runtime RAM budget.
 
 The linker map and symbol report expose the actual static addresses:
 - readiness gate: `0x01C09036` (one byte)
@@ -74,7 +74,7 @@ The artifact contains the ELF, linker map, section report, full probe object and
 
 ## 5. What this closes — and what it does not
 
-**Closed for exact source commit `a497454eaf6ca2f9956a918472ed49d00363c4ea`:**
+**Closed for exact source commit `bf0ea5aa8adf142644e33b8ef4b617b726dd49a9`:**
 - The isolated probe compiles with pinned PI32v2 compiler and strict warnings.
 - The production readiness-gate C implementation compiles and links into the same image.
 - Dinghy startup and ISR wrapper assembly compile.
