@@ -73,31 +73,31 @@ This is a source-level bound, not a measured runtime trace.
 The S7DR parser rejects sample rates above 192,000 Hz, and the pitch-step
 routine rejects note/root-key differences outside ±60 semitones (a nominal
 multiplier of 32); the allowed +100-cent fine tune raises that to about 34.
-Therefore, at a confirmed 48,000 Hz output rate, the maximum source-frame
-step is approximately 136 frames per output frame, below the 512-frame page
-size used by the current cache format. Under those conditions,
-a normal sequential render should not skip an entire page while retaining a
-current-page handle from two pages earlier. However, the actual target output
-rate and the G3 engine's integrated rate configuration are not established in
-this branch. Keep the six-handle state as a conservative source-level bound
-until the application rate is confirmed and the phase-transition invariant is
-tested.
+At a 48,000 Hz output rate, the maximum source-frame step is therefore about
+136 frames per output frame. **This does not exclude the stale-current-page
+state:** S7DR page entries may contain as few as one frame (the 512-frame
+figure is a maximum, not a minimum). A high pitch step can skip several short
+pages, leaving a voice's current-page pin older than both pages needed for the
+next interpolation pair. The six-handle state is therefore reachable in a
+valid directory, even at 48 kHz. The new host test constructs this exact
+three-page transition and instruments cache pin events; it must prove the
+observed peak is six and that all pins are released on retirement. The actual
+FM-1 output rate remains unconfirmed because this branch does not integrate
+the paged engine into the application audio callback.
 
 The existing four-voice boundary test starts with no current-page handles,
 then loads page 0 and page 1. It verifies that all four voices migrate to page
 1 and that four persistent pins remain there, then are released on retirement.
-It does not sample the transient peak while each voice obtains both frames.
+The new six-handle test seeds four persistent page-0 pins, then makes one voice
+obtain two distinct interpolation pages while its old page-0 pin remains live.
+It samples the pin count after each acquire/release and checks the peak and
+final cleanup.
 
-A relevant edge case remains: if the currently processed voice still owns a
-current-page pin different from both pages needed for interpolation, it can
-briefly hold that old pin plus the first-frame and second-frame temporary pins.
-The other three voices can each retain one current-page pin. This reaches the
-six-handle source-level bound. The G4 follow-up test should seed four current
-pins, move one voice across a later page boundary, verify the three-page
-transient ownership path, and prove that the renderer releases/replaces handles
-without leaks or stale reads. The test should also establish whether the
-validated S7DR sample-rate range and target output rate can reach such a phase
-skip during normal playback.
+A relevant edge case is now covered by a host test: the currently processed
+voice holds an old current-page pin plus two temporary interpolation-page
+pins, while the other three voices each retain one current-page pin. The test
+records the six-handle peak and verifies that all pins are released on voice
+retirement. Physical target observation remains part of G4.
 
 Required follow-up test:
 - seed each voice with a valid current-page pin;
@@ -199,8 +199,8 @@ G4 should remain open until all of the following are satisfied:
 - [ ] Target disassembly confirms the render hot path and all runtime helpers.
 - [ ] Stack usage is measured or conservatively bounded for the full call path.
 - [ ] Final linker map demonstrates RAM fit with an explicit safety margin.
-- [ ] Four-voice and cache-pressure pin ownership tests cover the retained-old-
-      page plus two-temporary-page state, or a code invariant excludes it.
+- [x] Host pin-ownership test covers the retained-old-page plus two-temporary-
+      page state and records a six-handle peak; target observation remains open.
 - [ ] ISR/render maximum duration is below the available callback deadline with
       an owner-approved safety margin.
 - [ ] Main-loop page service worst-case time and request latency meet the
@@ -212,6 +212,7 @@ G4 should remain open until all of the following are satisfied:
 
 ## 8. Current disposition
 
-G3 host and isolated PI32v2 object CI are green on the latest branch head.
-G4 remains preparation/review only. No production application integration,
+G3 host and isolated PI32v2 object CI were green on commit
+`0281caf94ef1aa1d6cf3a8dd1aa5e78754ea92f4`. The latest test-hook and stack-
+usage workflow changes are pending exact-head CI. G4 remains preparation/review only. No production application integration,
 firmware flash, merge, or physical FM-1 measurement has been performed.
