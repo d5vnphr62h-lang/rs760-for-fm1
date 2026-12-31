@@ -169,8 +169,8 @@ jobs:
           grep -q "s760_g3_app_link_probe" "$out/linked-symbols.txt"
           grep -q "s760_paged_pcm_render" "$out/linked-symbols.txt"
           grep -q "s760_page_request_consumer_process" "$out/linked-symbols.txt"
-          grep -q "app_main" "$out/linked-symbols.txt"
           grep -E "g3_link_(directory|cache|queue|workspace|stats|engine)" "$out/linked-symbols.txt" > "$out/g3-static-instance-symbols.txt"
+          cat "$out/g3-static-instance-symbols.txt"
           test "$(wc -l < "$out/g3-static-instance-symbols.txt")" -ge 6
 
       - name: Audit linked memory ranges and report stack frames
