@@ -186,7 +186,60 @@ function showPage(mode) {
   activePage = mode;
   document.querySelectorAll('.screen-page').forEach(page => page.classList.toggle('active', page.dataset.page === mode));
   document.querySelectorAll('.mode-button').forEach(button => button.classList.toggle('active', button.dataset.mode === mode));
-  $('modeLabel').textContent = ({ performance:'PERFORMANCE PLAY', patch:'PATCH EDIT', partial:'PARTIAL EDIT', sample:'SAMPLE EDIT', disk:'DISK / VOLUME', system:'SYSTEM' })[mode];
+  document.querySelectorAll('.fm1-function').forEach(button => button.classList.toggle('active', button.dataset.pageTarget === mode));
+  $('modeLabel').textContent = ({ performance:'PERFORMANCE PLAY', patch:'PATCH VIEW', partial:'PARTIAL VIEW', sample:'SAMPLE BANK', disk:'DISK / VOLUME', system:'SYSTEM' })[mode];
+}
+function handleFunctionButton(name) {
+  switch (name) {
+    case 'HOME':
+      showPage('performance');
+      setMessage('HOME · PERFORMANCE VIEW');
+      break;
+    case 'EDIT':
+      showPage('patch');
+      setMessage('PATCH VIEW · PARAMETER EDITING IS NOT IMPLEMENTED');
+      break;
+    case 'SEL':
+      showPage('disk');
+      $('volumeSelect').focus();
+      setMessage('SELECT VOLUME, PERFORMANCE OR PART');
+      break;
+    case 'GLO':
+      showPage('system');
+      setMessage('GLOBAL SYSTEM STATUS');
+      break;
+    case 'ENV':
+      showPage('partial');
+      setMessage('PARTIAL VIEW · ENVELOPE EDITING IS NOT IMPLEMENTED');
+      break;
+    case 'LFO':
+      showPage('partial');
+      setMessage('PARTIAL VIEW · LFO EDITING IS NOT IMPLEMENTED');
+      break;
+    case 'FX':
+      setMessage('FX PAGE NOT IMPLEMENTED');
+      break;
+    case 'SAVE':
+      setMessage('SAVE NOT AVAILABLE · NO PERSISTENT SAVE PATH');
+      break;
+    case 'ARP':
+      setMessage('ARPEGGIATOR NOT IMPLEMENTED');
+      break;
+    case 'SEQ':
+      setMessage('SEQUENCER NOT IMPLEMENTED');
+      break;
+    case 'PLAY/STOP':
+      engine.stopAll();
+      updateVoiceCount();
+      document.querySelectorAll('.key.active').forEach(key => key.classList.remove('active'));
+      setMessage('ALL VOICES STOPPED · SEQUENCER PLAYBACK NOT IMPLEMENTED');
+      break;
+    case 'REC':
+      setMessage('RECORDING NOT IMPLEMENTED');
+      break;
+    default:
+      setMessage('UNMAPPED FM-1 FUNCTION');
+  }
 }
 async function importWavFiles(files) {
   if (!files?.length) return;
@@ -284,7 +337,7 @@ $('audioButton').addEventListener('click', async () => {
   try { await engine.ensureAudio(); setAudioState(true); $('audioButton').textContent = 'AUDIO ENABLED'; }
   catch (error) { setMessage(error.message); }
 });
-$('stopButton').addEventListener('click', () => { engine.stopAll(); updateVoiceCount(); document.querySelectorAll('.key.active').forEach(key => key.classList.remove('active')); });
+document.querySelectorAll('.fm1-function').forEach(button => button.addEventListener('click', () => handleFunctionButton(button.dataset.fm1Button)));
 $('rootKey').addEventListener('input', event => {
   engine.rootKey = Number(event.target.value);
   $('rootValue').textContent = noteName(engine.rootKey);
