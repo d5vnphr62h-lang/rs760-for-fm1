@@ -207,3 +207,18 @@ Exact probe source commit: `92c4c928e69b5588da5e926b445684659c233eda`.
 The diagnostic image compiled and linked successfully with pinned PI32v2 toolchain `pi32v2-23.1.7-2` and Dinghy revision `14cda7a85d867d9fce7fdc1359b811866cad360e`. Push and pull-request workflow runs passed. The linked ELF has no undefined symbols; the linker map and disassembly are retained in artifact [18286298407](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52863234839/artifacts/18286298407). The artifact ZIP SHA-256 is `03c2970b88483a4bd3ea3ac0a3ffedabbd6eb06f0750197ee5862fd213726e3b`; the ELF SHA-256 is `1c31e3c5a832d1a82ac940f5fb1e3ca7ca801c52a431227b6a200d603be3831e`. The harness includes a bounded main-loop byte/word signature stress loop sampled by both interrupt handlers; the invalid-value counters are runtime observations and remain uncollected until target execution. The overlap counters cover C-handler body overlap only; they can miss nesting in the assembly wrapper entry/exit windows, so zero values cannot establish absence of vector-level nesting.
 
 This closes compile/link and static disassembly only. It does not close IRQ-1, IRQ-2, MEM-1, PUB-1 or TIME-1 at runtime. The diagnostic has not been executed, flashed or used with production firmware. Its hardware execution remains a separate owner-authorization gate.
+
+
+## 8. Readiness-gate and measurement hardening
+
+The diagnostic source was hardened after a static review:
+
+- During the closed-gate startup window, an early ALNK0 handler now increments only its early-entry diagnostic counter, acknowledges the audio event and services the free audio half; it does not touch the post-readiness test state.
+- An early TIMER5 handler acknowledges the timer and returns without touching post-readiness test state.
+- The ALNK peripheral pending register is sampled immediately before `fm1_irq_on()`; post-unmask ALNK0 handler entries are recorded separately. This distinguishes peripheral pending state at unmask from subsequent handler execution.
+- Invalid byte/word observations and sample counts are split by interrupt source so nested ISR writers do not race on the same diagnostic counters.
+- A bounded 10 ms observation tail follows the main-loop stress pattern to allow further ISR samples.
+
+Latest source commit: `067e9c91fe58b6ed68247da5203d5f98e3d3fcfc`. Exact-head CI is running; no compile/link or test result is claimed for this revision until those runs complete. The last fully verified build remains commit `92c4c928e69b5588da5e926b445684659c233eda`.
+
+The diagnostic still does not prove production G2 readiness correctness: it has no production queue, cache, directory or consumer workspace linked. It exercises only the startup gating pattern and its own isolated state. It has not been executed on target.
