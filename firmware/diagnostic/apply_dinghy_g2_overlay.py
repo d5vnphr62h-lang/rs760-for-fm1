@@ -16,6 +16,14 @@ def replace_once(path: Path, old: str, new: str) -> None:
 
 replace_once(
     dinghy,
+    '#define LCD_MIRROR 1                            /* what is painted also goes to FM-1 Mirror: kit_mirror.h */\n',
+    '#ifndef S760_DIAGNOSTIC_APP\n'
+    '#define LCD_MIRROR 1                            /* what is painted also goes to FM-1 Mirror: kit_mirror.h */\n'
+    '#endif\n',
+)
+
+replace_once(
+    dinghy,
     '#include "platform.c"\n#if BOARD_SMK37\n',
     '#include "platform.c"\n#ifdef S760_DIAGNOSTIC_APP\n'
     '#include "s760_g2_diagnostic_app.inc"\n'
