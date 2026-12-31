@@ -51,7 +51,7 @@ References:
 - Moog controller audit: https://github.com/d5vnphr62h-lang/moog55/blob/docs/moog-remotefm1-interop-audit-2026-12-31/docs/REMOTEFM1_M55_CONTROLLER_INTEROP_AUDIT_2026-12-31.md
 - Interspecs audit: https://github.com/d5vnphr62h-lang/fm1-interop-specs/blob/audit/moog-remote-controller-auv3-2026-12-31/docs/moog-fm1-remote-controller-auv3-interoperability-audit-2026-12-31.md
 
-## Validation
+## Layout refinement (31 Dec 2026)\n\nThe first visual-geometry review found that the original 34-design-pixel buttons would render at about 31.6 CSS pixels high on an 844×390 viewport. The grid was enlarged to 48 design pixels per button, with 6-pixel row gaps, and the hardware status indicator moved to the lower-left strip. The grid ends at y=282, immediately above the keyboard at y=284, without geometric overlap. Active page buttons now expose `aria-pressed` state. This is a geometry calculation and source-level accessibility check, not a physical-device screenshot or touch test.\n\n## Validation
 
 GitHub Actions workflow run **52980196930** completed successfully on code/test head `e492e5f1d590e54459ab08fd57fdad3f8eee6d63`.
 
