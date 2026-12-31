@@ -78,7 +78,7 @@ test('the full physical FM-1 function row is present with explicit action wiring
   assert.deepEqual(buttons, ['FX','SEL','ENV','LFO','EDIT','GLO','HOME','SAVE','ARP','SEQ','PLAY/STOP','REC']);
   const app = await read('app.js');
   for (const name of buttons) assert.ok(app.includes("case '" + name + "'"), 'missing handler for ' + name);
-  assert.match(app, /document\\.querySelectorAll\\('\.fm1-function'\\)\\.forEach\\(button => \\{/);
+  assert.ok(app.includes("document.querySelectorAll('.fm1-function').forEach(button => {"));
   assert.match(app, /engine\.stopAll\(\)/);
   assert.match(app, /SAVE NOT AVAILABLE/);
   assert.match(app, /SEQUENCER NOT IMPLEMENTED/);
