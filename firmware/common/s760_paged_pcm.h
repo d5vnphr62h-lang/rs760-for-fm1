@@ -15,6 +15,9 @@ extern "C" {
 #define S760_PAGED_PCM_MAX_VOICES 4u
 #endif
 
+/* Minimum render-call spacing after a main-loop cache-full notification. */
+#define S760_PAGED_PCM_REQUEST_RETRY_COOLDOWN_RENDERS 4u
+
 typedef char s760_paged_pcm_voice_capacity_must_be_1_to_4[
     (S760_PAGED_PCM_MAX_VOICES >= 1u && S760_PAGED_PCM_MAX_VOICES <= 4u) ? 1 : -1];
 
@@ -65,6 +68,7 @@ typedef struct {
     uint8_t request_latched;
     uint8_t request_attempted;
     uint8_t request_failed;
+    uint8_t request_cooldown_renders;
     uint8_t channel;
     uint8_t note;
     uint8_t velocity;
