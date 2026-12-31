@@ -27,7 +27,7 @@ extern void isr_timer5(void);
 
 static int32_t probe_audio_buffer[2u * PROBE_HALF_WORDS] __attribute__((aligned(4)));
 static s760_page_pipeline_ready_t probe_ready_gate;
-static volatile uint32_t probe_audio_entries;
+static volatile uint8_t probe_irq1_entry_count;
 static volatile uint32_t probe_timer_entries;
 static volatile uint32_t probe_timer_during_audio;
 static volatile uint32_t probe_closed_gate_entries;
@@ -42,6 +42,9 @@ static volatile uint32_t probe_ready_sentinel __attribute__((aligned(4)));
 static volatile uint32_t probe_irq1_pending_masked;
 static volatile uint32_t probe_irq1_pending_after_restore;
 static volatile uint32_t probe_irq1_audio_entries_after_restore;
+static volatile uint32_t probe_irq1_entries_before_mask;
+static volatile uint32_t probe_irq1_entries_during_mask;
+static volatile uint32_t probe_irq1_entries_after_restore;
 static volatile uint32_t probe_irq1_last_mask_ticks;
 static volatile uint32_t probe_irq1_runs;
 
@@ -90,7 +93,7 @@ static void app_audio(int32_t *out, uint32_t frames)
     uint32_t shared32;
 
     probe_audio_depth++;
-    probe_audio_entries++;
+    probe_irq1_entry_count++;
 
     /* The readiness observation is the first pipeline/application-state
      * access in the callback. The depth/entry counters above are diagnostic
@@ -145,8 +148,8 @@ uint32_t s760_probe_irq1_mask_window(uint32_t mask_ticks)
     if (mask_ticks == 0u || mask_ticks > PROBE_MAX_MASK_TICKS)
         return 0u;
 
-    audio_entries_before = probe_audio_entries;
     fm1_irq_off();
+    entries_before = probe_irq1_entry_count;
     start = fm1_ticks();
     while ((uint32_t)(fm1_ticks() - start) < mask_ticks)
         ;
@@ -161,14 +164,17 @@ uint32_t s760_probe_irq1_mask_window(uint32_t mask_ticks)
     pending_after = (uint32_t)(fm1_audio_pending() & FM1_AUDIO_HALF);
     audio_entries_after = probe_audio_entries;
     probe_irq1_pending_masked = pending_during;
+    probe_irq1_entries_before_mask = entries_before;
+    probe_irq1_entries_during_mask = entries_during;
+    probe_irq1_entries_after_restore = entries_after;
     /* The peripheral pending bit may already be cleared by the serviced ISR.
        Record it as a snapshot, but use the handler-entry delta for service. */
     probe_irq1_pending_after_restore = pending_after;
-    probe_irq1_audio_entries_after_restore = audio_entries_after - audio_entries_before;
+    probe_irq1_audio_entries_after_restore = (uint8_t)(entries_after - entries_during);
     probe_irq1_last_mask_ticks = elapsed;
     probe_irq1_runs++;
-    return (pending_during != 0u &&
-            probe_irq1_audio_entries_after_restore != 0u) ? 1u : 0u;
+    return (pending_during != 0u && entries_before == entries_during &&
+            entries_after != entries_during) ? 1u : 0u;
 }
 
 static void probe_copy_runtime_sections(void)
