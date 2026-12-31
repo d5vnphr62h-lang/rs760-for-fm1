@@ -30,7 +30,7 @@ button{touch-action:manipulation}
 .brand{left:24px;top:226px;display:flex;align-items:center;gap:10px;width:270px;letter-spacing:.15em}
 .brand-mark{width:38px;height:38px;flex:none;display:grid;place-items:center;border:2px solid #747a82;border-radius:8px;background:#171a1e;font-size:19px;font-weight:900}
 .brand strong{display:block;font-size:15px}.brand small{display:block;font-size:7.5px;line-height:1.5;color:#b3b7bd;letter-spacing:.1em;margin-top:3px}
-.hw-state{left:590px;top:250px;display:flex;align-items:center;gap:8px;color:#c0c4c9;font-size:10px;letter-spacing:.14em}
+.hw-state{left:24px;top:270px;display:flex;align-items:center;gap:8px;color:#c0c4c9;font-size:10px;letter-spacing:.14em}
 .status-dot{width:9px;height:9px;border-radius:50%;background:#777d84}.status-dot.on{background:#e2e5e8;box-shadow:0 0 10px #e2e5e855}
 
 .lab{width:70px;text-align:center;font-size:9px;letter-spacing:.13em;text-transform:uppercase;color:#c6cad0;pointer-events:none;white-space:nowrap}
@@ -48,9 +48,9 @@ button{touch-action:manipulation}
 .fbtn.active{background:#e0e3e6;color:#171a1e;border-color:#f5f6f7}
 .fbtn.primary{border-color:#aeb6bf}
 .fbtn.oct{width:56px;height:34px;position:absolute}
-.function-grid{left:586px;top:126px;width:270px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px 6px}
-.function-grid .fbtn{height:34px;min-width:0;font-size:9px;letter-spacing:.07em;padding:0 2px}
-.function-grid .fbtn[data-fm1-button="PLAY/STOP"]{font-size:7px;letter-spacing:.02em}
+.function-grid{left:586px;top:126px;width:270px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.function-grid .fbtn{height:48px;min-width:0;font-size:10px;letter-spacing:.06em;padding:0 2px}
+.function-grid .fbtn[data-fm1-button="PLAY/STOP"]{font-size:9px;letter-spacing:0}
 .page-router{display:none!important}
 
 .bezel{left:312px;top:14px;width:256px;height:262px;background:#05070b;border-radius:10px;padding:6px;box-shadow:inset 0 0 0 2px #000,inset 0 2px 6px #000c,0 1px 0 #ffffff1f}
