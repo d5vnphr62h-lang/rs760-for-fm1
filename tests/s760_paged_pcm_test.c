@@ -241,6 +241,28 @@ static void test_phase_overflow_retires_and_releases_pin(void)
     assert(f.cache.slots[0].pin_count == 0u);
 }
 
+
+static void test_release_tail_advances_during_page_miss(void)
+{
+    fixture_t f;
+    s760_paged_pcm_engine_t engine;
+    int32_t output[2];
+    uint32_t handle;
+    s760_page_request_t request;
+    fixture_init(&f);
+    s760_paged_pcm_init(&engine, &f.source, 1000u, 2u);
+    handle = s760_paged_pcm_note_on_owned(&engine, &f.sample, 1u, 60u, 127u, 0);
+    assert(handle != S760_PAGED_PCM_VOICE_HANDLE_INVALID);
+    assert(s760_paged_pcm_note_off_handle(&engine, handle) == 0);
+    assert(s760_paged_pcm_render(&engine, output, 1u) == 0);
+    assert(output[0] == 0 && output[1] == 0);
+    assert(s760_paged_pcm_active_voices(&engine) == 1u);
+    assert(s760_paged_pcm_render(&engine, output, 1u) == 0);
+    assert(s760_paged_pcm_active_voices(&engine) == 0u);
+    assert(s760_page_request_queue_drain(&f.queue, &request, 1u, 1u) == 1u);
+    assert(s760_page_request_queue_drain(&f.queue, &request, 1u, 1u) == 0u);
+}
+
 int main(void)
 {
     test_cross_page_interpolation_and_retirement();
@@ -248,6 +270,7 @@ int main(void)
     test_phase_overflow_retires_and_releases_pin();
     test_missing_page_silence_and_single_request();
     test_release_tail_keeps_pin_until_retirement();
+    test_release_tail_advances_during_page_miss();
     test_voice_steal_releases_victim_pin();
     test_contiguous_output_parity();
     puts("S-760 paged PCM G3 tests: PASS");
