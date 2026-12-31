@@ -57,6 +57,7 @@ function setMessage(message) {
   $('mainMessage').textContent = message;
   $('partialMessage').textContent = message;
   $('footerStatus').textContent = message;
+  $('functionStatus').textContent = message;
 }
 function setAudioState(active) {
   $('audioDot').classList.toggle('on', active);
