@@ -91,7 +91,7 @@ jobs:
             cat "$out/stack-usage-files.txt" >&2
             exit 1
           fi
-          grep -nE 's760_paged_pcm_render|div_i64_u32|div_u64_u32|scale_delta_q32' \
+          grep -nE 's760_paged_pcm_render|div_i38_u32|div_u38_u32|scale_delta_q32' \
             "$out/s760_paged_pcm.pi32v2.o.disasm" > "$out/render-hot-path-symbol-index.txt"
           test -s "$out/render-hot-path-symbol-index.txt"
           if grep -hE '__u?divdi3|__u?moddi3|__atomic|__sync' "$out"/*.undefined.txt; then
