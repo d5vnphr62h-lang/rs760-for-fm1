@@ -54,7 +54,7 @@ jobs:
           echo "PI32V2_BIN=$(dirname "$compiler")" >> "$GITHUB_ENV"
           "$compiler" --version | tee "$RUNNER_TEMP/toolchain-version.txt"
 
-      - name: Fetch and verify pinned Dinghy HAL and linker inputs
+      - name: Fetch and verify pinned Dinghy HAL, LCD and linker inputs
         shell: bash
         run: |
           set -euo pipefail
@@ -66,6 +66,9 @@ jobs:
           test "$(git -C "$upstream" rev-parse HEAD)" = "14cda7a85d867d9fce7fdc1359b811866cad360e"
           echo "14cda7a85d867d9fce7fdc1359b811866cad360e" | tee "$RUNNER_TEMP/dinghy-source-commit.txt"
           echo "DINGHY_ROOT=$upstream" >> "$GITHUB_ENV"
+          sha256sum "$upstream/firmware/src/lcd.c" "$upstream/firmware/src/gfx.c" \
+            "$upstream/firmware/gen/felucca_font.h" "$upstream/firmware/hal/fm1_lcd_hw.h" \
+            | tee "$RUNNER_TEMP/dinghy-display-inputs.sha256"
 
       - name: Compile isolated probe and pinned ISR/startup assembly
         shell: bash
@@ -74,7 +77,9 @@ jobs:
           out="$RUNNER_TEMP/s760-g2-probe"
           mkdir -p "$out"
           CFLAGS="-mcpu=ac791n -std=gnu99 -Os -ffreestanding -fno-builtin -ffunction-sections -fdata-sections -Wall -Wextra -Werror -Wno-unused-function"
-          "$PI32V2_BIN/pi32v2-clang" $CFLAGS -I"$DINGHY_ROOT/firmware/hal" -Ifirmware/common \
+          "$PI32V2_BIN/pi32v2-clang" $CFLAGS \
+            -I"$DINGHY_ROOT/firmware/hal" -I"$DINGHY_ROOT/firmware/src" \
+            -I"$DINGHY_ROOT/firmware/gen" -Ifirmware/common \
             -c firmware/diagnostic/s760_g2_pi32v2_probe.c -o "$out/s760_g2_probe.pi32v2.o"
           "$PI32V2_BIN/pi32v2-clang" $CFLAGS -Ifirmware/common \
             -c firmware/common/s760_page_pipeline_ready.c -o "$out/s760_page_pipeline_ready.pi32v2.o"
@@ -103,7 +108,7 @@ jobs:
           "$PI32V2_BIN/pi32v2-objdump" -dr "$out/s760-g2-probe.pi32v2.elf" > "$out/probe-elf.disasm"
           "$PI32V2_BIN/pi32v2-objdump" -h "$out/s760-g2-probe.pi32v2.elf" > "$out/elf-sections.txt"
           "$PI32V2_BIN/llvm-size" -A "$out/s760-g2-probe.pi32v2.elf" > "$out/elf-size.txt"
-          grep -E "s760_probe_irq1_mask_window|fm1_alnk0_irq|fm1_timer5_irq|app_audio|app_main|probe_ready_gate|probe_shared8|probe_shared32|probe_ready_sentinel" "$out/symbols-and-static-addresses.txt"
+          grep -E "s760_probe_irq1_mask_window|fm1_alnk0_irq|fm1_timer5_irq|app_audio|app_main|probe_ready_gate|probe_shared8|probe_shared32|probe_ready_sentinel|lcd_init|draw_text_box" "$out/symbols-and-static-addresses.txt"
 
       - name: Verify isolation and hash all evidence
         shell: bash
@@ -118,6 +123,7 @@ jobs:
           grep -q "fm1_alnk0_irq" "$out/symbols-and-static-addresses.txt"
           grep -q "fm1_timer5_irq" "$out/symbols-and-static-addresses.txt"
           grep -q "probe_ready_gate" "$out/symbols-and-static-addresses.txt"
+          grep -q "draw_text_box" "$out/symbols-and-static-addresses.txt"
           sha256sum "$out"/* > "$out/SHA256SUMS"
           cat "$out/SHA256SUMS"
 
@@ -133,5 +139,6 @@ jobs:
             ${{ runner.temp }}/toolchain-archive.sha256
             ${{ runner.temp }}/toolchain-version.txt
             ${{ runner.temp }}/dinghy-source-commit.txt
+            ${{ runner.temp }}/dinghy-display-inputs.sha256
           if-no-files-found: warn
           retention-days: 14
