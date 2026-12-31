@@ -13,6 +13,42 @@ static const s760_sample_directory_sample_t *find_sample(
     return 0;
 }
 
+
+static s760_page_cache_result_t reserve_with_one_eviction(
+    s760_page_cache_t *cache,
+    s760_page_request_consumer_workspace_t *workspace,
+    const s760_page_request_t *request,
+    const s760_sample_directory_page_t *page,
+    uint8_t *slot, uint32_t *token, int *created)
+{
+    s760_page_cache_result_t result;
+    uint32_t scanned;
+    result = s760_page_cache_reserve(cache, request->generation,
+        request->sample_id, request->page_index, page->payload_bytes,
+        page->payload_crc32, slot, token, created);
+    if (result != S760_PAGE_CACHE_ERR_FULL) return result;
+
+    /* Only the main-loop consumer evicts. The cache's evict() repeats the
+     * pin/state checks under its IRQ-masked metadata transition, so an ISR
+     * pin racing this advisory scan cannot make a pinned page disappear. */
+    for (scanned = 0u; scanned < S760_PAGE_CACHE_SLOT_COUNT; ++scanned) {
+        uint8_t candidate = workspace->eviction_cursor;
+        s760_page_cache_slot_t *victim = &cache->slots[candidate];
+        workspace->eviction_cursor =
+            (uint8_t)((candidate + 1u) % S760_PAGE_CACHE_SLOT_COUNT);
+        if (victim->state != S760_PAGE_CACHE_READY ||
+            victim->pin_count != 0u)
+            continue;
+        if (s760_page_cache_evict(cache, candidate) != S760_PAGE_CACHE_OK)
+            continue;
+        /* Exactly one retry; never spin or evict a second page. */
+        return s760_page_cache_reserve(cache, request->generation,
+            request->sample_id, request->page_index, page->payload_bytes,
+            page->payload_crc32, slot, token, created);
+    }
+    return S760_PAGE_CACHE_ERR_FULL;
+}
+
 void s760_page_request_consumer_process(
     s760_page_request_queue_t *queue,
     const s760_sample_directory_t *directory,
@@ -76,9 +112,8 @@ void s760_page_request_consumer_process(
             continue;
         }
 
-        result = s760_page_cache_reserve(cache, request->generation,
-            request->sample_id, request->page_index, page->payload_bytes,
-            page->payload_crc32, &slot, &token, &created);
+        result = reserve_with_one_eviction(cache, workspace, request, page,
+                                           &slot, &token, &created);
         if (result != S760_PAGE_CACHE_OK) {
             ++stats->cache_errors;
             continue;
