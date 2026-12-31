@@ -2,15 +2,16 @@
 
 **Status:** COMPILE/LINK PASS — STATIC EVIDENCE ONLY. The diagnostic has not been executed on an FM-1.  
 **PR:** [#37](https://github.com/d5vnphr62h-lang/rs760-for-fm1/pull/37), Draft/open/unmerged.  
-**Exact verified probe source commit:** `af9ddb177b49ea916fde602ad2f7f7d8b956b01b`.  
+**Exact PR HEAD compiled:** `2c80605ae1f07f9ea9c06559fe876fd8a27e4fe5`.  
+**Last functional diagnostic-source change:** `af9ddb177b49ea916fde602ad2f7f7d8b956b01b`; the exact compiled PR head includes a comment-only cleanup after it.  
 **Probe source blob:** `11dc14fa23944e4b9cb8788429e6b751931930c0`.  
 **Probe source:** [`firmware/diagnostic/s760_g2_pi32v2_probe.c`](../../firmware/diagnostic/s760_g2_pi32v2_probe.c)  
 **Readiness implementation:** [`firmware/common/s760_page_pipeline_ready.c`](../../firmware/common/s760_page_pipeline_ready.c)  
 **Workflow:** [S-760 G2 isolated PI32v2 probe compile-link (NO FLASH)](../../.github/workflows/s760-g2-isolated-probe-compile.yml)  
-**Push compile run:** [success on exact source commit](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52868000577)  
-**PR compile run:** [success on exact source commit](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52868006686)  
-**Exact-HEAD host validation:** [G2 host PR run](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52868006842) · [G1 parser PR run](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52868006713)  
-**Artifact:** [s760-g2-isolated-probe-compile-link-no-flash](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52867776486/artifacts/18288872597)
+**Diagnostic push run:** [success on source commit `af9ddb177...`](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52868000577)  
+**Diagnostic PR run:** [success on exact PR HEAD `2c80605...`](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52868024943)  
+**Exact-HEAD host validation:** [G2 host PR run](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52868024872) · [G1 parser PR run](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52868024816)  
+**Artifact:** [s760-g2-isolated-probe-compile-link-no-flash](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52868024943/artifacts/18289526816)
 
 ## 1. Reproducible build identity
 
@@ -22,7 +23,7 @@
 | Dinghy source | `zvenson/dinghy@14cda7a85d867d9fce7fdc1359b811866cad360e` |
 | Build target | `-mcpu=ac791n` |
 | Link mode | `-nostdlib`, pinned Dinghy `app.ld`, `crt0.S`, `fm1_isr.S`, `fm1_vec.S` |
-| Exact build checkout | `af9ddb177b49ea916fde602ad2f7f7d8b956b01b` |
+| Exact build checkout | `2c80605ae1f07f9ea9c06559fe876fd8a27e4fe5` |
 | Dirty source status | empty |
 
 The workflow verifies the toolchain archive SHA-256 before extraction and verifies the exact Dinghy Git revision before compiling. It compiles the diagnostic entry and the actual production `s760_page_pipeline_ready.c` implementation into the same isolated ELF. It does not include Dinghy `platform.c`, which would introduce unrelated platform startup, settings, storage and OTA paths.
@@ -55,14 +56,13 @@ The ELF contains `s760_page_pipeline_ready_isr`, `s760_page_pipeline_publish_rea
 
 The retained, callable `s760_probe_irq1_mask_window()` function is not automatically invoked by `app_main()`. If separately authorized and invoked on target, it:
 
-1. executes the pinned `fm1_irq_off()` helper;
-2. snapshots the ALNK0 C-handler entry counter while masked;
-3. waits for the caller-supplied bounded TIMER4 interval;
-4. samples the ALNK0 half-buffer pending bit and the entry counter again while still masked;
-5. restores interrupts with `fm1_irq_on()`;
-6. waits up to 1 ms for an ALNK0 C-handler entry and records the post-restore count and pending-bit snapshot.
+1. snapshots the ALNK0 C-handler entry counter immediately before `fm1_irq_off()`;
+2. enters the pinned `cli` helper and waits for the caller-supplied bounded TIMER4 interval;
+3. samples the ALNK0 half-buffer pending bit and the entry counter again while still masked;
+4. restores interrupts with `fm1_irq_on()`;
+5. waits up to 1 ms for an ALNK0 C-handler entry and records the post-restore count and pending-bit snapshot.
 
-Its return value is positive only if the ALNK0 pending bit was observed during the mask window, the C-handler entry count did not change while masked, and an entry occurred after restore. The mask duration is capped at 1 ms. This cap is a probe safety bound, not an owner-approved audio deadline. A run with no pending ALNK0 event is inconclusive.
+The pre-CLI snapshot is deliberately conservative: if an ALNK0 callback occurs between the counter snapshot and the CLI instruction, the entry delta causes the test to fail rather than hiding that event in a post-CLI baseline. Its return value is positive only if the ALNK0 pending bit was observed during the mask window, the C-handler entry count did not change from the pre-CLI snapshot through the masked interval, and an entry occurred after restore. The mask duration is capped at 1 ms. This cap is a probe safety bound, not an owner-approved audio deadline. A run with no pending ALNK0 event is inconclusive.
 
 This is still only probe logic. No invocation has occurred, and IRQ-1 remains open pending target measurements.
 
@@ -88,9 +88,9 @@ This is still only probe logic. No invocation has occurred, and IRQ-1 remains op
 
 ## 5. Evidence package and checksums
 
-- Artifact ID: `18287774782`.
+- Artifact ID: `18289526816`.
 - Artifact ZIP size: 25,577 bytes.
-- GitHub artifact SHA-256: `c8b30e25ce4e13efd5ef431b8e09a59863599d3a4443dce86ab1dc130e2b5c1b`.
+- GitHub artifact SHA-256: `56c391ca4f14b8dace4383c24315d78ac9197cf4c5f35143e09087ff6cd3ab02`.
 - Independently downloaded artifact ZIP SHA-256: the same value.
 - ELF SHA-256: `4da0bc88fbf73947b7f9dbb17f215af56672dbc984c967d9ac9788e3a7add50e`.
 
@@ -98,7 +98,7 @@ The artifact contains the ELF, linker map, section report, object and linked dis
 
 ## 6. What this closes — and what it does not
 
-**Closed for exact probe source commit `af9ddb177b49ea916fde602ad2f7f7d8b956b01b`:**
+**Closed for exact PR HEAD `2c80605ae1f07f9ea9c06559fe876fd8a27e4fe5`:**
 
 - The isolated probe compiles with the pinned PI32v2 compiler and strict warnings.
 - Dinghy startup and ISR wrapper assembly compile.
