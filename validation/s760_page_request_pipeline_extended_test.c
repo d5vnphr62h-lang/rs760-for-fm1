@@ -144,10 +144,13 @@ static void test_storage_retry_backoff_is_bounded(void)
     assert(stats_state.storage_errors == 1u);
     assert(storage.reads == 1u);
 
+    /* A duplicate producer request cannot bypass the pending backoff. */
+    assert(s760_page_request_queue_push_isr(&queue_state, 1u, 42u, 0u));
     /* First backoff interval: one complete consumer call without a read. */
     s760_page_request_consumer_process(&queue_state, &directory_state,
         &cache_state, &workspace_state, fake_read, &storage, &stats_state);
     assert(storage.reads == 1u);
+    assert(stats_state.coalesced == 1u);
 
     /* Retry 1 fails; the next interval is two complete calls. */
     s760_page_request_consumer_process(&queue_state, &directory_state,
