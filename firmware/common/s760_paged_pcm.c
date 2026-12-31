@@ -183,7 +183,9 @@ static int read_frame(const s760_paged_pcm_source_t *source,
     uint16_t raw;
     int32_t signed_value;
     if (source == NULL || sample == NULL || handle == NULL || value == NULL ||
-        handle->valid == 0u || frame >= sample->total_frames ||
+        handle->valid == 0u ||
+        handle->cache_handle.slot >= S760_PAGE_CACHE_SLOT_COUNT ||
+        frame >= sample->total_frames ||
         handle->sample_id != sample->sample_id ||
         handle->cache_handle.generation != sample->generation ||
         handle->page_index >= sample->page_count)
@@ -546,6 +548,11 @@ int s760_paged_pcm_render(s760_paged_pcm_engine_t *engine,
                                           &first_page_index);
             if (first_result != 0) {
                 if (first_temp_used) (void)release_page(&engine->source, &first_temp);
+                if (first_result < 0) {
+                    ++engine->stats.source_errors;
+                    retire_voice(engine, voice);
+                    continue;
+                }
                 if (voice->current_page.valid != 0u &&
                     voice->current_page.page_index != first_page_index)
                     (void)release_page(&engine->source, &voice->current_page);
@@ -566,6 +573,12 @@ int s760_paged_pcm_render(s760_paged_pcm_engine_t *engine,
             }
             if (second_result != 0) {
                 if (second_temp_used) (void)release_page(&engine->source, &second_temp);
+                if (second_result < 0) {
+                    if (first_temp_used) (void)release_page(&engine->source, &first_temp);
+                    ++engine->stats.source_errors;
+                    retire_voice(engine, voice);
+                    continue;
+                }
                 if (first_temp_used) {
                     if (voice->current_page.valid != 0u)
                         (void)release_page(&engine->source, &voice->current_page);
