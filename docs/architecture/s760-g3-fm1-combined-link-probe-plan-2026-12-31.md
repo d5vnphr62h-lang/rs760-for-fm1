@@ -105,3 +105,24 @@ These are compiler-reported individual function frames. They do not prove comple
 - Combined ELF SHA-256: `b4a3ee320ce9d2b722d60c80297ff93a75628370e29d6a67a268bcbd34def156`
 
 This closes the compile/link and first static memory-fit probe only. It does not close G4. The real application still does not initialize G3, route note commands to it, load a directory, service real storage requests, or render G3 audio from `app_audio()`. Physical ISR/WCET, complete stack bounds, storage latency, audio continuity and hardware playback remain open.
+
+
+## 6. G3 host parity on the platform PCM implementation — 31 Dec 2026
+
+The G3 host test source was copied into this integration branch and the combined workflow was extended to run both strict C99 and ASan/UBSan tests against the **platform branch's existing** `s760_pcm.c`, rather than the G3 branch's separate PCM source snapshot.
+
+Exact integration HEAD: `f318f960f15d3bbd78ab129a76ffacf974a69e85`.
+
+- [Combined integration run #53001616618](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/53001616618) — success.
+- Candidate FM-1 app compile — success.
+- G3 PI32v2 translation-unit compile — success.
+- G3 strict C99 host suite using platform `s760_pcm.c` — success.
+- G3 ASan/UBSan suite using platform `s760_pcm.c` — success.
+- Combined app/G3 PI32v2 ELF link and undefined-symbol closure — success.
+- Combined RAM/POOL/RAMTEXT range audit — success.
+
+The host suite prints `S-760 paged PCM G3 tests: PASS` in both normal and sanitizer executions. This verifies the paged engine's host fixtures and contiguous-renderer parity against the platform branch's PCM implementation. It does not validate target timing or actual app event routing.
+
+Latest artifact ZIP SHA-256: `6c089dbf7145d57051d5d6f54e6b838f25c87fc391e7a07a3e5bdb645f6404ce`.
+
+The combined memory figures remain RAM 45,264/98,304 B, POOL 30,720/344,064 B, and RAMTEXT 2,948/24,576 B. The G3 objects are statically linked for accounting only; they are not initialized by the real application startup and the G3 link probe is not invoked.
