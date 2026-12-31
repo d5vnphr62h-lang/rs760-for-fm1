@@ -1,0 +1,44 @@
+name: Deploy S-760 iOS Audio Test Preview
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: s760-pages-preview
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Check out current Alpha webplayer
+        uses: actions/checkout@v4
+        with:
+          ref: work/s760-virtual-instrument-alpha-0.1
+          path: site
+
+      - name: Check out iOS diagnostic preview
+        uses: actions/checkout@v4
+        with:
+          ref: diagnostic/s760-ios-audio-runtime-2026-12-31
+          path: site/ios-audio-test
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload combined site (Alpha unchanged + preview path)
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - name: Deploy Alpha with isolated iOS test preview
+        id: deployment
+        uses: actions/deploy-pages@v4
