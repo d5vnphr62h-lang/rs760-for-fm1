@@ -2,11 +2,12 @@
 
 **Status:** COMPILE/LINK PASS — STATIC EVIDENCE ONLY. The diagnostic has not been executed on an FM-1.  
 **PR:** [#37](https://github.com/d5vnphr62h-lang/rs760-for-fm1/pull/37), still Draft/open.  
-**Exact verified probe source commit:** `067e9c91fe58b6ed68247da5203d5f98e3d3fcfc`.  
-**Probe source:** [`validation/s760_g2_irq_publication_probe.c`](../../validation/s760_g2_irq_publication_probe.c)  
-**Workflow:** [S-760 G2 isolated PI32v2 diagnostic link](../../.github/workflows/s760-g2-pi32v2-diagnostic-link.yml)  
-**Workflow runs:** [push run — success](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52867296736) · [pull-request run — success](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52867304263)  
-**Artifact:** [s760-g2-isolated-pi32v2-diagnostic-link](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52867304263/artifacts/18289186338)
+**Exact diagnostic source commit:** `a497454eaf6ca2f9956a918472ed49d00363c4ea`  
+**Probe source:** [`firmware/diagnostic/s760_g2_pi32v2_probe.c`](../../firmware/diagnostic/s760_g2_pi32v2_probe.c)  
+**Readiness implementation:** [`firmware/common/s760_page_pipeline_ready.c`](../../firmware/common/s760_page_pipeline_ready.c)  
+**Workflow:** [S-760 G2 isolated PI32v2 probe compile-link (NO FLASH)](../../.github/workflows/s760-g2-isolated-probe-compile.yml)  
+**Workflow runs:** [push run — success](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52867613875) · [pull-request run — success](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52867621629)  
+**Artifact:** [s760-g2-isolated-probe-compile-link-no-flash](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52867613875/artifacts/18288068823)
 
 ## 1. Reproducible build identity
 
@@ -17,9 +18,10 @@
 | Dinghy source | `zvenson/dinghy@14cda7a85d867d9fce7fdc1359b811866cad360e` |
 | Build target | `-mcpu=ac791n` |
 | Link mode | `-nostdlib`, pinned Dinghy `app.ld`, `crt0.S`, `fm1_isr.S`, `fm1_vec.S` |
-| Source checkout | `067e9c91fe58b6ed68247da5203d5f98e3d3fcfc` |
+| Source checkout | `a497454eaf6ca2f9956a918472ed49d00363c4ea` |
+| Dirty source status | empty |
 
-The workflow verifies the toolchain archive SHA-256 before extraction and verifies the exact Dinghy Git revision before compiling. It also retains SHA-256 values for the pinned Dinghy inputs. The build identity in the artifact is `92c4c928e69b5588da5e926b445684659c233eda`; The final source includes readiness-gate and stress-observation hardening; exact-head push and pull-request workflows passed.
+The workflow verifies the toolchain archive SHA-256 before extraction and verifies the exact Dinghy Git revision before compiling. It compiles the diagnostic entry and the actual production `s760_page_pipeline_ready.c` implementation into the same isolated ELF.
 
 ## 2. Link result and memory footprint
 
@@ -27,41 +29,66 @@ The diagnostic-only ELF linked successfully with an empty undefined-symbol repor
 
 | ELF section | Size | Address |
 |---|---:|---:|
-| `.text` | 2,408 B | `0x02000120` |
+| `.text` | 2,340 B | `0x02000120` |
 | `.ram_text` | 0 B | `0x01C00000` |
 | `.data` | 0 B | `0x01C08000` |
-| `.bss` | 4,204 B | `0x01C08000` |
+| `.bss` | 4,164 B | `0x01C08000` |
 | `.pool` | 0 B | `0x01C20000` |
 | `.noinit` | 64 B | `0x01C7C000` |
 
-The 4,204-byte BSS includes the 4,096-byte two-half diagnostic audio buffer and 108 bytes of probe state. The 64-byte `.noinit` region is the Dinghy fatal-crash record. This is the diagnostic image's footprint, not the production S-760 application or G2 runtime RAM budget.
+The BSS contains the 4,096-byte two-half diagnostic audio buffer and 68 bytes of state, including the production one-byte readiness gate. The 64-byte `.noinit` region is the Dinghy fatal-crash record. This is the diagnostic image's footprint, not the production S-760 application or G2 runtime RAM budget.
 
-The linker map places the aligned 32-bit shared test word at `0x01C08004`; the byte test object is separately byte-addressed. The disassembly shows the tested aligned 32-bit load/store lowered to single target load/store instructions and the byte load/store lowered to byte-width instructions. The bounded main-loop stress alternates two legal signatures for an aligned byte and word while both interrupt handlers sample them and count any invalid values; the reverse direction also snapshots ISR-written values. The overlap counters are explicitly named as C-body overlap observations: they are set/read inside the C handlers and can miss a preemption during the assembly wrapper's entry/exit prologue or epilogue. A positive counter is evidence of C-handler overlap; zero is not proof that no vector-level nesting occurred. Static compiler lowering does **not** prove physical bus indivisibility, controller ordering, or runtime behaviour under nested interrupts.
+The linker map and symbol report expose the actual static addresses:
+- readiness gate: `0x01C09029` (one byte)
+- shared byte test object: `0x01C0902A`
+- aligned shared word test object: `0x01C0903C`
+- publication sentinel: `0x01C09020`
+
+The ELF contains `s760_page_pipeline_ready_isr`, `s760_page_pipeline_publish_ready`, `fm1_alnk0_irq`, `fm1_timer5_irq`, and the retained `s760_probe_irq1_mask_window` entry. The compiler-generated disassembly is included for review. This proves static compilation/linking and emitted instruction selection only; it does not prove physical bus indivisibility, target interrupt controller ordering, or live nested interrupt behaviour.
 
 ## 3. Evidence package and checksums
 
-- Artifact ZIP size: 20,148 bytes.
-- GitHub artifact SHA-256: `4f5701e97b5032e018553454ecd1296777414d2158bec1d1e2ba75716874726a`.
+- Artifact ZIP size: 24,940 bytes.
+- GitHub artifact SHA-256: `4835bf22c921ad0b1957cef3e9cc72774d7bc67d5e2f1de298e8c83e96396fde`.
 - Independently downloaded artifact ZIP SHA-256: the same value.
-- ELF SHA-256: `e9e491444952738c885e3a5a375f0f08632e1adb09187549b351b69435252369`.
+- ELF SHA-256: `085f448482e00b00da926db1fb0ecc269c82819ff85b0c2f4888cfd7f2b5fa3e`.
 
-The artifact contains the ELF, linker map, linked section table, symbol sizes, full linked disassembly, undefined-symbol report, toolchain version and archive checksum, pinned Dinghy revision and source checksums, exact source commit, link command and per-file artifact checksums.
+The artifact contains the ELF, linker map, section report, full probe object and ELF disassembly, static symbol/address report, undefined-symbol report, toolchain version and archive checksum, pinned Dinghy revision, source commit, clean-tree status and per-file SHA-256 manifest.
 
-## 4. What this closes — and what it does not
+## 4. Probe coverage and limitations
 
-**Closed for this exact source revision:**
-- The isolated probe C source compiles with the pinned PI32v2 compiler and strict warnings.
+**Implemented in the isolated diagnostic:**
+- Uses the actual production one-byte readiness gate implementation.
+- Holds the gate closed during a bounded startup observation window; early audio callbacks return without reading post-publication state and output silence.
+- Publishes a sentinel and test values before the one-shot readiness publication.
+- Checks the sentinel after readiness publication.
+- Alternates aligned 8-bit and 32-bit shared values in the main loop while the audio ISR samples them.
+- Tracks TIMER5 entry while the audio callback is active.
+- Retains a callable, bounded IRQ-1 mask-window function. It records the ALNK0 pending state while masked and the audio callback entry delta after restoring interrupts.
+
+**Important limitations:**
+- The IRQ-1 mask-window function is retained in the ELF but is not automatically invoked by `app_main`; target test procedure must explicitly invoke it. Its maximum single mask window is 1 ms. A window in which no ALNK0 event becomes pending is inconclusive, not a failure.
+- The readiness test uses a sentinel and test objects, not the production queue/cache/directory/workspace. It verifies the readiness helper's observed ordering in this isolated harness, not full production G2 initialization.
+- TIMER5-during-audio observations are runtime counters; compile/link does not establish whether nesting occurs.
+- No target execution has populated any runtime counters.
+
+## 5. What this closes — and what it does not
+
+**Closed for exact source commit `a497454eaf6ca2f9956a918472ed49d00363c4ea`:**
+- The isolated probe compiles with pinned PI32v2 compiler and strict warnings.
+- The production readiness-gate C implementation compiles and links into the same image.
 - Dinghy startup and ISR wrapper assembly compile.
 - The diagnostic image links against the pinned Dinghy linker script.
 - The linked ELF has no undefined symbols.
-- The linker map, section report, symbol report and disassembly were generated and retained.
-- Both push and pull-request diagnostic workflow runs passed for exact probe source commit `067e9c91fe58b6ed68247da5203d5f98e3d3fcfc`. The G1 parser and G2 host-contract push and pull-request runs also passed for that same commit.
+- The linker map, static symbol addresses, section report, object/ELF disassembly and checksums were generated and retained.
+- Both push and pull-request diagnostic compile/link workflows passed.
+- G1 parser and G2 host-contract push and pull-request workflows passed for the same source commit.
 
 **Still open pending separately authorized target execution:**
-- IRQ-1: actual ALNK0 deferral and service after `cli` / `csync; sti`.
-- IRQ-2: actual ALNK0/TIMER5 priority and complete vector-level nesting/entry/exit ordering. The current C-body overlap counters do not cover the full assembly wrapper window.
+- IRQ-1: actual ALNK0 deferral and service after `cli` / `csync; sti`, using an explicitly invoked mask-window test that captures a real pending event.
+- IRQ-2: actual ALNK0/TIMER5 priority and complete vector-level nesting/entry/exit ordering.
 - MEM-1: target-observed aligned 8-bit/32-bit access behaviour and shared-state stress.
-- PUB-1: observed early ALNK0 entry while the readiness gate remains closed.
-- TIME-1: measured critical-section duration and audio-service deadline impact.
+- PUB-1: observed early ISR entry while the actual readiness gate remains closed, followed by safe post-publication sentinel observation.
+- TIME-1: measured critical-section duration and audio-service deadline impact against an owner-approved budget.
 
-No target execution, firmware flash, production application link, production G2 integration, storage access, flash write, or audible playback test occurred. The diagnostic source deliberately starts the audio peripheral and enables the two interrupt sources if it is ever executed. It keeps the readiness gate closed for one nominal audio-half interval, masks interrupts for a bounded interval, induces bounded ALNK0/TIMER5 overlap windows, and runs a finite byte/word stress loop. In the latest source hardening, early ALNK0 events are acknowledged and the free audio half is serviced without touching the post-readiness diagnostic state; early TIMER5 entries acknowledge the timer and return. The pre-unmask ALNK peripheral pending register is captured separately from the post-unmask handler-entry count. Memory-stress invalid-value counters are split by ISR to avoid nested writers corrupting the diagnostic counters. Therefore the ELF must not be flashed or run until a separate hardware-test authorization, controlled test setup and rollback plan are in place.
+No target execution, firmware flash, production application link, production G2 integration, storage access, flash write, or audible playback test occurred. The diagnostic is not a flashable release. Hardware execution remains a separate owner-authorization gate.
