@@ -55,7 +55,9 @@ typedef struct {
 /* Main-loop only. Performs at most eight total attempts per call, servicing
  * due storage retries before fresh queue requests. A storage failure is
  * retried at most three times after delays of 1, 2, then 4 consumer calls.
- * Retry state is fixed-capacity and generation-scoped. On CACHE_FULL, scans
+ * Retry state is fixed-capacity and generation-scoped. Retry-table exhaustion
+ * publishes a terminal page-failure marker instead of stranding the voice.
+ * On CACHE_FULL, scans
  * at most eight slots, evicts only unpinned READY pages, and retries reserve
  * once. LOADING and pinned pages are never evicted. */
 void s760_page_request_consumer_process(
