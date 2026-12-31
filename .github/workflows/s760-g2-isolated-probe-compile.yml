@@ -1,0 +1,135 @@
+name: S-760 G2 isolated PI32v2 probe compile-link (NO FLASH)
+
+on:
+  push:
+    branches:
+      - docs/s760-page-request-pipeline-contract-2026-12-28
+    paths:
+      - "firmware/diagnostic/s760_g2_pi32v2_probe.c"
+      - "firmware/common/s760_page_pipeline_ready.*"
+      - ".github/workflows/s760-g2-isolated-probe-compile.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "firmware/diagnostic/s760_g2_pi32v2_probe.c"
+      - "firmware/common/s760_page_pipeline_ready.*"
+      - ".github/workflows/s760-g2-isolated-probe-compile.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  isolated-probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out exact candidate source
+        uses: actions/checkout@v4
+
+      - name: Record source identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD | tee "$RUNNER_TEMP/source-commit.txt"
+          git status --short | tee "$RUNNER_TEMP/source-dirty-status.txt"
+          test ! -s "$RUNNER_TEMP/source-dirty-status.txt"
+
+      - name: Download and verify pinned PI32v2 toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/pi32v2-llvm-23.1.7-2-linux-x64.tar.xz"
+          url="https://github.com/jvitkauskas/pi32v2-llvm/releases/download/pi32v2-23.1.7-2/pi32v2-llvm-23.1.7-2-linux-x64.tar.xz"
+          curl --fail --location --retry 3 "$url" --output "$archive"
+          echo "cf889baf870ab959609343ba42bb5141dca731ed4fde96a24d8e8a97258a4257  $archive" | sha256sum --check
+          sha256sum "$archive" | tee "$RUNNER_TEMP/toolchain-archive.sha256"
+          mkdir -p "$RUNNER_TEMP/pi32v2"
+          tar -xJf "$archive" -C "$RUNNER_TEMP/pi32v2"
+          compiler="$(find "$RUNNER_TEMP/pi32v2" -path '*/bin/pi32v2-clang' -print -quit)"
+          test -n "$compiler"
+          echo "PI32V2_BIN=$(dirname "$compiler")" >> "$GITHUB_ENV"
+          "$compiler" --version | tee "$RUNNER_TEMP/toolchain-version.txt"
+
+      - name: Fetch and verify pinned Dinghy HAL and linker inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          upstream="$RUNNER_TEMP/dinghy"
+          git init "$upstream"
+          git -C "$upstream" remote add origin https://github.com/zvenson/dinghy.git
+          git -C "$upstream" fetch --depth 1 origin 14cda7a85d867d9fce7fdc1359b811866cad360e
+          git -C "$upstream" checkout --detach FETCH_HEAD
+          test "$(git -C "$upstream" rev-parse HEAD)" = "14cda7a85d867d9fce7fdc1359b811866cad360e"
+          echo "14cda7a85d867d9fce7fdc1359b811866cad360e" | tee "$RUNNER_TEMP/dinghy-source-commit.txt"
+          echo "DINGHY_ROOT=$upstream" >> "$GITHUB_ENV"
+
+      - name: Compile isolated probe and pinned ISR/startup assembly
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/s760-g2-probe"
+          mkdir -p "$out"
+          CFLAGS="-mcpu=ac791n -std=gnu99 -Os -ffreestanding -fno-builtin -ffunction-sections -fdata-sections -Wall -Wextra -Werror -Wno-unused-function"
+          "$PI32V2_BIN/pi32v2-clang" $CFLAGS -I"$DINGHY_ROOT/firmware/hal" -Ifirmware/common \
+            -c firmware/diagnostic/s760_g2_pi32v2_probe.c -o "$out/s760_g2_probe.pi32v2.o"
+          "$PI32V2_BIN/pi32v2-clang" $CFLAGS -Ifirmware/common \
+            -c firmware/common/s760_page_pipeline_ready.c -o "$out/s760_page_pipeline_ready.pi32v2.o"
+          "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -c "$DINGHY_ROOT/firmware/crt0.S" -o "$out/crt0.pi32v2.o"
+          "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -c "$DINGHY_ROOT/firmware/hal/fm1_vec.S" -o "$out/fm1_vec.pi32v2.o"
+          "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -c "$DINGHY_ROOT/firmware/hal/fm1_isr.S" -o "$out/fm1_isr.pi32v2.o"
+
+      - name: Link diagnostic ELF and retain map/disassembly
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/s760-g2-probe"
+          set -x
+          "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -nostdlib \
+            -Wl,--gc-sections -Wl,-u,s760_probe_irq1_mask_window -Wl,-e,_start \
+            -Wl,-T,"$DINGHY_ROOT/firmware/app.ld" \
+            -Wl,-Map,"$out/s760-g2-probe.pi32v2.map" \
+            "$out/crt0.pi32v2.o" "$out/fm1_vec.pi32v2.o" "$out/fm1_isr.pi32v2.o" \
+            "$out/s760_g2_probe.pi32v2.o" "$out/s760_page_pipeline_ready.pi32v2.o" \
+            -o "$out/s760-g2-probe.pi32v2.elf"
+          set +x
+          "$PI32V2_BIN/llvm-nm" -u "$out/s760-g2-probe.pi32v2.elf" | tee "$out/undefined-symbols.txt"
+          test ! -s "$out/undefined-symbols.txt"
+          "$PI32V2_BIN/llvm-nm" -S -n "$out/s760-g2-probe.pi32v2.elf" > "$out/symbols-and-static-addresses.txt"
+          "$PI32V2_BIN/pi32v2-objdump" -dr "$out/s760_g2_probe.pi32v2.o" > "$out/probe-object.disasm"
+          "$PI32V2_BIN/pi32v2-objdump" -dr "$out/s760-g2-probe.pi32v2.elf" > "$out/probe-elf.disasm"
+          "$PI32V2_BIN/pi32v2-objdump" -h "$out/s760-g2-probe.pi32v2.elf" > "$out/elf-sections.txt"
+          "$PI32V2_BIN/llvm-size" -A "$out/s760-g2-probe.pi32v2.elf" > "$out/elf-size.txt"
+          grep -E "s760_probe_irq1_mask_window|fm1_alnk0_irq|fm1_timer5_irq|app_audio|app_main|probe_ready_gate|probe_shared8|probe_shared32|probe_ready_sentinel" "$out/symbols-and-static-addresses.txt"
+
+      - name: Verify isolation and hash all evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/s760-g2-probe"
+          if grep -E "st_read|st_write|slot_load|slot_save|fl_erase|fl_write|ota_|settings_(load|save)" "$out/symbols-and-static-addresses.txt"; then
+            echo "Forbidden storage/OTA symbol found in isolated probe ELF" >&2
+            exit 1
+          fi
+          grep -q "s760_probe_irq1_mask_window" "$out/symbols-and-static-addresses.txt"
+          grep -q "fm1_alnk0_irq" "$out/symbols-and-static-addresses.txt"
+          grep -q "fm1_timer5_irq" "$out/symbols-and-static-addresses.txt"
+          grep -q "probe_ready_gate" "$out/symbols-and-static-addresses.txt"
+          sha256sum "$out"/* > "$out/SHA256SUMS"
+          cat "$out/SHA256SUMS"
+
+      - name: Upload compile/link evidence (not a flashable release)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: s760-g2-isolated-probe-compile-link-no-flash
+          path: |
+            ${{ runner.temp }}/s760-g2-probe/
+            ${{ runner.temp }}/source-commit.txt
+            ${{ runner.temp }}/source-dirty-status.txt
+            ${{ runner.temp }}/toolchain-archive.sha256
+            ${{ runner.temp }}/toolchain-version.txt
+            ${{ runner.temp }}/dinghy-source-commit.txt
+          if-no-files-found: warn
+          retention-days: 14
