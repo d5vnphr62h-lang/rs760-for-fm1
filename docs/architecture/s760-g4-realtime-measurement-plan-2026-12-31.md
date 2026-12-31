@@ -1,0 +1,200 @@
+# S-760 G4 real-time measurement and verification plan — 31 Dec 2026
+
+Status: preparation only. G3 exact-head host and PI32v2 object workflows pass on
+`054fb05a7622ba8f121cf80cafbcf3f5829a6084`. G4 is **not closed**. No target
+runtime measurements, physical storage measurements, application link, or FM-1
+playback evidence is claimed.
+
+## 1. Scope and evidence classes
+
+G4 must separate four kinds of evidence:
+
+1. **Source-level boundedness** — loops and queue/cache operations have finite,
+   reviewable upper bounds.
+2. **Target object evidence** — PI32v2 compiler output, ABI sizes, disassembly,
+   undefined symbols, and (when enabled) compiler stack-usage reports.
+3. **Integrated firmware evidence** — final linker map, static RAM, stack
+   reservation/high-water mark, ISR call graph, interrupt configuration, and
+   actual audio callback integration.
+4. **Physical FM-1 evidence** — measured render/ISR execution time under load,
+   interrupt behaviour, storage latency, page service latency, underruns, and
+   sustained audio continuity.
+
+Evidence in one class does not substitute for another. In particular, host
+sanitizers and isolated object compilation do not establish ISR WCET or total
+application RAM fit.
+
+## 2. Source-level render-path bounds
+
+The current implementation is in `firmware/common/s760_paged_pcm.c`.
+
+### Once per render call
+
+- `retry_queue_full_once_per_render()`: scans at most four voice records.
+- `consume_page_failure_notifications()`: checks one overflow flag, then
+  drains at most 16 reverse failure entries. Each entry is compared against at
+  most four voices: no more than 64 voice comparisons, plus fixed loop/control
+  overhead.
+- The output buffer is zeroed for exactly `2 * frames` 32-bit samples before
+  voice mixing.
+
+### Per output frame
+
+- At most four voice records are visited.
+- Each active voice resolves the current frame and interpolation neighbour.
+- A cache acquisition scans at most eight slots; interpolation can require two
+  acquisitions when the two source frames straddle a page boundary.
+- A successful page pin/unpin is metadata-only. No storage I/O, CRC, page copy,
+  or payload fill occurs in the render function.
+- Each active voice performs interpolation, envelope/velocity scaling, pan
+  scaling, accumulation, and phase advancement.
+- The current `div_i64_u32()` helper contains a fixed 64-iteration restoring
+  division loop. It is called by the per-voice, per-output-frame scaling path.
+  This is a material WCET review item: do not assume the compiler has removed
+  or cheaply strength-reduced it. Inspect the exact target disassembly and
+  measure it on the device before approving the render budget.
+
+The render call rejects a frame count above `S760_PCM_MAX_RENDER_FRAMES`.
+The actual maximum must be read from the shared PCM header and matched to the
+real firmware callback's block size before calculating a complete call budget.
+
+## 3. Cache pin ownership: bound and missing coverage
+
+The cache has eight slots, so the absolute number of live pins cannot exceed
+eight distinct slot pins. Each voice stores one persistent current-page handle
+and uses up to two temporary local handles while obtaining the two interpolation
+frames.
+
+The existing four-voice boundary test starts with no current-page handles,
+then loads page 0 and page 1. It proves that four voices can simultaneously
+hold the two interpolation pages (eight pins total), migrate to page 1, and
+release the pins on retirement. It does **not** prove every possible transient
+ownership state.
+
+A source-level edge case requires explicit G4 review: if a voice still owns a
+current-page pin that is different from both pages needed by the current
+interpolation pair, the renderer can temporarily hold that old pin plus the
+first-frame temporary pin plus the second-frame temporary pin. This can occur
+when phase progression skips ahead to a page boundary while the old current
+handle remains retained until both reads complete. Four such voices cannot all
+obtain three distinct handles from an eight-slot cache. The acquisition failure
+path is bounded and should produce silence/phase progression, but worst-case
+pin pressure and recovery need a dedicated host test and target trace.
+
+Required follow-up test:
+- seed each voice with a valid current-page pin;
+- move its phase so the current interpolation pair lies across a later page
+  boundary, distinct from the retained page;
+- render all four voices together;
+- assert no pin underflow, stale-handle use, duplicate unpin, or leaked pin;
+- record which voices receive both frame pages and which take the bounded miss
+  path when the eight-slot cache cannot satisfy all requests;
+- verify all pins return to zero after retirement.
+
+Do not state a theoretical eight-pin renderer bound as proven until this
+additional state is either excluded by a documented invariant or covered by
+tests and target observation.
+
+## 4. Queue and consumer budget
+
+The forward page-request ring has 16 entries with one reserved slot, hence 15
+usable requests. The reverse failure ring has 16 entries with one reserved
+slot, hence 15 usable notifications. Both are SPSC channels with the audio ISR
+as producer for forward requests and consumer for reverse failures.
+
+The main-loop consumer:
+- drains at most eight forward requests per call;
+- has a fixed retry table of eight entries;
+- services due retries before new requests, within a total budget of eight
+  processing attempts per call;
+- applies storage retry delays of 1, 2, then 4 consumer calls, with at most
+  three retries after the initial failure;
+- scans at most eight cache slots for a READY, unpinned eviction candidate,
+  then retries reservation once;
+- performs storage reads and CRC validation in the main loop, not in the ISR.
+
+G4 must measure the worst-case main-loop service time for a full batch of eight,
+including a maximum-length page read, CRC, cache copy, eviction scan, and due
+retry work. The eight-attempt bound is a count bound, not a time bound.
+
+## 5. RAM and stack accounting
+
+The isolated PI32v2 ABI probe previously measured:
+- `s760_paged_pcm_engine_t`: 448 bytes;
+- `s760_paged_pcm_voice_t`: 100 bytes;
+- `s760_paged_pcm_sample_t`: 28 bytes;
+- `s760_paged_pcm_page_handle_t`: 24 bytes.
+
+These are ABI type-size observations from the G3 object probe, not the total
+memory footprint. The eight page-cache payload arrays alone reserve
+8 × 1024 = 8192 bytes, before cache metadata. The request queue, consumer
+workspace (including its 1024-byte staging payload), directory, output buffers,
+existing PCM engine, globals, heap/allocator reservations, and task/ISR stacks
+must also be included.
+
+Required target artifacts:
+- final application linker map and section totals;
+- compiler stack-usage output for render, its callees, and the consumer;
+- explicit static allocation inventory for cache, queue, directory, engine,
+  workspace, and audio buffers;
+- measured or conservatively justified stack high-water margin;
+- confirmation that no dynamic allocation occurs in the audio path.
+
+Do not add isolated object sizes as though they were a complete RAM total.
+
+## 6. Measurement plan on the FM-1
+
+Instrument a diagnostic build only; keep measurement overhead out of the
+production timing result or quantify its cost.
+
+Record at minimum:
+- render-call duration and maximum duration;
+- per-block duration at the actual configured block size;
+- per-voice active count and maximum;
+- cache lookup scans, successful pins, failed acquisitions, and peak pin count;
+- page misses, queue-full events, reverse failure-ring overflow;
+- page request enqueue-to-ready latency;
+- storage read latency (min/median/p95/p99/max) and CRC/copy duration;
+- audio underrun/dropout counters and any callback deadline misses.
+
+Exercise these scenarios:
+1. one voice, resident page;
+2. four voices, resident pages;
+3. four voices crossing page boundaries together;
+4. cache pressure with all eight slots pinned;
+5. repeated cache-full notifications and retry cooldown;
+6. storage read failure and 1/2/4 consumer-call retry backoff;
+7. maximum-length page read plus CRC and cache publication;
+8. worst-case main-loop contention while the audio callback continues;
+9. repeated sustained playback long enough to expose thermal/load drift.
+
+Use a hardware timer/cycle counter whose read overhead is measured. Capture raw
+samples and report the maximum and distribution, not just an average. Verify
+the target clock, audio sample rate, callback block size, interrupt priority,
+and whether nested interrupts are possible on the tested firmware build.
+
+## 7. Acceptance gates
+
+G4 should remain open until all of the following are satisfied:
+
+- [ ] The actual audio callback and interrupt context are identified in the
+      integrated firmware.
+- [ ] Target disassembly confirms the render hot path and all runtime helpers.
+- [ ] Stack usage is measured or conservatively bounded for the full call path.
+- [ ] Final linker map demonstrates RAM fit with an explicit safety margin.
+- [ ] Four-voice and cache-pressure pin ownership tests cover the retained-old-
+      page plus two-temporary-page state, or a code invariant excludes it.
+- [ ] ISR/render maximum duration is below the available callback deadline with
+      an owner-approved safety margin.
+- [ ] Main-loop page service worst-case time and request latency meet the
+      selected prefetch horizon.
+- [ ] Storage failures, queue overflow, cache-full pressure, and recovery are
+      measured without leaked pins or unbounded retry traffic.
+- [ ] Sustained physical playback shows no underruns or audible discontinuity
+      across the accepted test matrix.
+
+## 8. Current disposition
+
+G3 host and isolated PI32v2 object CI are green on the latest branch head.
+G4 remains preparation/review only. No production application integration,
+firmware flash, merge, or physical FM-1 measurement has been performed.
