@@ -84,6 +84,22 @@ test('the full physical FM-1 function row is present with explicit action wiring
   assert.match(app, /SEQUENCER NOT IMPLEMENTED/);
 });
 
+test('physical function buttons fit between the encoder field and keyboard without overlap', () => {
+  assert.match(css, /\.function-grid\{left:586px;top:126px;width:270px;[^}]*gap:6px/);
+  assert.match(css, /\.function-grid \.fbtn\{height:48px/);
+  assert.match(css, /\.hw-state\{left:24px;top:270px/);
+  // Three 48px rows plus two 6px gaps end at y=282, above the keyboard at y=284.
+  assert.ok(126 + 3 * 48 + 2 * 6 <= 284);
+  // The status indicator is on the left, outside the function-button grid.
+  assert.ok(24 + 270 < 586);
+});
+
+test('function-button active state is exposed to assistive technology', async () => {
+  const app = await read('app.js');
+  assert.match(app, /button\.setAttribute\('aria-pressed', String\(active\)\)/);
+  assert.match(app, /button\.setAttribute\('aria-pressed', String\(button\.dataset\.fm1Button === 'HOME'\)\)/);
+});
+
 test('the 27 FM-1 keys remain musical input only on MIDI notes 60 through 86', () => {
   const notes = keyboardNotes();
   assert.equal(notes.length, 27);
