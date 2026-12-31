@@ -60,16 +60,13 @@ real firmware callback's block size before calculating a complete call budget.
 
 ## 3. Cache pin ownership: bound and missing coverage
 
-The cache has eight slots, so the absolute number of live pins cannot exceed
-eight distinct slot pins. Each voice stores one persistent current-page handle
-and uses up to two temporary local handles while obtaining the two interpolation
-frames.
+The cache has eight resident-page slots. **The total number of live pins is not capped at eight**: multiple voices can pin the same slot, and each slot has its own 32-bit pin count. Each voice stores one persistent current-page handle and uses up to two temporary local handles while obtaining the two interpolation frames. The renderer therefore has a source-level upper bound of up to 12 simultaneously live handles across four voices, subject to the page acquisitions succeeding. The number of distinct resident pages needed by those handles can be as high as 12 in the theoretical three-distinct-pages-per-voice state, which exceeds the eight-slot cache.
 
 The existing four-voice boundary test starts with no current-page handles,
 then loads page 0 and page 1. It proves that four voices can simultaneously
-hold the two interpolation pages (eight pins total), migrate to page 1, and
-release the pins on retirement. It does **not** prove every possible transient
-ownership state.
+hold both interpolation pages, with four pins on each slot (eight handles in
+total), migrate to page 1, and release the pins on retirement. It does **not**
+prove every possible transient ownership state or the maximum total pin count.
 
 A source-level edge case requires explicit G4 review: if a voice still owns a
 current-page pin that is different from both pages needed by the current
