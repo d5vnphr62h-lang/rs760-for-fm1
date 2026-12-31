@@ -65,11 +65,23 @@ test('degenerate sizes never produce NaN or zero scale', () => {
   }
 });
 
-test('all six S-760 pages remain reachable inside the display', () => {
+test('all six S-760 pages remain reachable through the page router', () => {
   for (const page of ['performance', 'patch', 'partial', 'sample', 'disk', 'system']) {
     assert.match(html, new RegExp('data-page="' + page + '"'));
     assert.match(html, new RegExp('data-mode="' + page + '"'));
   }
+  assert.match(html, /class="page-router"[^>]*hidden/);
+});
+
+test('the full physical FM-1 function row is present with explicit action wiring', () => {
+  const buttons = [...html.matchAll(/data-fm1-button="([^"]+)"/g)].map(match => match[1]);
+  assert.deepEqual(buttons, ['FX','SEL','ENV','LFO','EDIT','GLO','HOME','SAVE','ARP','SEQ','PLAY/STOP','REC']);
+  const app = await read('app.js');
+  for (const name of buttons) assert.ok(app.includes("case '" + name + "'"), 'missing handler for ' + name);
+  assert.match(app, /\.fm1-function'\)\.forEach\(button => button\.addEventListener/);
+  assert.match(app, /engine\.stopAll\(\)/);
+  assert.match(app, /SAVE NOT AVAILABLE/);
+  assert.match(app, /SEQUENCER NOT IMPLEMENTED/);
 });
 
 test('the 27 FM-1 keys remain musical input only on MIDI notes 60 through 86', () => {
@@ -94,7 +106,7 @@ test('all app-required controls and status nodes exist', () => {
     'mainMessage','patchPageName','patchMessage','partialMessage','sampleName','sampleRate','sampleFrames',
     'sampleDuration','sampleChannels','samplePageMessage','sampleStatus','graphStatus','graphCounts','volumeSelect',
     'performanceSelect','partSelect','importBankButton','systemMessage','rootValue','rootKey','tuneValue','fineTune',
-    'masterValue','master','loopToggle','audioButton','stopButton','loadButton','wavFile','wavBank','footerStatus','keyboard',
+    'masterValue','master','loopToggle','audioButton','loadButton','wavFile','wavBank','footerStatus','keyboard',
     'octDown','octUp'];
   for (const id of required) assert.match(html, new RegExp('id="' + id + '"'), 'missing #' + id);
 });
