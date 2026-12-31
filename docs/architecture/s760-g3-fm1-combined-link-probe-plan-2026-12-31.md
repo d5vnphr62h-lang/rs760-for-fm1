@@ -126,3 +126,34 @@ The host suite prints `S-760 paged PCM G3 tests: PASS` in both normal and saniti
 Latest artifact ZIP SHA-256: `6c089dbf7145d57051d5d6f54e6b838f25c87fc391e7a07a3e5bdb645f6404ce`.
 
 The combined memory figures remain RAM 45,264/98,304 B, POOL 30,720/344,064 B, and RAMTEXT 2,948/24,576 B. The G3 objects are statically linked for accounting only; they are not initialized by the real application startup and the G3 link probe is not invoked.
+
+
+## 7. Logical S7DR paged packer and storage-format boundary — 31 Dec 2026
+
+Added `tools/s760_paged_sample_pack.py` and tests that build a logical S7DR directory plus a raw PCM page blob from the existing manifest/WAV-archive inputs.
+
+The packer:
+- splits mono PCM16 WAV data into pages of at most 512 frames / 1,024 bytes;
+- emits S7DR v1 sample and page entries with exact frame coverage, non-overlapping logical byte offsets, and per-page CRC32;
+- uses deterministic nonzero sample IDs (`manifest index + 1`) and sorts samples to satisfy the firmware parser's strict ID ordering;
+- disables loop metadata in the directory because G3 v1 playback is non-looping;
+- explicitly defines `storage_offset` as relative to byte zero of `pages.pcm`;
+- does not select or claim a physical FM-1 flash address, does not create Dinghy slot records, and does not produce a flashable image.
+
+The Python test builds a multi-page bundle and passes its generated directory to the actual C `s760_sample_directory_parse()` validator. Five packer tests pass, including page-boundary layout/CRC checks, C parser acceptance, page/sample limits, stereo rejection, and duplicate selection rejection.
+
+Exact-head verification:
+- [Combined integration run #53001992947](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/53001992947) — success on `b6d12d3f7e0d0aee0b9f4faf3dfacd4e65cdd2e1`.
+- G3 strict C99 + ASan/UBSan tests against the platform PCM implementation — pass.
+- Logical S7DR packer tests + C parser validation — 5/5 pass.
+- Combined PI32v2 app/G3 link and memory-range audit — pass.
+
+Artifact ZIP SHA-256: `94a216647808dd27016e192fcb825961fb91d48d51a2f198ea315780cfdc841a`.
+
+### Storage-format incompatibility confirmed
+
+The existing `tools/s760_sample_pack.py` and `s760_fm1_slot_load_payload()` produce/load a single-sample S7PG v1 payload inside a Dinghy 16 KiB slot record. The S7PG parser returns a contiguous sample descriptor. The G3 consumer instead reads raw PCM16 page payloads by `s760_sample_directory_page_t.storage_offset`, `payload_bytes`, and `payload_crc32`. The two formats and loading contracts are not interchangeable.
+
+The current candidate slot loader is whole-slot indexed and validates the Dinghy outer record; it is not the G3 random logical-offset adapter. The G3 consumer needs an adapter that maps the S7DR logical offset into an approved storage region and returns exactly the requested raw PCM16 page bytes.
+
+**Next storage gate:** define the actual directory/page placement and physical storage-region mapping. Only after that owner-approved layout exists should the main-loop adapter be implemented against `st_read()` or another platform storage API. Dinghy reads can mask interrupts in batches; therefore storage latency and main-loop blocking must be measured, and the callback must remain outside the audio ISR.
