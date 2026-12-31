@@ -39,6 +39,7 @@ static volatile uint32_t probe_shared32_invalid;
 static volatile uint8_t probe_shared8;
 static volatile uint32_t probe_shared32 __attribute__((aligned(4)));
 static volatile uint32_t probe_ready_sentinel __attribute__((aligned(4)));
+static volatile uint32_t probe_irq1_pending_before_mask;
 static volatile uint32_t probe_irq1_pending_masked;
 static volatile uint32_t probe_irq1_pending_after_restore;
 static volatile uint32_t probe_irq1_audio_entries_after_restore;
@@ -138,6 +139,7 @@ __attribute__((used, noinline))
 uint32_t s760_probe_irq1_mask_window(uint32_t mask_ticks)
 {
     uint32_t start;
+    uint32_t pending_before;
     uint32_t pending_during;
     uint32_t pending_after;
     uint32_t elapsed;
@@ -155,6 +157,7 @@ uint32_t s760_probe_irq1_mask_window(uint32_t mask_ticks)
     entries_before = probe_irq1_entry_count;
     fm1_irq_off();
     start = fm1_ticks();
+    pending_before = (uint32_t)(fm1_audio_pending() & FM1_AUDIO_HALF);
     while ((uint32_t)(fm1_ticks() - start) < mask_ticks)
         ;
     elapsed = (uint32_t)(fm1_ticks() - start);
@@ -170,6 +173,7 @@ uint32_t s760_probe_irq1_mask_window(uint32_t mask_ticks)
     entries_after = probe_irq1_entry_count;
     pending_after = (uint32_t)(fm1_audio_pending() & FM1_AUDIO_HALF);
 
+    probe_irq1_pending_before_mask = pending_before;
     probe_irq1_pending_masked = pending_during;
     probe_irq1_pending_after_restore = pending_after;
     probe_irq1_entries_before_mask = entries_before;
@@ -179,7 +183,8 @@ uint32_t s760_probe_irq1_mask_window(uint32_t mask_ticks)
     probe_irq1_last_mask_ticks = elapsed;
     probe_irq1_runs++;
 
-    return (pending_during != 0u &&
+    return (pending_before == 0u &&
+            pending_during != 0u &&
             entries_before == entries_during &&
             entries_after != entries_during) ? 1u : 0u;
 }
