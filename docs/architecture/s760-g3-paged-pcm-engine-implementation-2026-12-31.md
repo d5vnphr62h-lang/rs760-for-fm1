@@ -1,6 +1,6 @@
 # S-760 G3 paged PCM engine — implementation record
 
-**Status:** Initial isolated implementation; host verification pending. Not accepted for live audio integration.
+**Status:** Initial isolated implementation; strict C99 and ASan/UBSan host tests pass on exact candidate SHA `170ede01f5913aead26024da97a30ffd9af4fd65`. PI32v2 object compilation/size probe is pending. Not accepted for live audio integration.
 **Branch:** `feat/s760-g3-paged-pcm-engine-2026-12-31`
 **Baseline:** PR #37 head `a815695d92539a6e2e0fa222f50807f31c18e743`
 **Architecture:** A — separate paged PCM engine. The existing `s760_pcm_sample_t`, `s760_pcm_voice_t`, and `s760_pcm_render()` are not modified.
@@ -73,3 +73,13 @@ No existing contiguous PCM source, app audio callback, storage map, firmware ima
 4. Decide the bounded retry/failure recovery contract.
 5. Calculate worst-case G3 voice/page pin RAM and the eight-slot cache interaction before any live integration.
 6. Only after those gates, prepare a separate production-app integration proposal.
+
+## 7. Exact-head host evidence — 31 Dec 2026
+
+Candidate SHA: `170ede01f5913aead26024da97a30ffd9af4fd65`.
+
+- [G3 paged PCM host workflow run #4](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52871812298) — success.
+- Strict C99 build and G3 test executable — success.
+- AddressSanitizer and UndefinedBehaviorSanitizer build and execution — success.
+
+The test suite includes cross-page interpolation, missing-page silence and request latching, release-tail pin retention, voice-steal cleanup and contiguous-renderer output parity. This is host-only evidence; target compile and hardware behaviour remain separate gates.
