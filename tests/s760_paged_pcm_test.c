@@ -50,6 +50,7 @@ static void fixture_init(fixture_t *f)
         int16_t value = (int16_t)((int32_t)i - 256);
         put_i16le(&f->payload0[i * 2u], value);
     }
+    put_i16le(&f->payload0[511u * 2u], 1000);
     put_i16le(f->payload1, -1000);
     f->directory.pages[0].payload_crc32 =
         s760_sample_directory_crc32(f->payload0, sizeof f->payload0);
@@ -139,7 +140,7 @@ static void test_release_tail_keeps_pin_until_retirement(void)
     uint32_t handle;
     fixture_init(&f);
     load_page(&f, 0u);
-    init_engine(&f, &engine, 2u);
+    s760_paged_pcm_init(&engine, &f.source, 1000u, 2u);
     handle = s760_paged_pcm_note_on_owned(&engine, &f.sample, 2u, 60u, 127u, 0);
     assert(handle != S760_PAGED_PCM_VOICE_HANDLE_INVALID);
     assert(s760_paged_pcm_render(&engine, output, 1u) == 0);
