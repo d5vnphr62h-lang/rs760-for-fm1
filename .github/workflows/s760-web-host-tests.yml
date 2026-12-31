@@ -7,6 +7,7 @@ on:
       - fix/s760-fm1-layout-2026-12-26
       - work/s760-physical-function-keys-2026-12-31
       - fix/s760-standalone-wav-audition-2026-12-31
+      - diagnostic/s760-ios-audio-runtime-2026-12-31
   pull_request:
     branches:
       - work/s7-pr6-followup-2026-12-22
