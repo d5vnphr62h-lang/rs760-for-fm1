@@ -226,3 +226,19 @@ The IRQ-1 mask helper is retained in the ELF but is not called by `app_main`. If
 The readiness test uses a sentinel and isolated shared test objects, not production G2 queue/cache/directory/workspace instances. It therefore cannot close full G2 readiness correctness. The TIMER5 overlap counter covers the C-handler body and can miss preemption in assembly-wrapper entry/exit windows. Finite byte/word stress counters have not been collected; single-instruction load/store emission does not prove physical bus indivisibility.
 
 The diagnostic is not a flashable release. No target execution, firmware flash, storage access, flash write or audible playback test has occurred. Hardware execution still requires explicit owner authorization, an approved audio deadline, muted/disconnected audio output, an approved rollback path and a defined method to retrieve the diagnostic counters.
+
+
+## 13. FM-1 display readout — implementation added, build pending
+
+The isolated probe source now includes the display path from the same pinned Dinghy revision used for the IRQ HAL:
+
+- `firmware/hal/fm1_lcd_hw.h`
+- `firmware/src/lcd.c`
+- `firmware/src/gfx.c`
+- `firmware/gen/felucca_font.h`
+
+The CI workflow fetches the exact Dinghy commit and records SHA-256 values for these four inputs. They are not copied into the Roland repository. The diagnostic uses a 240 × 16 pixel canvas, keeps all drawing in main context, and refreshes the screen at 250 ms intervals. No LCD call is made from ALNK0 or TIMER5. The probe initializes the display before enabling those interrupts.
+
+The screen is intended to show closed-gate/early ALNK0 entries, post-publication entries, sentinel errors, IRQ-1 pending and entry snapshots, TIMER5 totals/overlap, invalid 8-bit/32-bit observations, mask-run count and duration, readiness state, and whether an early IRQ was observed. IRQ-1 is explicitly shown as NOT RUN until the callable test is invoked. Three-value rows display the low 24 bits of each value; single-value rows display all 32 bits.
+
+**Evidence status:** source and workflow changes are committed, but no workflow run has yet been returned for the new head. Therefore the LCD integration is **not yet compile/link verified**. It is not target-executed and is not authorized for flashing. The screen's presence does not change any G2 acceptance status.
