@@ -149,8 +149,6 @@ uint32_t s760_probe_irq1_mask_window(uint32_t mask_ticks)
     if (mask_ticks == 0u || mask_ticks > PROBE_MAX_MASK_TICKS)
         return 0u;
 
-    /* Take both entry snapshots while interrupts are masked. This proves
-     * whether an ALNK0 C-handler entry occurred inside the critical window. */
     /* Snapshot before CLI. An ALNK0 callback in the narrow interval before
      * CLI takes effect makes the result conservatively fail rather than being
      * hidden by a post-CLI baseline snapshot. */
