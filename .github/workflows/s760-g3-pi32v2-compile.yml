@@ -66,7 +66,7 @@ jobs:
           set -euo pipefail
           out="$RUNNER_TEMP/g3"
           mkdir -p "$out"
-          CFLAGS="-mcpu=ac791n -std=gnu99 -Os -ffreestanding -fno-builtin -ffunction-sections -fdata-sections -Wall -Wextra -Werror -Wno-unused-function"
+          CFLAGS="-mcpu=ac791n -std=gnu99 -Os -ffreestanding -fno-builtin -ffunction-sections -fdata-sections -fstack-usage -Wall -Wextra -Werror -Wno-unused-function"
           compile_one() {
             name="$1"; shift
             if ! "$PI32V2_BIN/pi32v2-clang" "$@" >"$out/$name.compile.log" 2>&1; then
@@ -85,6 +85,15 @@ jobs:
             "$PI32V2_BIN/pi32v2-objdump" -dr "$object" > "$object.disasm"
             test -s "$object.disasm"
           done
+          find "$out" -maxdepth 1 -type f -name '*.su' -print > "$out/stack-usage-files.txt"
+          if ! grep -q 's760_paged_pcm' "$out/stack-usage-files.txt"; then
+            echo "Missing PI32v2 stack-usage report for paged PCM translation unit" >&2
+            cat "$out/stack-usage-files.txt" >&2
+            exit 1
+          fi
+          grep -nE 's760_paged_pcm_render|div_i64_u32|div_u64_u32|scale_delta_q32' \
+            "$out/s760_paged_pcm.pi32v2.o.disasm" > "$out/render-hot-path-symbol-index.txt"
+          test -s "$out/render-hot-path-symbol-index.txt"
           if grep -hE '__u?divdi3|__u?moddi3|__atomic|__sync' "$out"/*.undefined.txt; then
             echo "Unexpected 64-bit division/modulo or atomic runtime helper" >&2
             exit 1
