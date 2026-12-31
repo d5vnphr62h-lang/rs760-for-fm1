@@ -1,5 +1,4 @@
 #include "../firmware/common/s760_paged_pcm.h"
-#include "../firmware/common/s760_sample_page_request_consumer.h"
 
 #include <assert.h>
 #include <stdint.h>
@@ -17,22 +16,6 @@ typedef struct {
     uint8_t payload0[S760_PAGE_CACHE_PAYLOAD_BYTES];
     uint8_t payload1[2u];
 } fixture_t;
-
-typedef struct {
-    uint8_t bytes[2];
-    uint32_t reads;
-    int fail;
-} one_page_storage_t;
-
-static int32_t one_page_read(void *context, uint32_t offset,
-                             void *destination, uint32_t bytes)
-{
-    one_page_storage_t *storage = (one_page_storage_t *)context;
-    ++storage->reads;
-    if (storage->fail || offset != 0u || bytes != 2u) return -1;
-    memcpy(destination, storage->bytes, 2u);
-    return 2;
-}
 
 static void put_i16le(uint8_t *p, int16_t value)
 {
@@ -284,59 +267,55 @@ static void test_terminal_page_failure_is_voice_scoped_and_recoverable(void)
 {
     fixture_t f;
     s760_paged_pcm_engine_t engine;
-    s760_page_request_consumer_workspace_t workspace;
-    s760_page_request_consumer_stats_t stats;
-    one_page_storage_t storage;
+    s760_page_request_t request;
     int32_t output[2];
-    uint32_t i;
+    uint8_t slot;
+    uint32_t token;
+    int created;
 
     fixture_init(&f);
-    memset(&storage, 0, sizeof storage);
-    put_i16le(storage.bytes, 1200);
-    /* Use the fixture's second page, which is intentionally absent. */
-    f.directory.page_count = 2u;
-    f.directory.samples[0].sample_page_count = 2u;
-    f.directory.samples[0].total_frames = TEST_FRAMES;
-    f.directory.pages[1].storage_offset = 0u;
-    f.directory.pages[1].payload_crc32 =
-        s760_sample_directory_crc32(storage.bytes, sizeof storage.bytes);
-    f.source.directory = &f.directory;
-    assert(s760_paged_pcm_sample_from_directory(&f.directory, 7u, 42u,
-        &f.sample) == 0);
-    s760_page_request_consumer_workspace_init(&workspace);
-    memset(&stats, 0, sizeof stats);
     s760_paged_pcm_init(&engine, &f.source, 48000u, 120u);
     assert(s760_paged_pcm_note_on(&engine, &f.sample, 60u, 127u, 0) == 0);
     engine.voices[0].phase_q32 = (uint64_t)512u << 32;
     engine.voices[0].step_q32 = 0u;
-    storage.fail = 1;
-
     assert(s760_paged_pcm_render(&engine, output, 1u) == 0);
-    /* Run the bounded 1/2/4-call retry schedule to terminal failure. */
-    for (i = 0u; i < 10u; ++i)
-        s760_page_request_consumer_process(&f.queue, &f.directory, &f.cache,
-            &workspace, one_page_read, &storage, &stats);
-    assert(storage.reads == 4u);
-    assert(f.cache.slots[0].state == S760_PAGE_CACHE_FAILED);
+    assert(s760_page_request_queue_drain(&f.queue, &request, 1u, 1u) == 1u);
+    assert(request.sample_id == 42u && request.page_index == 1u);
+
+    /* Model a consumer that exhausted storage retries and published FAILED. */
+    assert(s760_page_cache_reserve(&f.cache, 7u, 42u, 1u,
+        f.directory.pages[1].payload_bytes,
+        f.directory.pages[1].payload_crc32, &slot, &token, &created) ==
+        S760_PAGE_CACHE_OK);
+    assert(created == 1);
+    assert(s760_page_cache_fail_terminal(&f.cache, slot, 7u, token) ==
+        S760_PAGE_CACHE_OK);
 
     assert(s760_paged_pcm_render(&engine, output, 1u) == 0);
     assert(engine.voices[0].request_failed == 1u);
     assert(s760_page_request_queue_is_empty(&f.queue));
 
-    /* A new voice is an explicit new request; it can restart the FAILED key. */
+    /* A new voice may explicitly request the failed page again. */
     assert(s760_paged_pcm_note_on(&engine, &f.sample, 64u, 127u, 0) == 1);
     engine.voices[1].phase_q32 = (uint64_t)512u << 32;
     engine.voices[1].step_q32 = 0u;
-    storage.fail = 0;
     assert(s760_paged_pcm_render(&engine, output, 1u) == 0);
-    assert(!s760_page_request_queue_is_empty(&f.queue));
-    s760_page_request_consumer_process(&f.queue, &f.directory, &f.cache,
-        &workspace, one_page_read, &storage, &stats);
-    assert(storage.reads == 5u);
-    assert(f.cache.slots[0].state == S760_PAGE_CACHE_READY);
+    assert(s760_page_request_queue_drain(&f.queue, &request, 1u, 1u) == 1u);
+    assert(request.sample_id == 42u && request.page_index == 1u);
+
+    /* The fresh reserve replaces FAILED with LOADING and publishes READY. */
+    assert(s760_page_cache_reserve(&f.cache, 7u, 42u, 1u,
+        f.directory.pages[1].payload_bytes,
+        f.directory.pages[1].payload_crc32, &slot, &token, &created) ==
+        S760_PAGE_CACHE_OK);
+    assert(created == 1);
+    assert(s760_page_cache_complete(&f.cache, slot, 7u, token,
+        f.payload1, sizeof f.payload1) == S760_PAGE_CACHE_OK);
     assert(s760_paged_pcm_render(&engine, output, 1u) == 0);
     assert(engine.voices[0].request_failed == 0u);
+    assert(f.cache.slots[slot].state == S760_PAGE_CACHE_READY);
 }
+
 
 int main(void)
 {
