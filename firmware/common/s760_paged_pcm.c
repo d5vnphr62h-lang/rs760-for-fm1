@@ -294,9 +294,10 @@ static void request_missing_page(s760_paged_pcm_engine_t *engine,
         voice->requested_page_index = page_index;
         voice->request_latched = 0u;
         voice->request_failed = 0u;
+        voice->request_cooldown_renders = 0u;
     }
-    if (voice->request_failed != 0u ||
-        voice->request_latched != 0u || voice->request_attempted != 0u) return;
+    if (voice->request_failed != 0u || voice->request_latched != 0u ||
+        voice->request_attempted != 0u || voice->request_cooldown_renders != 0u) return;
     voice->request_attempted = 1u;
     if (s760_page_request_queue_push_isr(engine->source.queue,
             voice->sample.generation, voice->sample.sample_id, page_index)) {
@@ -314,7 +315,10 @@ static void retry_queue_full_once_per_render(
         s760_paged_pcm_voice_t *voice = &engine->voices[i];
         if (voice->active != 0u) {
             voice->request_attempted = 0u;
-            if (voice->request_valid != 0u && voice->request_latched == 0u)
+            if (voice->request_cooldown_renders != 0u)
+                --voice->request_cooldown_renders;
+            if (voice->request_valid != 0u && voice->request_latched == 0u &&
+                voice->request_cooldown_renders == 0u)
                 request_missing_page(engine, voice, voice->requested_page_index);
         }
     }
@@ -574,8 +578,11 @@ static void consume_page_failure_notifications(s760_paged_pcm_engine_t *engine)
          * The normal once-per-render retry path re-enqueues bounded requests. */
         for (i = 0u; i < S760_PAGED_PCM_MAX_VOICES; ++i) {
             s760_paged_pcm_voice_t *voice = &engine->voices[i];
-            if (voice->active != 0u && voice->request_failed == 0u)
+            if (voice->active != 0u && voice->request_failed == 0u) {
                 voice->request_latched = 0u;
+                voice->request_cooldown_renders =
+                    S760_PAGED_PCM_REQUEST_RETRY_COOLDOWN_RENDERS;
+            }
         }
     }
     while (drained < S760_PAGE_FAILURE_QUEUE_CAPACITY &&
@@ -586,8 +593,11 @@ static void consume_page_failure_notifications(s760_paged_pcm_engine_t *engine)
                 voice->request_latched != 0u &&
                 voice->sample.generation == failure.generation &&
                 voice->sample.sample_id == failure.sample_id &&
-                voice->requested_page_index == failure.page_index)
+                voice->requested_page_index == failure.page_index) {
                 voice->request_latched = 0u;
+                voice->request_cooldown_renders =
+                    S760_PAGED_PCM_REQUEST_RETRY_COOLDOWN_RENDERS;
+            }
         }
         ++drained;
     }
