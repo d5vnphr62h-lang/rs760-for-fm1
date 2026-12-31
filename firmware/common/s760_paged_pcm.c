@@ -638,8 +638,8 @@ int s760_paged_pcm_render(s760_paged_pcm_engine_t *engine,
                 127u * Q16_MAX);
             left_gain = PAN_FULL - (voice->pan > 0 ? voice->pan : 0);
             right_gain = PAN_FULL + (voice->pan < 0 ? voice->pan : 0);
-            left += ((int64_t)scaled * left_gain) / PAN_FULL;
-            right += ((int64_t)scaled * right_gain) / PAN_FULL;
+            left += (scaled * left_gain) / PAN_FULL;
+            right += (scaled * right_gain) / PAN_FULL;
 
             /* If the interpolation's second frame came from the next page,
              * retain that pin as the new current page only after both reads. */
