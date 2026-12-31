@@ -185,6 +185,9 @@ static void test_storage_retry_backoff_is_bounded(void)
     assert(storage.reads == 3u);
     s760_page_request_consumer_process(&queue_state, &directory_state,
         &cache_state, &workspace_state, fake_read, &storage, &stats_state);
+    assert(storage.reads == 3u);
+    s760_page_request_consumer_process(&queue_state, &directory_state,
+        &cache_state, &workspace_state, fake_read, &storage, &stats_state);
     assert(stats_state.storage_errors == 1u);
     assert(stats_state.retry_exhausted == 1u);
     assert(storage.reads == 4u);
