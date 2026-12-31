@@ -40,6 +40,8 @@ The Audio button independently calls `ensureAudio()`. `setAudioState(true)` repo
 
 The engine's `noteOn()` creates a BufferSource and Gain node, connects them to `context.destination`, and starts the source. Its default `loopEnabled` is false and its default release is 90 ms. This is a one-shot sample voice, not a sustained loop by default.
 
+**Important UI contract:** importing a standalone WAV does not automatically play it. The import path sets the message `SINGLE WAV READY · PRESS A MUSICAL KEY`; the user must then press one of the on-screen musical keys to trigger `noteOn()`. The Audio button only resumes the AudioContext. If the user did press a key and still heard nothing, that is a playback-path failure requiring the trace below. If no key was pressed, the current UI is behaving as coded but may be insufficiently explicit about the required audition action.
+
 ## 3. What current tests do and do not prove
 
 The inspected `tests/s760_web_audio_engine.test.mjs` uses a fake AudioContext, fake BufferSource and fake Gain node. It tests decode metadata, voice start/stop calls, pitch transposition, loop state, gain and voice allocation.
@@ -58,7 +60,7 @@ A green fake-engine unit test must not be described as browser-audio acceptance.
 
 Add or capture a single-note diagnostic trace in this order, without logging sample contents:
 
-1. **Import:** filename, MIME, byte length, decode success/failure, decoded duration, rate, channel count and frame count.
+1. **Import:** filename, MIME, byte length, decode success/failure, decoded duration, rate, channel count and frame count; confirm whether the user also pressed a musical key after import.
 2. **Audio context:** browser/platform, context state before/after resume, sample rate, base/output latency when exposed, and resume rejection/error.
 3. **Input:** pointer event type, key MIDI note, pointer capture/cancel/lost-capture sequence and whether the handler reaches the voice-start call.
 4. **Sample selection:** standalone buffer vs graph sample, sample-bank lookup result, cache hit/miss and selected buffer dimensions.
