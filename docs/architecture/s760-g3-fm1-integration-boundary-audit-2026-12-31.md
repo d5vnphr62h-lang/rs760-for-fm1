@@ -117,3 +117,13 @@ G3 currently exposes direct note-on/off APIs, while the older runtime provides a
 The G3 branch's exact-head host and isolated PI32v2 workflows pass on `60297b0dbe3fc9157b65ced746fc6947f460217f` (Actions runs 52995893170 and 52995893215). This proves the G3 source tests and isolated object compilation/ABI evidence at that revision. It does not prove a linked FM-1 application, real storage, live ISR operation, WCET, or audible output.
 
 No source in the candidate FM-1 application was changed by this audit. No branch was merged, no PR was created or retargeted, and no firmware was flashed.
+
+
+## 9. Additional link dependency found
+
+The G3 implementation reuses `s760_pcm_pitch_step()` from the existing contiguous PCM module. The isolated G3 PI32v2 workflow compiles the G3 translation unit and dependent page/cache/queue/directory units, but it does not compile and link `firmware/common/s760_pcm.c` into a final application ELF. Therefore, a real G3 application link must either:
+
+- compile/link `s760_pcm.c` and confirm section garbage collection retains only the pitch-step helper and any truly required support; or
+- move the shared pitch-step calculation into a small standalone module with its own parity tests, then link that module into both renderers.
+
+Do not count the existing `s760_pcm_engine_t` as required runtime RAM merely because the shared pitch helper is linked. Conversely, do not claim link closure until the exact integrated ELF has no unresolved symbols and the retained sections are inspected.
