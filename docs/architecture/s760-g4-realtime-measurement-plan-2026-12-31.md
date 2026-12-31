@@ -71,10 +71,11 @@ The number of distinct page keys needed at that instant is also at most six.
 This is a source-level bound, not a measured runtime trace.
 
 The S7DR parser rejects sample rates above 192,000 Hz, and the pitch-step
-routine rejects note/root-key differences outside ±60 semitones (a maximum
-nominal pitch multiplier of 32). Therefore, at a confirmed 48,000 Hz output
-rate, the maximum source-frame step is 128 frames per output frame, below the
-512-frame page size used by the current cache format. Under those conditions,
+routine rejects note/root-key differences outside ±60 semitones (a nominal
+multiplier of 32); the allowed +100-cent fine tune raises that to about 34.
+Therefore, at a confirmed 48,000 Hz output rate, the maximum source-frame
+step is approximately 136 frames per output frame, below the 512-frame page
+size used by the current cache format. Under those conditions,
 a normal sequential render should not skip an entire page while retaining a
 current-page handle from two pages earlier. However, the actual target output
 rate and the G3 engine's integrated rate configuration are not established in
