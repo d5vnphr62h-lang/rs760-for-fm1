@@ -27,6 +27,37 @@ static int32_t saturate_q15(int64_t value)
     return (int32_t)value;
 }
 
+static uint64_t div_u64_u32(uint64_t numerator, uint32_t denominator)
+{
+    uint64_t quotient = 0u;
+    uint32_t remainder = 0u;
+    uint32_t i;
+    if (denominator == 0u) return 0u;
+    for (i = 64u; i > 0u; --i) {
+        uint32_t carry = remainder >> 31;
+        uint32_t bit = (uint32_t)((numerator >> (i - 1u)) & UINT64_C(1));
+        remainder = (remainder << 1) | bit;
+        quotient <<= 1;
+        if (carry != 0u || remainder >= denominator) {
+            remainder -= denominator;
+            quotient |= UINT64_C(1);
+        }
+    }
+    return quotient;
+}
+
+static int64_t div_i64_u32(int64_t numerator, uint32_t denominator)
+{
+    uint64_t magnitude, quotient;
+    if (numerator < 0) {
+        magnitude = (uint64_t)(-(numerator + 1)) + 1u;
+        quotient = div_u64_u32(magnitude, denominator);
+        if (quotient > (uint64_t)INT64_MAX) return INT64_MIN;
+        return -(int64_t)quotient;
+    }
+    return (int64_t)div_u64_u32((uint64_t)numerator, denominator);
+}
+
 static int32_t scale_delta_q32(int32_t delta, uint32_t fraction)
 {
     int64_t product = (int64_t)delta * fraction;
@@ -285,7 +316,8 @@ static void begin_release(s760_paged_pcm_engine_t *engine,
     uint64_t total_frames;
     if (voice == NULL || voice->active == 0u || voice->releasing != 0u)
         return;
-    total_frames = ((uint64_t)engine->output_rate_hz * engine->release_ms) / 1000u;
+    total_frames = div_u64_u32((uint64_t)engine->output_rate_hz *
+                               engine->release_ms, 1000u);
     if (total_frames == 0u) total_frames = 1u;
     voice->releasing = 1u;
     if (voice->envelope_q16 == 0u || total_frames >= voice->envelope_q16) {
@@ -529,7 +561,7 @@ int s760_paged_pcm_render(s760_paged_pcm_engine_t *engine,
             int first_temp_used = 0, second_temp_used = 0;
             int16_t a, b;
             int32_t interpolated;
-            int64_t scaled;
+            int32_t scaled;
             int32_t left_gain, right_gain;
             int first_result, second_result;
             uint32_t first_page_index = 0u;
@@ -601,12 +633,13 @@ int s760_paged_pcm_render(s760_paged_pcm_engine_t *engine,
             interpolated = (int32_t)a + scale_delta_q32((int32_t)b - (int32_t)a,
                                                         fraction);
             scaled = (int64_t)interpolated * voice->velocity;
-            scaled = (scaled * voice->envelope_q16) /
-                     (127 * (int64_t)Q16_MAX);
+            scaled = (int32_t)div_i64_u32(
+                scaled * (int64_t)voice->envelope_q16,
+                127u * Q16_MAX);
             left_gain = PAN_FULL - (voice->pan > 0 ? voice->pan : 0);
             right_gain = PAN_FULL + (voice->pan < 0 ? voice->pan : 0);
-            left += (scaled * left_gain) / PAN_FULL;
-            right += (scaled * right_gain) / PAN_FULL;
+            left += ((int64_t)scaled * left_gain) / PAN_FULL;
+            right += ((int64_t)scaled * right_gain) / PAN_FULL;
 
             /* If the interpolation's second frame came from the next page,
              * retain that pin as the new current page only after both reads. */
