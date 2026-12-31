@@ -1,4 +1,5 @@
 #include "../firmware/common/s760_paged_pcm.h"
+#include "../firmware/common/s760_sample_page_request_consumer.h"
 
 #include <assert.h>
 #include <stdint.h>
@@ -129,6 +130,7 @@ static void test_missing_page_silence_and_single_request(void)
     fixture_t f;
     s760_paged_pcm_engine_t engine;
     int32_t output[2];
+    s760_page_request_t request;
     fixture_init(&f);
     load_page(&f, 0u);
     init_engine(&f, &engine, 120u);
@@ -285,7 +287,6 @@ static void test_terminal_page_failure_is_voice_scoped_and_recoverable(void)
     s760_page_request_consumer_workspace_t workspace;
     s760_page_request_consumer_stats_t stats;
     one_page_storage_t storage;
-    s760_page_request_t request;
     int32_t output[2];
     uint32_t i;
 
@@ -303,9 +304,7 @@ static void test_terminal_page_failure_is_voice_scoped_and_recoverable(void)
     assert(s760_paged_pcm_sample_from_directory(&f.directory, 7u, 42u,
         &f.sample) == 0);
     s760_page_request_consumer_workspace_init(&workspace);
-    s760_page_request_consumer_stats_t zero_stats;
-    memset(&zero_stats, 0, sizeof zero_stats);
-    stats = zero_stats;
+    memset(&stats, 0, sizeof stats);
     s760_paged_pcm_init(&engine, &f.source, 48000u, 120u);
     assert(s760_paged_pcm_note_on(&engine, &f.sample, 60u, 127u, 0) == 0);
     engine.voices[0].phase_q32 = (uint64_t)512u << 32;
