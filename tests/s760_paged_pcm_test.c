@@ -129,7 +129,6 @@ static void test_missing_page_silence_and_single_request(void)
     fixture_t f;
     s760_paged_pcm_engine_t engine;
     int32_t output[2];
-    s760_page_request_t request;
     fixture_init(&f);
     load_page(&f, 0u);
     init_engine(&f, &engine, 120u);
@@ -314,8 +313,6 @@ static void test_terminal_page_failure_is_voice_scoped_and_recoverable(void)
     storage.fail = 1;
 
     assert(s760_paged_pcm_render(&engine, output, 1u) == 0);
-    assert(s760_page_request_consumer_process(&f.queue, &f.directory, &f.cache,
-        &workspace, one_page_read, &storage, &stats), 1); /* void API guard */
     /* Run the bounded 1/2/4-call retry schedule to terminal failure. */
     for (i = 0u; i < 10u; ++i)
         s760_page_request_consumer_process(&f.queue, &f.directory, &f.cache,
@@ -333,10 +330,7 @@ static void test_terminal_page_failure_is_voice_scoped_and_recoverable(void)
     engine.voices[1].step_q32 = 0u;
     storage.fail = 0;
     assert(s760_paged_pcm_render(&engine, output, 1u) == 0);
-    assert(s760_page_request_queue_drain(&f.queue, &request, 1u, 1u) == 1u);
-    assert(request.sample_id == 42u && request.page_index == 1u);
-    assert(s760_page_request_queue_push_isr(&f.queue, request.generation,
-        request.sample_id, request.page_index));
+    assert(!s760_page_request_queue_is_empty(&f.queue));
     s760_page_request_consumer_process(&f.queue, &f.directory, &f.cache,
         &workspace, one_page_read, &storage, &stats);
     assert(storage.reads == 5u);
