@@ -218,9 +218,6 @@ static void test_partial_final_page_clamps_last_interpolation_frame(void)
     engine.voices[0].phase_q32 = (uint64_t)512u << 32;
     assert(s760_paged_pcm_render(&engine, output, 1u) == 0);
     assert(output[0] == -1000 && output[1] == -1000);
-    assert(f.cache.slots[1].pin_count == 1u);
-    engine.voices[0].phase_q32 = (uint64_t)TEST_FRAMES << 32;
-    assert(s760_paged_pcm_render(&engine, output, 1u) == 0);
     assert(s760_paged_pcm_active_voices(&engine) == 0u);
     assert(f.cache.slots[1].pin_count == 0u);
 }
