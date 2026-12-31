@@ -9,6 +9,13 @@
 #define HANDLE_SLOT_MASK ((UINT32_C(1) << HANDLE_SLOT_BITS) - 1u)
 #define HANDLE_GENERATION_MASK (UINT32_MAX >> HANDLE_SLOT_BITS)
 
+#ifdef S760_PAGED_PCM_TEST_HOOK
+extern void s760_paged_pcm_test_pin_event(const s760_page_cache_t *cache);
+#define PAGED_PCM_PIN_TEST_EVENT(cache) s760_paged_pcm_test_pin_event((cache))
+#else
+#define PAGED_PCM_PIN_TEST_EVENT(cache) ((void)0)
+#endif
+
 static void zero_bytes(void *destination, size_t bytes)
 {
     uint8_t *p = (uint8_t *)destination;
@@ -196,6 +203,7 @@ static s760_paged_pcm_page_result_t acquire_page(
         handle->sample_id = sample->sample_id;
         handle->page_index = page_index;
         handle->valid = 1u;
+        PAGED_PCM_PIN_TEST_EVENT(source->cache);
         return S760_PAGED_PCM_PAGE_READY;
     }
     return S760_PAGED_PCM_PAGE_MISSING;
@@ -269,6 +277,7 @@ static int release_page(const s760_paged_pcm_source_t *source,
     result = s760_page_cache_unpin(source->cache, &handle->cache_handle);
     if (result != S760_PAGE_CACHE_OK) return -1;
     handle->valid = 0u;
+    PAGED_PCM_PIN_TEST_EVENT(source->cache);
     return 0;
 }
 
