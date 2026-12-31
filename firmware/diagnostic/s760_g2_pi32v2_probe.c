@@ -140,14 +140,17 @@ uint32_t s760_probe_irq1_mask_window(uint32_t mask_ticks)
     uint32_t start;
     uint32_t pending_during;
     uint32_t pending_after;
-    uint32_t audio_entries_before;
-    uint32_t audio_entries_after;
-    uint32_t wait_start;
     uint32_t elapsed;
+    uint32_t wait_start;
+    uint8_t entries_before;
+    uint8_t entries_during;
+    uint8_t entries_after;
 
     if (mask_ticks == 0u || mask_ticks > PROBE_MAX_MASK_TICKS)
         return 0u;
 
+    /* Take both entry snapshots while interrupts are masked. This proves
+     * whether an ALNK0 C-handler entry occurred inside the critical window. */
     fm1_irq_off();
     entries_before = probe_irq1_entry_count;
     start = fm1_ticks();
@@ -155,25 +158,28 @@ uint32_t s760_probe_irq1_mask_window(uint32_t mask_ticks)
         ;
     elapsed = (uint32_t)(fm1_ticks() - start);
     pending_during = (uint32_t)(fm1_audio_pending() & FM1_AUDIO_HALF);
+    entries_during = probe_irq1_entry_count;
     fm1_irq_on();
 
+    /* Give a deferred pending event a bounded interval to reach app_audio. */
     wait_start = fm1_ticks();
-    while (probe_audio_entries == audio_entries_before &&
-           (uint32_t)(fm1_ticks() - wait_start) < (1000u * FM1_TICKS_PER_US))
+    while (probe_irq1_entry_count == entries_during &&
+           (uint32_t)(fm1_ticks() - wait_start) < PROBE_MAX_MASK_TICKS)
         ;
+    entries_after = probe_irq1_entry_count;
     pending_after = (uint32_t)(fm1_audio_pending() & FM1_AUDIO_HALF);
-    audio_entries_after = probe_audio_entries;
+
     probe_irq1_pending_masked = pending_during;
+    probe_irq1_pending_after_restore = pending_after;
     probe_irq1_entries_before_mask = entries_before;
     probe_irq1_entries_during_mask = entries_during;
     probe_irq1_entries_after_restore = entries_after;
-    /* The peripheral pending bit may already be cleared by the serviced ISR.
-       Record it as a snapshot, but use the handler-entry delta for service. */
-    probe_irq1_pending_after_restore = pending_after;
     probe_irq1_audio_entries_after_restore = (uint8_t)(entries_after - entries_during);
     probe_irq1_last_mask_ticks = elapsed;
     probe_irq1_runs++;
-    return (pending_during != 0u && entries_before == entries_during &&
+
+    return (pending_during != 0u &&
+            entries_before == entries_during &&
             entries_after != entries_during) ? 1u : 0u;
 }
 
