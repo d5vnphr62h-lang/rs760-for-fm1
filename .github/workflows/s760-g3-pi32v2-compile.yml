@@ -1,0 +1,117 @@
+name: S-760 G3 PI32v2 object compile and size probe
+
+on:
+  push:
+    branches:
+      - feat/s760-g3-paged-pcm-engine-2026-12-31
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "firmware/common/s760_paged_pcm.*"
+      - "firmware/common/s760_pcm.*"
+      - "firmware/common/s760_page_request_queue.*"
+      - "firmware/common/s760_sample_page_cache.*"
+      - "firmware/common/s760_sample_directory.*"
+      - ".github/workflows/s760-g3-pi32v2-compile.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  pi32v2-g3-objects:
+    name: Pinned PI32v2 compile and ABI size probe (no flash)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Record exact source identity
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD | tee "$RUNNER_TEMP/source-commit.txt"
+          test -z "$(git status --short)"
+
+      - name: Download and verify pinned PI32v2 toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/pi32v2-llvm-23.1.7-2-linux-x64.tar.xz"
+          url="https://github.com/jvitkauskas/pi32v2-llvm/releases/download/pi32v2-23.1.7-2/pi32v2-llvm-23.1.7-2-linux-x64.tar.xz"
+          curl --fail --location --retry 3 "$url" --output "$archive"
+          echo "cf889baf870ab959609343ba42bb5141dca731ed4fde96a24d8e8a97258a4257  $archive" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/pi32v2"
+          tar -xJf "$archive" -C "$RUNNER_TEMP/pi32v2"
+          compiler="$(find "$RUNNER_TEMP/pi32v2" -path '*/bin/pi32v2-clang' -print -quit)"
+          test -n "$compiler"
+          echo "PI32V2_BIN=$(dirname "$compiler")" >> "$GITHUB_ENV"
+          "$compiler" --version | tee "$RUNNER_TEMP/toolchain-version.txt"
+
+      - name: Fetch and verify pinned Dinghy HAL
+        shell: bash
+        run: |
+          set -euo pipefail
+          upstream="$RUNNER_TEMP/dinghy"
+          git init "$upstream"
+          git -C "$upstream" remote add origin https://github.com/zvenson/dinghy.git
+          git -C "$upstream" fetch --depth 1 origin 14cda7a85d867d9fce7fdc1359b811866cad360e
+          git -C "$upstream" checkout --detach FETCH_HEAD
+          test "$(git -C "$upstream" rev-parse HEAD)" = "14cda7a85d867d9fce7fdc1359b811866cad360e"
+          echo "DINGHY_HAL=$upstream/firmware/hal" >> "$GITHUB_ENV"
+
+      - name: Compile G3 and dependent production translation units
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/g3"
+          mkdir -p "$out"
+          CFLAGS="-mcpu=ac791n -std=gnu99 -Os -ffreestanding -fno-builtin -ffunction-sections -fdata-sections -Wall -Wextra -Werror -Wno-unused-function"
+          compile_one() {
+            name="$1"; shift
+            if ! "$PI32V2_BIN/pi32v2-clang" "$@" >"$out/$name.compile.log" 2>&1; then
+              echo "PI32v2 compile failed: $name" >&2
+              cat "$out/$name.compile.log" >&2
+              return 1
+            fi
+          }
+          compile_one s760_paged_pcm $CFLAGS -Ifirmware/common -c firmware/common/s760_paged_pcm.c -o "$out/s760_paged_pcm.pi32v2.o"
+          compile_one s760_pcm $CFLAGS -Ifirmware/common -c firmware/common/s760_pcm.c -o "$out/s760_pcm.pi32v2.o"
+          compile_one s760_sample_page_cache $CFLAGS -Ifirmware/common -I"$DINGHY_HAL" -DS760_PAGE_CACHE_FM1_TARGET -c firmware/common/s760_sample_page_cache.c -o "$out/s760_sample_page_cache.pi32v2.o"
+          compile_one s760_page_request_queue $CFLAGS -Ifirmware/common -c firmware/common/s760_page_request_queue.c -o "$out/s760_page_request_queue.pi32v2.o"
+          compile_one s760_sample_directory $CFLAGS -Ifirmware/common -c firmware/common/s760_sample_directory.c -o "$out/s760_sample_directory.pi32v2.o"
+          for object in "$out"/*.o; do
+            "$PI32V2_BIN/llvm-nm" -u "$object" > "$object.undefined.txt"
+            "$PI32V2_BIN/pi32v2-objdump" -dr "$object" > "$object.disasm"
+            test -s "$object.disasm"
+          done
+          if grep -hE '__u?divdi3|__u?moddi3|__atomic|__sync' "$out"/*.undefined.txt; then
+            echo "Unexpected 64-bit division/modulo or atomic runtime helper" >&2
+            exit 1
+          fi
+
+      - name: Measure G3 target ABI object sizes
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/g3"
+          cat > "$out/size_probe.c" <<'EOF'
+          #include "s760_paged_pcm.h"
+          const unsigned char g3_engine[sizeof(s760_paged_pcm_engine_t)];
+          const unsigned char g3_voice[sizeof(s760_paged_pcm_voice_t)];
+          const unsigned char g3_sample[sizeof(s760_paged_pcm_sample_t)];
+          const unsigned char g3_page_handle[sizeof(s760_paged_pcm_page_handle_t)];
+          EOF
+          "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -std=gnu99 -Os -ffreestanding -Ifirmware/common -c "$out/size_probe.c" -o "$out/size_probe.pi32v2.o"
+          "$PI32V2_BIN/llvm-nm" -S --size-sort "$out/size_probe.pi32v2.o" | tee "$out/g3-target-abi-sizes.txt"
+
+      - name: Upload G3 compile evidence (not a flashable release)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: s760-g3-pi32v2-object-compile-evidence
+          path: |
+            ${{ runner.temp }}/g3/
+            ${{ runner.temp }}/source-commit.txt
+            ${{ runner.temp }}/toolchain-version.txt
+          if-no-files-found: warn
+          retention-days: 14
