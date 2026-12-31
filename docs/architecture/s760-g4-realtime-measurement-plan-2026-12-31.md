@@ -111,18 +111,25 @@ This is a source-level bound, not a measured runtime trace.
 The S7DR parser rejects sample rates above 192,000 Hz, and the pitch-step
 routine rejects note/root-key differences outside ±60 semitones (a nominal
 multiplier of 32); the allowed +100-cent fine tune raises that to about 34.
-At a 48,000 Hz output rate, the maximum source-frame step is therefore about
-136 frames per output frame. **This does not exclude the stale-current-page
-state:** S7DR page entries may contain as few as one frame (the 512-frame
+At the candidate Dinghy rate of 44,100 Hz, the maximum source-frame step is
+about 148 frames per output frame (about 136 at 48,000 Hz). **This does not
+exclude the stale-current-page state:** S7DR page entries may contain as few as one frame (the 512-frame
 figure is a maximum, not a minimum). A high pitch step can skip several short
 pages, leaving a voice's current-page pin older than both pages needed for the
 next interpolation pair. The six-handle state is therefore reachable in a
-valid directory, even at 48 kHz. The new host test constructs this exact
+valid directory, including at the candidate 44.1 kHz rate. The new host test constructs this exact
 three-page transition from sequential playback and instruments cache pin
 events; exact-head CI must confirm the observed peak is six and that all pins
 are released on retirement. The actual
-FM-1 output rate remains unconfirmed because this branch does not integrate
-the paged engine into the application audio callback.
+FM-1 output rate is not integrated into this G3 branch. The separate candidate
+platform branch `work/s760-fm1-platform-p0-p1-patch` at
+`1c95df40a05c12b3e900203c462ec139fbb11c80` pins Dinghy 0.6.1 and defines
+`S760_AUDIO_OUTPUT_RATE_HZ` as 44,100 Hz with a compile-time check against
+`FS`. Its timing plan specifies 256 stereo frames per ALNK0 DMA half-buffer,
+a 5.805 ms block period, and a 139,320 TIMER4-tick hard deadline. However,
+that branch's `app_audio()` remains silent and uses the existing contiguous
+PCM runtime, not this paged PCM engine. These are candidate platform settings,
+not integrated G3 runtime evidence.
 
 The existing four-voice boundary test starts with no current-page handles,
 then loads page 0 and page 1. It verifies that all four voices migrate to page
@@ -140,8 +147,8 @@ retirement. Physical target observation remains part of G4.
 
 Host test added:
 - `test_stale_current_page_plus_two_interpolation_pages_peaks_at_six_pins()` seeds four voices on page 1 using sequential playback and the maximum
-  validated pitch ratio (192 kHz source, 48 kHz output, +60 semitones, +100
-  cents) across a directory of one-frame pages;
+  validated pitch ratio (192 kHz source, 44.1 kHz output, +60 semitones,
+  +100 cents) across a directory of one-frame pages;
 - it loads the two later pages needed by the next interpolation pair;
 - a test-only hook samples aggregate cache pin counts after every render-side
   pin and unpin;
@@ -255,7 +262,8 @@ G4 should remain open until all of the following are satisfied:
 
 G3 host and isolated PI32v2 object CI are green on commit
 `3c18c23fc9605fb401fce5df126c3edbc74c7f6e`. The PI32v2 run also produced
-per-function stack-usage reports and target disassembly. G4 remains open:
+per-function stack-usage reports and target disassembly. A follow-up test now
+uses the candidate 44.1 kHz rate; exact-head CI for that revision is pending. G4 remains open:
 physical WCET, integrated callback configuration, full linker RAM map, stack
 high-water margin, storage latency, and sustained playback have not been
 measured. No production application integration,
