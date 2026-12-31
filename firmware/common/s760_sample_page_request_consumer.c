@@ -65,7 +65,7 @@ static int schedule_storage_retry(
     uint32_t i;
     if (retries_made > S760_PAGE_REQUEST_MAX_STORAGE_RETRIES) {
         ++stats->retry_exhausted;
-        return;
+        return 0;
     }
     for (i = 0u; i < S760_PAGE_REQUEST_RETRY_CAPACITY; ++i) {
         s760_page_request_retry_t *entry = &workspace->retries[i];
