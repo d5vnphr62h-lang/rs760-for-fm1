@@ -23,7 +23,8 @@ typedef enum {
     S760_PAGED_PCM_PAGE_LOADING = 1,
     S760_PAGED_PCM_PAGE_MISSING = 2,
     S760_PAGED_PCM_PAGE_STALE = 3,
-    S760_PAGED_PCM_PAGE_ERROR = 4
+    S760_PAGED_PCM_PAGE_ERROR = 4,
+    S760_PAGED_PCM_PAGE_FAILED = 5
 } s760_paged_pcm_page_result_t;
 
 typedef struct {
