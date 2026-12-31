@@ -22,6 +22,9 @@
 #define PROBE_STARTUP_CLOSED_TICKS (10u * 1000u * FM1_TICKS_PER_US)
 #define PROBE_MAX_MASK_TICKS (1000u * FM1_TICKS_PER_US)
 
+extern void isr_alnk0(void);
+extern void isr_timer5(void);
+
 static int32_t probe_audio_buffer[2u * PROBE_HALF_WORDS] __attribute__((aligned(4)));
 static s760_page_pipeline_ready_t probe_ready_gate;
 static volatile uint32_t probe_audio_entries;
@@ -30,11 +33,12 @@ static volatile uint32_t probe_timer_during_audio;
 static volatile uint32_t probe_closed_gate_entries;
 static volatile uint32_t probe_post_gate_entries;
 static volatile uint32_t probe_post_gate_bad_sentinel;
-static volatile uint32_t probe_audio_depth;
+static volatile uint8_t probe_audio_depth;
 static volatile uint32_t probe_shared8_invalid;
 static volatile uint32_t probe_shared32_invalid;
-static volatile uint32_t probe_shared8;
+static volatile uint8_t probe_shared8;
 static volatile uint32_t probe_shared32 __attribute__((aligned(4)));
+static volatile uint32_t probe_ready_sentinel __attribute__((aligned(4)));
 static volatile uint32_t probe_irq1_pending_masked;
 static volatile uint32_t probe_irq1_pending_after_restore;
 static volatile uint32_t probe_irq1_last_mask_ticks;
@@ -108,7 +112,7 @@ static void app_audio(int32_t *out, uint32_t frames)
     if (shared32 != 0x5555AAAAu && shared32 != 0xAAAA5555u)
         probe_shared32_invalid++;
 
-    if (probe_shared8 != shared8 || probe_shared32 != shared32)
+    if (probe_ready_sentinel != 0x7600C0DEu)
         probe_post_gate_bad_sentinel++;
 
     for (i = 0u; i < frames * 2u; ++i)
@@ -197,6 +201,7 @@ static void app_main(void)
      * compile/link alone cannot establish that the event occurred. */
     fm1_delay_us(PROBE_STARTUP_CLOSED_TICKS / FM1_TICKS_PER_US);
 
+    probe_ready_sentinel = 0x7600C0DEu;
     probe_shared8 = 0x55u;
     probe_shared32 = 0x5555AAAAu;
     (void)s760_page_pipeline_publish_ready(&probe_ready_gate);
