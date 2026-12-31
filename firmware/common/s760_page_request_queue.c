@@ -2,6 +2,10 @@
 
 #define REQUEST_QUEUE_MASK (S760_PAGE_REQUEST_QUEUE_CAPACITY - 1u)
 
+typedef char failure_queue_capacity_must_be_power_of_two[
+    ((S760_PAGE_FAILURE_QUEUE_CAPACITY >= 2u) &&
+     ((S760_PAGE_FAILURE_QUEUE_CAPACITY & (S760_PAGE_FAILURE_QUEUE_CAPACITY - 1u)) == 0u)) ? 1 : -1];
+
 typedef char request_queue_capacity_must_be_power_of_two[
     ((S760_PAGE_REQUEST_QUEUE_CAPACITY >= 2u) &&
      ((S760_PAGE_REQUEST_QUEUE_CAPACITY & (S760_PAGE_REQUEST_QUEUE_CAPACITY - 1u)) == 0u)) ? 1 : -1];
