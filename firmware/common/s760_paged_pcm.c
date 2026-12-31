@@ -253,7 +253,8 @@ static void request_missing_page(s760_paged_pcm_engine_t *engine,
         voice->requested_page_index = page_index;
         voice->request_latched = 0u;
     }
-    if (voice->request_latched != 0u) return;
+    if (voice->request_latched != 0u || voice->request_attempted != 0u) return;
+    voice->request_attempted = 1u;
     if (s760_page_request_queue_push_isr(engine->source.queue,
             voice->sample.generation, voice->sample.sample_id, page_index)) {
         voice->request_latched = 1u;
@@ -268,9 +269,11 @@ static void retry_queue_full_once_per_render(
     uint32_t i;
     for (i = 0u; i < S760_PAGED_PCM_MAX_VOICES; ++i) {
         s760_paged_pcm_voice_t *voice = &engine->voices[i];
-        if (voice->active != 0u && voice->request_valid != 0u &&
-            voice->request_latched == 0u)
-            request_missing_page(engine, voice, voice->requested_page_index);
+        if (voice->active != 0u) {
+            voice->request_attempted = 0u;
+            if (voice->request_valid != 0u && voice->request_latched == 0u)
+                request_missing_page(engine, voice, voice->requested_page_index);
+        }
     }
 }
 
@@ -449,7 +452,7 @@ static int get_frame_page(s760_paged_pcm_engine_t *engine,
                           uint32_t frame,
                           s760_paged_pcm_page_handle_t **handle_out,
                           s760_paged_pcm_page_handle_t *temporary,
-                          int *temporary_used)
+                          int *temporary_used, uint32_t *resolved_page_index)
 {
     const s760_sample_directory_page_t *page;
     uint32_t page_index, global_page;
@@ -472,6 +475,7 @@ static int get_frame_page(s760_paged_pcm_engine_t *engine,
         if (lo >= voice->sample.page_count) return -1;
         page_index = lo;
     }
+    if (resolved_page_index != NULL) *resolved_page_index = page_index;
     global_page = voice->sample.first_page_index + page_index;
     page = &engine->source.directory->pages[global_page];
     if (page->sample_id != voice->sample.sample_id ||
@@ -487,6 +491,11 @@ static int get_frame_page(s760_paged_pcm_engine_t *engine,
     if (result == S760_PAGED_PCM_PAGE_READY) {
         *temporary_used = 1;
         *handle_out = temporary;
+        if (voice->request_valid != 0u &&
+            voice->requested_page_index == page_index) {
+            voice->request_valid = 0u;
+            voice->request_latched = 0u;
+        }
         return 0;
     }
     if (result == S760_PAGED_PCM_PAGE_STALE) ++engine->stats.stale_pages;
@@ -495,8 +504,6 @@ static int get_frame_page(s760_paged_pcm_engine_t *engine,
         ++engine->stats.page_misses;
         request_missing_page(engine, voice, page_index);
     }
-    if (voice->current_page.valid != 0u)
-        (void)release_page(&engine->source, &voice->current_page);
     return result == S760_PAGED_PCM_PAGE_LOADING ||
            result == S760_PAGED_PCM_PAGE_MISSING ? 1 : -1;
 }
@@ -523,6 +530,7 @@ int s760_paged_pcm_render(s760_paged_pcm_engine_t *engine,
             int64_t scaled;
             int32_t left_gain, right_gain;
             int first_result, second_result;
+            uint32_t first_page_index = 0u;
 
             if (voice->active == 0u) continue;
             index = (uint32_t)(voice->phase_q32 >> 32);
@@ -534,13 +542,28 @@ int s760_paged_pcm_render(s760_paged_pcm_engine_t *engine,
             if (next >= voice->sample.total_frames) next = index;
 
             first_result = get_frame_page(engine, voice, index, &first_handle,
-                                          &first_temp, &first_temp_used);
+                                          &first_temp, &first_temp_used,
+                                          &first_page_index);
             if (first_result != 0) {
                 if (first_temp_used) (void)release_page(&engine->source, &first_temp);
+                if (voice->current_page.valid != 0u &&
+                    voice->current_page.page_index != first_page_index)
+                    (void)release_page(&engine->source, &voice->current_page);
                 goto advance_voice;
             }
-            second_result = get_frame_page(engine, voice, next, &second_handle,
-                                           &second_temp, &second_temp_used);
+            {
+                const s760_sample_directory_page_t *first_page =
+                    &engine->source.directory->pages[
+                        voice->sample.first_page_index + first_handle->page_index];
+                if (next >= first_page->first_frame &&
+                    next - first_page->first_frame < first_page->frame_count) {
+                    second_handle = first_handle;
+                    second_result = 0;
+                } else {
+                    second_result = get_frame_page(engine, voice, next,
+                        &second_handle, &second_temp, &second_temp_used, NULL);
+                }
+            }
             if (second_result != 0) {
                 if (second_temp_used) (void)release_page(&engine->source, &second_temp);
                 if (first_temp_used) {
@@ -575,6 +598,8 @@ int s760_paged_pcm_render(s760_paged_pcm_engine_t *engine,
             /* If the interpolation's second frame came from the next page,
              * retain that pin as the new current page only after both reads. */
             if (second_temp_used) {
+                if (first_temp_used)
+                    (void)release_page(&engine->source, &first_temp);
                 if (voice->current_page.valid != 0u)
                     (void)release_page(&engine->source, &voice->current_page);
                 voice->current_page = second_temp;
@@ -585,7 +610,8 @@ int s760_paged_pcm_render(s760_paged_pcm_engine_t *engine,
                 voice->current_page = first_temp;
                 first_temp.valid = 0u;
             }
-            if (voice->releasing != 0u) {
+advance_voice:
+            if (voice->active != 0u && voice->releasing != 0u) {
                 if (voice->envelope_q16 <= voice->envelope_step_q16) {
                     voice->envelope_q16 = 0u;
                     retire_voice(engine, voice);
@@ -593,8 +619,6 @@ int s760_paged_pcm_render(s760_paged_pcm_engine_t *engine,
                     voice->envelope_q16 -= voice->envelope_step_q16;
                 }
             }
-
-advance_voice:
             if (voice->active != 0u) {
                 if (voice->phase_q32 > UINT64_MAX - voice->step_q32)
                     retire_voice(engine, voice);
