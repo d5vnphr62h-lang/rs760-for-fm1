@@ -75,7 +75,6 @@ jobs:
             fi
           }
           compile_one s760_paged_pcm $CFLAGS -Ifirmware/common -c firmware/common/s760_paged_pcm.c -o "$out/s760_paged_pcm.pi32v2.o"
-          compile_one s760_pcm $CFLAGS -Ifirmware/common -c firmware/common/s760_pcm.c -o "$out/s760_pcm.pi32v2.o"
           compile_one s760_sample_page_cache $CFLAGS -Ifirmware/common -I"$DINGHY_HAL" -DS760_PAGE_CACHE_FM1_TARGET -c firmware/common/s760_sample_page_cache.c -o "$out/s760_sample_page_cache.pi32v2.o"
           compile_one s760_page_request_queue $CFLAGS -Ifirmware/common -c firmware/common/s760_page_request_queue.c -o "$out/s760_page_request_queue.pi32v2.o"
           compile_one s760_sample_directory $CFLAGS -Ifirmware/common -c firmware/common/s760_sample_directory.c -o "$out/s760_sample_directory.pi32v2.o"
