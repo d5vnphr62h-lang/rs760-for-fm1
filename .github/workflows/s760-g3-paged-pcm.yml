@@ -1,0 +1,62 @@
+name: S-760 G3 paged PCM exact-head host tests
+
+on:
+  push:
+    branches:
+      - feat/s760-g3-paged-pcm-engine-2026-12-31
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "firmware/common/s760_paged_pcm.*"
+      - "firmware/common/s760_pcm.*"
+      - "firmware/common/s760_page_request_queue.*"
+      - "firmware/common/s760_sample_page_cache.*"
+      - "firmware/common/s760_sample_directory.*"
+      - "tests/s760_paged_pcm_test.c"
+      - ".github/workflows/s760-g3-paged-pcm.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  paged-pcm-host:
+    name: Strict C99 + ASan/UBSan on exact candidate HEAD
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out exact candidate source
+        uses: actions/checkout@v4
+
+      - name: Record source identity
+        run: |
+          set -euo pipefail
+          echo "Testing candidate SHA $(git rev-parse HEAD)"
+          test -z "$(git status --short)"
+
+      - name: Strict C99 G3 tests
+        run: |
+          set -euo pipefail
+          cc -std=c99 -Wall -Wextra -Werror -pedantic -O2 \
+            tests/s760_paged_pcm_test.c \
+            firmware/common/s760_paged_pcm.c \
+            firmware/common/s760_pcm.c \
+            firmware/common/s760_sample_directory.c \
+            firmware/common/s760_sample_page_cache.c \
+            firmware/common/s760_page_request_queue.c \
+            -o /tmp/s760_paged_pcm_test
+          /tmp/s760_paged_pcm_test
+
+      - name: G3 ASan/UBSan tests
+        run: |
+          set -euo pipefail
+          cc -std=c99 -Wall -Wextra -Werror -pedantic -O1 \
+            -fsanitize=address,undefined -fno-omit-frame-pointer \
+            tests/s760_paged_pcm_test.c \
+            firmware/common/s760_paged_pcm.c \
+            firmware/common/s760_pcm.c \
+            firmware/common/s760_sample_directory.c \
+            firmware/common/s760_sample_page_cache.c \
+            firmware/common/s760_page_request_queue.c \
+            -o /tmp/s760_paged_pcm_test_san
+          /tmp/s760_paged_pcm_test_san
