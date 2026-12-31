@@ -317,6 +317,29 @@ static void test_terminal_page_failure_is_voice_scoped_and_recoverable(void)
 }
 
 
+static void test_cache_full_notification_releases_voice_request_latch(void)
+{
+    fixture_t f;
+    s760_paged_pcm_engine_t engine;
+    s760_page_request_t request;
+    int32_t output[2];
+    fixture_init(&f);
+    s760_paged_pcm_init(&engine, &f.source, 48000u, 120u);
+    assert(s760_paged_pcm_note_on(&engine, &f.sample, 60u, 127u, 0) == 0);
+    engine.voices[0].phase_q32 = (uint64_t)512u << 32;
+    engine.voices[0].step_q32 = 0u;
+    assert(s760_paged_pcm_render(&engine, output, 1u) == 0);
+    assert(engine.voices[0].request_latched == 1u);
+    assert(s760_page_request_queue_drain(&f.queue, &request, 1u, 1u) == 1u);
+    assert(s760_page_failure_publish_main(&f.queue, 7u, 42u, 1u) == 1);
+    assert(s760_paged_pcm_render(&engine, output, 1u) == 0);
+    /* Notification is consumed at render entry; request is retried once. */
+    assert(s760_page_request_queue_drain(&f.queue, &request, 1u, 1u) == 1u);
+    assert(request.generation == 7u && request.sample_id == 42u &&
+           request.page_index == 1u);
+    assert(engine.voices[0].request_latched == 1u);
+}
+
 int main(void)
 {
     test_cross_page_interpolation_and_retirement();
@@ -328,6 +351,7 @@ int main(void)
     test_voice_steal_releases_victim_pin();
     test_contiguous_output_parity();
     test_terminal_page_failure_is_voice_scoped_and_recoverable();
+    test_cache_full_notification_releases_voice_request_latch();
     puts("S-760 paged PCM G3 tests: PASS");
     return 0;
 }
