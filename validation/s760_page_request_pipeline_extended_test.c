@@ -131,11 +131,104 @@ static void test_new_request_retries_after_each_storage_failure(void)
     assert(cache_state.slots[0].state == S760_PAGE_CACHE_EMPTY);
 }
 
+
+static void test_storage_retry_backoff_is_bounded(void)
+{
+    fake_storage_t storage;
+    setup_pages(&storage, 1u);
+    storage.fail = 1;
+    assert(s760_page_request_queue_push_isr(&queue_state, 1u, 42u, 0u));
+
+    s760_page_request_consumer_process(&queue_state, &directory_state,
+        &cache_state, &workspace_state, fake_read, &storage, &stats_state);
+    assert(stats_state.storage_errors == 1u);
+    assert(storage.reads == 1u);
+
+    /* First backoff interval: one complete consumer call without a read. */
+    s760_page_request_consumer_process(&queue_state, &directory_state,
+        &cache_state, &workspace_state, fake_read, &storage, &stats_state);
+    assert(storage.reads == 1u);
+
+    /* Retry 1 fails; the next interval is two complete calls. */
+    s760_page_request_consumer_process(&queue_state, &directory_state,
+        &cache_state, &workspace_state, fake_read, &storage, &stats_state);
+    assert(stats_state.storage_errors == 1u);
+    assert(storage.reads == 2u);
+    s760_page_request_consumer_process(&queue_state, &directory_state,
+        &cache_state, &workspace_state, fake_read, &storage, &stats_state);
+    assert(storage.reads == 2u);
+    s760_page_request_consumer_process(&queue_state, &directory_state,
+        &cache_state, &workspace_state, fake_read, &storage, &stats_state);
+    assert(storage.reads == 2u);
+
+    /* Retry 2 fails; the final interval is four complete calls. */
+    s760_page_request_consumer_process(&queue_state, &directory_state,
+        &cache_state, &workspace_state, fake_read, &storage, &stats_state);
+    assert(stats_state.storage_errors == 1u);
+    assert(storage.reads == 3u);
+    s760_page_request_consumer_process(&queue_state, &directory_state,
+        &cache_state, &workspace_state, fake_read, &storage, &stats_state);
+    assert(storage.reads == 3u);
+    s760_page_request_consumer_process(&queue_state, &directory_state,
+        &cache_state, &workspace_state, fake_read, &storage, &stats_state);
+    assert(storage.reads == 3u);
+    s760_page_request_consumer_process(&queue_state, &directory_state,
+        &cache_state, &workspace_state, fake_read, &storage, &stats_state);
+    assert(storage.reads == 3u);
+    s760_page_request_consumer_process(&queue_state, &directory_state,
+        &cache_state, &workspace_state, fake_read, &storage, &stats_state);
+    assert(stats_state.storage_errors == 1u);
+    assert(stats_state.retry_exhausted == 1u);
+    assert(storage.reads == 4u);
+
+    /* Exhaustion clears the record; no further storage attempt occurs. */
+    s760_page_request_consumer_process(&queue_state, &directory_state,
+        &cache_state, &workspace_state, fake_read, &storage, &stats_state);
+    assert(storage.reads == 4u);
+}
+
+static void test_storage_retry_recovers_and_generation_change_cancels(void)
+{
+    fake_storage_t storage;
+    setup_pages(&storage, 1u);
+    storage.fail = 1;
+    assert(s760_page_request_queue_push_isr(&queue_state, 1u, 42u, 0u));
+    s760_page_request_consumer_process(&queue_state, &directory_state,
+        &cache_state, &workspace_state, fake_read, &storage, &stats_state);
+    assert(storage.reads == 1u);
+
+    storage.fail = 0;
+    s760_page_request_consumer_process(&queue_state, &directory_state,
+        &cache_state, &workspace_state, fake_read, &storage, &stats_state);
+    assert(storage.reads == 1u);
+    s760_page_request_consumer_process(&queue_state, &directory_state,
+        &cache_state, &workspace_state, fake_read, &storage, &stats_state);
+    assert(storage.reads == 2u);
+    assert(stats_state.storage_retries == 1u);
+    assert(cache_state.slots[0].state == S760_PAGE_CACHE_READY);
+
+    /* A pending retry from an old generation is discarded without I/O. */
+    setup_pages(&storage, 1u);
+    storage.fail = 1;
+    assert(s760_page_request_queue_push_isr(&queue_state, 1u, 42u, 0u));
+    s760_page_request_consumer_process(&queue_state, &directory_state,
+        &cache_state, &workspace_state, fake_read, &storage, &stats_state);
+    assert(storage.reads == 1u);
+    assert(s760_page_cache_activate_generation(&cache_state, 2u) ==
+           S760_PAGE_CACHE_OK);
+    s760_page_request_consumer_process(&queue_state, &directory_state,
+        &cache_state, &workspace_state, fake_read, &storage, &stats_state);
+    assert(stats_state.stale_generation == 1u);
+    assert(storage.reads == 1u);
+}
+
 int main(void)
 {
     test_consumer_drains_at_most_eight_and_recovers_cache_full();
     test_generation_change_discards_old_queued_request();
     test_new_request_retries_after_each_storage_failure();
+    test_storage_retry_backoff_is_bounded();
+    test_storage_retry_recovers_and_generation_change_cancels();
     puts("S-760 page request pipeline extended characterization: PASS");
     return 0;
 }
