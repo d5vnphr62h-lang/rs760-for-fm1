@@ -194,31 +194,33 @@ This plan does not:
 **Conclusion:** the immediate engineering deliverable is a non-flashing diagnostic target package with inspectable source, ELF, linker map and disassembly. Runtime claims remain blocked until the separately authorized physical target measurements are captured and independently reviewed.
 
 
-## 7. Isolated diagnostic implementation and compile/link result
 
-The isolated diagnostic source and a dedicated compile/link-only workflow are now present:
+## 11. Isolated diagnostic implementation and compile/link evidence
 
-- `validation/s760_g2_irq_publication_probe.c`
-- `.github/workflows/s760-g2-pi32v2-diagnostic-link.yml`
+The selected implementation is the dedicated probe entry:
+
+- `firmware/diagnostic/s760_g2_pi32v2_probe.c`
+- `firmware/common/s760_page_pipeline_ready.c` (the actual production readiness helper)
+- `.github/workflows/s760-g2-isolated-probe-compile.yml`
 - [Compile/link evidence report](S760_G2_PI32V2_DIAGNOSTIC_COMPILE_LINK_REPORT.md)
 
-Exact probe source commit: `067e9c91fe58b6ed68247da5203d5f98e3d3fcfc`.
+Exact probe source commit: `a497454eaf6ca2f9956a918472ed49d00363c4ea`.
 
-The diagnostic image compiled and linked successfully with pinned PI32v2 toolchain `pi32v2-23.1.7-2` and Dinghy revision `14cda7a85d867d9fce7fdc1359b811866cad360e`. Push and pull-request workflow runs passed. The linked ELF has no undefined symbols; the linker map and disassembly are retained in artifact [18289186338](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52867304263/artifacts/18289186338). The artifact ZIP SHA-256 is `4f5701e97b5032e018553454ecd1296777414d2158bec1d1e2ba75716874726a`; the ELF SHA-256 is `e9e491444952738c885e3a5a375f0f08632e1adb09187549b351b69435252369`. The harness includes a bounded main-loop byte/word signature stress loop sampled by both interrupt handlers; the invalid-value counters are runtime observations and remain uncollected until target execution. The overlap counters cover C-handler body overlap only; they can miss nesting in the assembly wrapper entry/exit windows, so zero values cannot establish absence of vector-level nesting.
+The diagnostic uses the production readiness gate and a probe-owned sentinel. It is a standalone entry point and does not include Dinghy `platform.c`, production page queue/cache/directory/workspace, storage, OTA or persistent flash operations. Early audio callbacks output silence and return without touching post-publication sentinel/shared test state. The retained IRQ-1 helper is callable but not automatically invoked by `app_main`; target test procedure must explicitly invoke it.
 
-This closes compile/link and static disassembly only. It does not close IRQ-1, IRQ-2, MEM-1, PUB-1 or TIME-1 at runtime. The diagnostic has not been executed, flashed or used with production firmware. Its hardware execution remains a separate owner-authorization gate.
+The pinned PI32v2 toolchain and Dinghy revision were verified. Push and pull-request diagnostic compile/link workflows passed, as did G1 parser and G2 host-contract workflows for the same source commit. The linked ELF has no undefined symbols. The linker map, static addresses and object/ELF disassembly are in artifact [18288068823](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52867613875/artifacts/18288068823).
 
+- Artifact ZIP size: 24,940 bytes.
+- GitHub artifact SHA-256: `4835bf22c921ad0b1957cef3e9cc72774d7bc67d5e2f1de298e8c83e96396fde`.
+- Independently downloaded artifact ZIP SHA-256: the same value.
+- ELF SHA-256: `085f448482e00b00da926db1fb0ecc269c82819ff85b0c2f4888cfd7f2b5fa3e`.
+- ELF sections: `.text` 2,340 bytes; `.bss` 4,164 bytes; `.noinit` 64 bytes.
+- Static readiness gate address: `0x01C09029`; shared byte: `0x01C0902A`; aligned shared word: `0x01C0903C`; publication sentinel: `0x01C09020`.
 
-## 8. Readiness-gate and measurement hardening
+These are compile/link and static disassembly results only. They do not prove any runtime counter, actual interrupt deferral, nesting, target memory atomicity or measured timing.
 
-The diagnostic source was hardened after a static review:
+## 12. Diagnostic review notes and runtime gate
 
-- During the closed-gate startup window, an early ALNK0 handler now increments only its early-entry diagnostic counter, acknowledges the audio event and services the free audio half; it does not touch the post-readiness test state.
-- An early TIMER5 handler acknowledges the timer and returns without touching post-readiness test state.
-- The ALNK peripheral pending register is sampled immediately before `fm1_irq_on()`; post-unmask ALNK0 handler entries are recorded separately. This distinguishes peripheral pending state at unmask from subsequent handler execution.
-- Invalid byte/word observations and sample counts are split by interrupt source so nested ISR writers do not race on the same diagnostic counters.
-- A bounded 10 ms observation tail follows the main-loop stress pattern to allow further ISR samples.
+The current diagnostic covers the production readiness helper and its publication ordering using a probe sentinel. It does not initialize production G2 objects, so it cannot close full G2 readiness correctness. The IRQ-1 mask helper has a maximum single mask duration of 1 ms; a run in which no ALNK0 event becomes pending is INCONCLUSIVE. It records the pending bit while masked and the audio callback entry delta after restore. The helper is retained in the ELF but must be explicitly invoked during a separately authorized target test.
 
-Latest source commit: `067e9c91fe58b6ed68247da5203d5f98e3d3fcfc`. Exact-head push and pull-request diagnostic compile/link workflows passed, as did G1 parser and G2 host-contract workflows. The compile/link report records the verified artifact checksums and ELF section sizes.
-
-The diagnostic still does not prove production G2 readiness correctness: it has no production queue, cache, directory or consumer workspace linked. It exercises only the startup gating pattern and its own isolated state. It has not been executed on target.
+The diagnostic is not a flashable release. No target execution, firmware flash, storage access, flash write or audible playback test has occurred. Hardware execution still requires explicit owner authorization, an approved audio deadline, muted/disconnected audio output, and a rollback plan.
