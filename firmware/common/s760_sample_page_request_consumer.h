@@ -23,6 +23,10 @@ typedef struct {
     uint8_t eviction_cursor;
 } s760_page_request_consumer_workspace_t;
 
+/* Initialize before first consumer_process() call. */
+void s760_page_request_consumer_workspace_init(
+    s760_page_request_consumer_workspace_t *workspace);
+
 typedef struct {
     uint32_t drained;
     uint32_t stale_generation;
