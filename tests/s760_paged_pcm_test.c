@@ -638,6 +638,30 @@ static void test_stale_current_page_plus_two_interpolation_pages_peaks_at_six_pi
         assert(cache.slots[i].pin_count == 0u);
 }
 
+static void test_bounded_render_division_preserves_int16_endpoints(void)
+{
+    fixture_t f;
+    s760_paged_pcm_engine_t engine;
+    int32_t output[2];
+    const int16_t endpoints[2] = { INT16_MIN, INT16_MAX };
+    uint32_t i;
+
+    for (i = 0u; i < 2u; ++i) {
+        fixture_init(&f);
+        put_i16le(f.payload0, endpoints[i]);
+        f.directory.pages[0].payload_crc32 =
+            s760_sample_directory_crc32(f.payload0, sizeof f.payload0);
+        load_page(&f, 0u);
+        init_engine(&f, &engine, 120u);
+        assert(s760_paged_pcm_note_on(&engine, &f.sample, 60u, 127u, 0) == 0);
+        assert(s760_paged_pcm_render(&engine, output, 1u) == 0);
+        assert(output[0] == endpoints[i] && output[1] == endpoints[i]);
+        engine.voices[0].phase_q32 = (uint64_t)f.sample.total_frames << 32;
+        assert(s760_paged_pcm_render(&engine, output, 1u) == 0);
+        assert(f.cache.slots[0].pin_count == 0u);
+    }
+}
+
 int main(void)
 {
     test_cross_page_interpolation_and_retirement();
@@ -653,6 +677,7 @@ int main(void)
     test_all_cache_slots_pinned_retry_storm_is_bounded();
     test_all_voices_cross_page_transition_preserves_pin_ownership();
     test_stale_current_page_plus_two_interpolation_pages_peaks_at_six_pins();
+    test_bounded_render_division_preserves_int16_endpoints();
     puts("S-760 paged PCM G3 tests: PASS");
     return 0;
 }
