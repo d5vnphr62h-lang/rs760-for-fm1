@@ -62,17 +62,9 @@ These are geometry calculations and source-level accessibility checks, not physi
 
 ## Validation
 
-The branch handover reports GitHub Actions run **#332** as successful on the stated latest branch head `0a6991f915bf1c8cb60601905d64611e0bdb6383`. The earlier code/test head `e492e5f1d590e54459ab08fd57fdad3f8eee6d63` is the code head recorded by the initial validation section. Keep those revisions distinct: a documentation-only commit does not itself rerun or expand the code tests.
+The branch head `0a6991f915bf1c8cb60601905d64611e0bdb6383` was validated by GitHub Actions run **#332** (run ID `52986288574`), conclusion **success**. The workflow job completed all listed steps successfully: browser-module syntax checks, runtime graph integrity, browser-engine/object-graph tests, MR25A CD-ROM graph decoder tests, and portable PCM/key-state/sample-packer host tests. The code/test commit recorded in the earlier handover was `e492e5f1d590e54459ab08fd57fdad3f8eee6d63`; run #332 is associated with the later branch head `0a6991f915bf1c8cb60601905d64611e0bdb6383`.
 
-The available project validation record lists:
-- Browser module syntax checks
-- Runtime graph integrity check
-- Web engine/UI tests
-- S-760 CD-ROM graph decoder tests
-- Portable PCM and key-state checks
-- Sample-packer host checks
-
-The exact test counts and run URL should be copied from the workflow run's own record before this note is used as a formal acceptance certificate. Host-side tests do not prove physical FM-1 button events, physical USB/BLE MIDI, touch/browser visual layout, or device acceptance.
+The handover reports 33/33 web engine/UI tests and 7/7 CD-ROM graph tests, with PCM/key-state checks and runtime/syntax checks passing. These are host-side results only. They do not prove physical FM-1 button events, physical USB/BLE MIDI, touch/browser visual layout, or device acceptance.
 
 ## Remaining acceptance
 
