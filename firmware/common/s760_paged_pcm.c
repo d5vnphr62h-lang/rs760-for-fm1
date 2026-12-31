@@ -2,13 +2,19 @@
 
 #include <limits.h>
 #include <stddef.h>
-#include <string.h>
 
 #define Q16_MAX UINT32_C(65535)
 #define PAN_FULL 64
 #define HANDLE_SLOT_BITS 2u
 #define HANDLE_SLOT_MASK ((UINT32_C(1) << HANDLE_SLOT_BITS) - 1u)
 #define HANDLE_GENERATION_MASK (UINT32_MAX >> HANDLE_SLOT_BITS)
+
+static void zero_bytes(void *destination, size_t bytes)
+{
+    uint8_t *p = (uint8_t *)destination;
+    size_t i;
+    for (i = 0u; i < bytes; ++i) p[i] = 0u;
+}
 
 static int age_before(uint32_t a, uint32_t b)
 {
@@ -336,7 +342,7 @@ void s760_paged_pcm_init(s760_paged_pcm_engine_t *engine,
                          uint32_t output_rate_hz, uint32_t release_ms)
 {
     if (engine == NULL) return;
-    memset(engine, 0, sizeof *engine);
+    zero_bytes(engine, sizeof *engine);
     if (source != NULL) engine->source = *source;
     engine->output_rate_hz = output_rate_hz;
     engine->release_ms = release_ms == 0u ? S760_PCM_DEFAULT_RELEASE_MS : release_ms;
@@ -384,7 +390,7 @@ static int note_on_internal(s760_paged_pcm_engine_t *engine,
     {
         uint32_t generation = (voice->generation + 1u) & HANDLE_GENERATION_MASK;
         if (generation == 0u) generation = 1u;
-        memset(voice, 0, sizeof *voice);
+        zero_bytes(voice, sizeof *voice);
         voice->generation = generation;
     }
     voice->sample = *sample;
