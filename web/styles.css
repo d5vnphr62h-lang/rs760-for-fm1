@@ -1,6 +1,6 @@
 :root{
   color-scheme:dark;
-  --case:#292c30;--case-hi:#35393e;--case-low:#17191c;--bezel:#080a0c;
+  --case:#302b31;--case-hi:#39333a;--case-low:#1b181d;--bezel:#080a0c;
   --screen:#090c10;--screen-panel:#14191f;--line:#444a51;
   --ink:#f0f1f2;--muted:#a9adb2;--accent:#d9dde1;--key-white:#f0f0ed;
   --key-black:#101215;--key-edge:#737a82;
@@ -23,7 +23,7 @@ button{touch-action:manipulation}
 #safe{position:absolute;top:env(safe-area-inset-top,0px);right:env(safe-area-inset-right,0px);bottom:env(safe-area-inset-bottom,0px);left:env(safe-area-inset-left,0px)}
 #stage{position:absolute;left:50%;top:50%;width:880px;height:420px;transform-origin:center center;transform:translate(-50%,-50%);will-change:transform}
 .fm1-chassis{position:relative;width:880px;height:420px;border:2px solid #50545a;border-radius:26px;
- background:radial-gradient(120% 90% at 50% 0%,#34383d 0%,#25292e 48%,#171a1e 100%);
+ background:radial-gradient(120% 90% at 50% 0%,#39343a 0%,#29252b 48%,#1b181d 100%);
  box-shadow:0 24px 60px #000d,inset 0 2px 3px #ffffff20,inset 0 -4px 12px #000b;overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:none}
 .fm1-chassis>*{position:absolute}
 
