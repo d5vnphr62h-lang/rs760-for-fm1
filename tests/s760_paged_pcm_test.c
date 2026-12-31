@@ -365,6 +365,23 @@ static void test_cache_full_notification_applies_voice_cooldown_and_recovers(voi
            request.page_index == 1u);
     assert(engine.voices[0].request_latched == 1u);
 
+    /* Persistent cache-full repeats are also rate-limited, not just the first
+     * failure. The same voice waits four complete render calls again. */
+    assert(s760_page_failure_publish_main(&f.queue, 7u, 42u, 1u) == 1);
+    assert(s760_paged_pcm_render(&engine, output, 1u) == 0);
+    assert(engine.voices[0].request_cooldown_renders ==
+           S760_PAGED_PCM_REQUEST_RETRY_COOLDOWN_RENDERS);
+    assert(s760_page_request_queue_is_empty(&f.queue));
+    assert(s760_paged_pcm_render(&engine, output, 1u) == 0);
+    assert(s760_page_request_queue_is_empty(&f.queue));
+    assert(s760_paged_pcm_render(&engine, output, 1u) == 0);
+    assert(s760_page_request_queue_is_empty(&f.queue));
+    assert(s760_paged_pcm_render(&engine, output, 1u) == 0);
+    assert(s760_page_request_queue_is_empty(&f.queue));
+    assert(s760_paged_pcm_render(&engine, output, 1u) == 0);
+    assert(s760_page_request_queue_drain(&f.queue, &request, 1u, 1u) == 1u);
+    assert(request.sample_id == 42u && request.page_index == 1u);
+
     /* Simulate the slot becoming available and the page loading successfully. */
     assert(s760_page_cache_reserve(&f.cache, 7u, 42u, 1u,
         f.directory.pages[1].payload_bytes,
