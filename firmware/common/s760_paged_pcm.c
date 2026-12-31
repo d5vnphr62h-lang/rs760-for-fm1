@@ -674,8 +674,12 @@ advance_voice:
             if (voice->active != 0u) {
                 if (voice->phase_q32 > UINT64_MAX - voice->step_q32)
                     retire_voice(engine, voice);
-                else
+                else {
                     voice->phase_q32 += voice->step_q32;
+                    if ((uint32_t)(voice->phase_q32 >> 32) >=
+                        voice->sample.total_frames)
+                        retire_voice(engine, voice);
+                }
             }
         }
         out[(size_t)f * 2u] = saturate_q15(left);
