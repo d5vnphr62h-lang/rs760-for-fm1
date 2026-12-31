@@ -317,12 +317,15 @@ static void test_terminal_page_failure_is_voice_scoped_and_recoverable(void)
 }
 
 
-static void test_cache_full_notification_releases_voice_request_latch(void)
+static void test_cache_full_notification_applies_voice_cooldown_and_recovers(void)
 {
     fixture_t f;
     s760_paged_pcm_engine_t engine;
     s760_page_request_t request;
     int32_t output[2];
+    uint8_t slot;
+    uint32_t token;
+    int created;
     fixture_init(&f);
     s760_paged_pcm_init(&engine, &f.source, 48000u, 120u);
     assert(s760_paged_pcm_note_on(&engine, &f.sample, 60u, 127u, 0) == 0);
@@ -331,15 +334,38 @@ static void test_cache_full_notification_releases_voice_request_latch(void)
     assert(s760_paged_pcm_render(&engine, output, 1u) == 0);
     assert(engine.voices[0].request_latched == 1u);
     assert(s760_page_request_queue_drain(&f.queue, &request, 1u, 1u) == 1u);
+
+    /* A cache-full notification releases the latch but imposes a per-voice
+     * cooldown, preventing a request on every render while capacity is full. */
     assert(s760_page_failure_publish_main(&f.queue, 7u, 42u, 1u) == 1);
     assert(s760_paged_pcm_render(&engine, output, 1u) == 0);
-    /* Notification is consumed at render entry; request is retried once. */
+    assert(engine.voices[0].request_latched == 0u);
+    assert(engine.voices[0].request_cooldown_renders ==
+           S760_PAGED_PCM_REQUEST_RETRY_COOLDOWN_RENDERS - 1u);
+    assert(s760_page_request_queue_is_empty(&f.queue));
+    assert(s760_paged_pcm_render(&engine, output, 1u) == 0);
+    assert(s760_page_request_queue_is_empty(&f.queue));
+
+    /* Once the cooldown expires, the voice retries without blocking others. */
+    assert(s760_paged_pcm_render(&engine, output, 1u) == 0);
     assert(s760_page_request_queue_drain(&f.queue, &request, 1u, 1u) == 1u);
     assert(request.generation == 7u && request.sample_id == 42u &&
            request.page_index == 1u);
     assert(engine.voices[0].request_latched == 1u);
-}
 
+    /* Simulate the slot becoming available and the page loading successfully. */
+    assert(s760_page_cache_reserve(&f.cache, 7u, 42u, 1u,
+        f.directory.pages[1].payload_bytes,
+        f.directory.pages[1].payload_crc32, &slot, &token, &created) ==
+        S760_PAGE_CACHE_OK);
+    assert(created == 1);
+    assert(s760_page_cache_complete(&f.cache, slot, 7u, token,
+        f.payload1, sizeof f.payload1) == S760_PAGE_CACHE_OK);
+    assert(s760_paged_pcm_render(&engine, output, 1u) == 0);
+    assert(engine.voices[0].request_valid == 0u);
+    assert(engine.voices[0].request_latched == 0u);
+    assert(f.cache.slots[slot].state == S760_PAGE_CACHE_READY);
+}
 int main(void)
 {
     test_cross_page_interpolation_and_retirement();
@@ -351,7 +377,7 @@ int main(void)
     test_voice_steal_releases_victim_pin();
     test_contiguous_output_parity();
     test_terminal_page_failure_is_voice_scoped_and_recoverable();
-    test_cache_full_notification_releases_voice_request_latch();
+    test_cache_full_notification_applies_voice_cooldown_and_recovers();
     puts("S-760 paged PCM G3 tests: PASS");
     return 0;
 }
