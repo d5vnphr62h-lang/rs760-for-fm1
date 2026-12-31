@@ -347,6 +347,8 @@ static void test_cache_full_notification_applies_voice_cooldown_and_recovers(voi
     assert(s760_page_request_queue_is_empty(&f.queue));
     assert(s760_paged_pcm_render(&engine, output, 1u) == 0);
     assert(s760_page_request_queue_is_empty(&f.queue));
+    assert(s760_paged_pcm_render(&engine, output, 1u) == 0);
+    assert(s760_page_request_queue_is_empty(&f.queue));
 
     /* Once the cooldown expires, the voice retries without blocking others. */
     assert(s760_paged_pcm_render(&engine, output, 1u) == 0);
