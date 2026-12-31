@@ -7,6 +7,19 @@
 
 #define TEST_FRAMES 513u
 
+static uint32_t pin_trace_peak;
+static uint32_t pin_trace_events;
+
+void s760_paged_pcm_test_pin_event(const s760_page_cache_t *cache)
+{
+    uint32_t total = 0u;
+    uint32_t i;
+    for (i = 0u; i < S760_PAGE_CACHE_SLOT_COUNT; ++i)
+        total += cache->slots[i].pin_count;
+    if (total > pin_trace_peak) pin_trace_peak = total;
+    ++pin_trace_events;
+}
+
 typedef struct {
     s760_sample_directory_t directory;
     s760_page_cache_t cache;
@@ -513,6 +526,100 @@ static void test_all_voices_cross_page_transition_preserves_pin_ownership(void)
     assert(f.cache.slots[1].pin_count == 0u);
 }
 
+static void test_stale_current_page_plus_two_interpolation_pages_peaks_at_six_pins(void)
+{
+    static s760_sample_directory_t directory;
+    static s760_page_cache_t cache;
+    static s760_page_request_queue_t queue;
+    static uint8_t payloads[3][2];
+    s760_paged_pcm_source_t source;
+    s760_paged_pcm_sample_t sample;
+    s760_paged_pcm_engine_t engine;
+    s760_page_cache_handle_t seeded;
+    int32_t output[2];
+    uint32_t i;
+
+    memset(&directory, 0, sizeof directory);
+    directory.sample_count = 1u;
+    directory.page_count = 3u;
+    directory.samples[0].sample_id = 42u;
+    directory.samples[0].first_page_index = 0u;
+    directory.samples[0].sample_page_count = 3u;
+    directory.samples[0].total_frames = 3u;
+    directory.samples[0].sample_rate_hz = 48000u;
+    directory.samples[0].root_key = 60u;
+    for (i = 0u; i < 3u; ++i) {
+        s760_sample_directory_page_t *page = &directory.pages[i];
+        put_i16le(payloads[i], (int16_t)(100 + (int32_t)i));
+        page->sample_id = 42u;
+        page->page_index = i;
+        page->first_frame = i;
+        page->frame_count = 1u;
+        page->payload_bytes = 2u;
+        page->payload_crc32 =
+            s760_sample_directory_crc32(payloads[i], sizeof payloads[i]);
+    }
+    s760_page_cache_init(&cache, 7u);
+    s760_page_request_queue_init(&queue);
+    source.directory = &directory;
+    source.cache = &cache;
+    source.queue = &queue;
+    assert(s760_paged_pcm_sample_from_directory(&directory, 7u, 42u,
+                                                 &sample) == 0);
+
+    for (i = 0u; i < 3u; ++i) {
+        uint8_t slot;
+        uint32_t token;
+        int created;
+        assert(s760_page_cache_reserve(&cache, 7u, 42u, i,
+            directory.pages[i].payload_bytes,
+            directory.pages[i].payload_crc32, &slot, &token, &created) ==
+            S760_PAGE_CACHE_OK);
+        assert(created == 1);
+        assert(s760_page_cache_complete(&cache, slot, 7u, token,
+            payloads[i], sizeof payloads[i]) == S760_PAGE_CACHE_OK);
+    }
+
+    s760_paged_pcm_init(&engine, &source, 48000u, 1u);
+    for (i = 0u; i < S760_PAGED_PCM_MAX_VOICES; ++i) {
+        assert(s760_paged_pcm_note_on(&engine, &sample,
+            (uint8_t)(60u + i), 127u, 0) == (int)i);
+        /* Seed one persistent page-0 pin per voice. */
+        assert(s760_page_cache_pin(&cache, 0u, &seeded) == S760_PAGE_CACHE_OK);
+        engine.voices[i].current_page.cache_handle = seeded;
+        engine.voices[i].current_page.sample_id = 42u;
+        engine.voices[i].current_page.page_index = 0u;
+        engine.voices[i].current_page.valid = 1u;
+    }
+
+    /* Voice 0 now needs pages 1 and 2 while it still owns page 0.
+     * The other three voices retain their page-0 pins until their turn. */
+    engine.voices[0].phase_q32 = UINT64_C(1) << 32;
+    for (i = 1u; i < S760_PAGED_PCM_MAX_VOICES; ++i)
+        engine.voices[i].phase_q32 = 0u;
+
+    pin_trace_peak = 0u;
+    pin_trace_events = 0u;
+    s760_paged_pcm_test_pin_event(&cache);
+    assert(pin_trace_peak == S760_PAGED_PCM_MAX_VOICES);
+    assert(s760_paged_pcm_render(&engine, output, 1u) == 0);
+
+    assert(pin_trace_peak == S760_PAGED_PCM_MAX_VOICES + 2u);
+    assert(pin_trace_events >= 4u);
+    assert(cache.slots[0].pin_count == 0u);
+    assert(cache.slots[1].pin_count == S760_PAGED_PCM_MAX_VOICES - 1u);
+    assert(cache.slots[2].pin_count == 1u);
+
+    /* Force all voices through their normal retirement path and check that
+     * the old, intermediate and new page pins are all released exactly once. */
+    for (i = 0u; i < S760_PAGED_PCM_MAX_VOICES; ++i)
+        engine.voices[i].phase_q32 = (uint64_t)sample.total_frames << 32;
+    assert(s760_paged_pcm_render(&engine, output, 1u) == 0);
+    assert(s760_paged_pcm_active_voices(&engine) == 0u);
+    for (i = 0u; i < S760_PAGE_CACHE_SLOT_COUNT; ++i)
+        assert(cache.slots[i].pin_count == 0u);
+}
+
 int main(void)
 {
     test_cross_page_interpolation_and_retirement();
@@ -527,6 +634,7 @@ int main(void)
     test_cache_full_notification_applies_voice_cooldown_and_recovers();
     test_all_cache_slots_pinned_retry_storm_is_bounded();
     test_all_voices_cross_page_transition_preserves_pin_ownership();
+    test_stale_current_page_plus_two_interpolation_pages_peaks_at_six_pins();
     puts("S-760 paged PCM G3 tests: PASS");
     return 0;
 }
