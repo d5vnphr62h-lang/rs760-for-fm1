@@ -108,7 +108,7 @@ static void test_generation_change_discards_old_queued_request(void)
     assert(storage.reads == 0u);
 }
 
-static void test_new_request_retries_after_each_storage_failure(void)
+static void test_new_request_respects_pending_storage_retry(void)
 {
     fake_storage_t storage;
     setup_pages(&storage, 1u);
@@ -121,16 +121,21 @@ static void test_new_request_retries_after_each_storage_failure(void)
     assert(storage.reads == 1u);
     assert(cache_state.slots[0].state == S760_PAGE_CACHE_EMPTY);
 
-    /* A fresh producer request immediately attempts the same failed read
-     * again. The consumer has no retry backoff or failure suppression. */
+    /* A fresh duplicate is coalesced while the bounded retry is waiting. */
     assert(s760_page_request_queue_push_isr(&queue_state, 1u, 42u, 0u));
     s760_page_request_consumer_process(&queue_state, &directory_state,
         &cache_state, &workspace_state, fake_read, &storage, &stats_state);
+    assert(stats_state.coalesced == 1u);
+    assert(storage.reads == 1u);
+
+    /* The scheduled retry runs after the one-call backoff interval. */
+    s760_page_request_consumer_process(&queue_state, &directory_state,
+        &cache_state, &workspace_state, fake_read, &storage, &stats_state);
     assert(stats_state.storage_errors == 1u);
+    assert(stats_state.storage_retries == 1u);
     assert(storage.reads == 2u);
     assert(cache_state.slots[0].state == S760_PAGE_CACHE_EMPTY);
 }
-
 
 static void test_storage_retry_backoff_is_bounded(void)
 {
@@ -229,7 +234,7 @@ int main(void)
 {
     test_consumer_drains_at_most_eight_and_recovers_cache_full();
     test_generation_change_discards_old_queued_request();
-    test_new_request_retries_after_each_storage_failure();
+    test_new_request_respects_pending_storage_retry();
     test_storage_retry_backoff_is_bounded();
     test_storage_retry_recovers_and_generation_change_cancels();
     puts("S-760 page request pipeline extended characterization: PASS");
