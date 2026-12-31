@@ -50,3 +50,58 @@ The workflow has push, pull-request and manual-dispatch triggers. Its existence 
 - A successful link does not establish ISR WCET, physical timing, cache coherency on hardware, storage latency, or playback continuity.
 
 Next step: run the workflow on this exact branch head, inspect the ELF and map, then decide whether the static G3 object graph fits alongside the existing app. Do not remove the legacy runtime or wire G3 into `app_audio()` until the link, RAM, stack and command-routing evidence has been reviewed.
+
+
+## 5. First exact-head combined link evidence — 31 Dec 2026
+
+**Exact source HEAD:** `bc37f60a489f1dba9d1553000f46d97a163fe3ae`.
+
+- [Combined FM-1/G3 PI32v2 link run #53001301040](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/53001301040) — success.
+- The actual candidate FM-1 app translation unit compiled against pinned Dinghy 0.6.1.
+- All five G3 production translation units plus the retained G3 app link probe compiled for PI32v2.
+- Combined application/G3 diagnostic ELF linked with the pinned Dinghy startup objects and linker script.
+- Linked ELF undefined-symbol report is empty.
+- Linker memory-range audit passed.
+- Link probe was retained but never called. `app_audio()` remains silent; no sample directory was loaded, no physical storage read was performed, and no playback was activated.
+
+### Measured linked memory
+
+| Region | Used | Available |
+|---|---:|---:|
+| RAM (linker audit) | 45,264 B | 98,304 B |
+| Pool | 30,720 B | 344,064 B |
+| RAM text | 2,948 B | 24,576 B |
+
+ELF sections: `.text` 34,428 B; `.ram_text` 2,948 B; `.data` 8 B; `.bss` 45,232 B; `.pool` 30,720 B; `.noinit` 76 B.
+
+The six retained G3 static objects are present in the linked ELF:
+
+| Object | Linked size |
+|---|---:|
+| Request queue | 396 B |
+| Page cache | 8,488 B |
+| Consumer workspace | 1,156 B |
+| Paged PCM engine | 448 B |
+| Sample directory | 16,392 B |
+| Consumer statistics | 44 B |
+| **G3 static subtotal** | **26,924 B** |
+
+The legacy contiguous runtime remains in the same ELF at 1,428 B. The total RAM figure therefore includes both the existing app/runtime state and the G3 probe instances. This is a conservative static integration snapshot, not the final RAM layout.
+
+### Static stack-usage observations
+
+- `s760_paged_pcm_render`: 160 B
+- `s760_page_request_consumer_process`: 272 B
+- `process_one_request`: 100 B
+- `s760_g3_app_link_probe`: 40 B
+- `s760_pre_irq_init`: 4 B
+
+These are compiler-reported individual function frames. They do not prove complete call-chain stack usage, platform interrupt entry/exit cost, or a real storage callback's stack. The consumer's nested process path alone includes at least the 272 B consumer frame plus the 100 B `process_one_request` frame, before any storage-adapter frame.
+
+### Artifact integrity
+
+- Artifact: `s760-g3-fm1-combined-link-probe-no-playback`
+- Artifact ZIP SHA-256: `e05e7aa89920eb2b4b99489b0fa335b090aded3ed3b850d14211960c97bb5257`
+- Combined ELF SHA-256: `b4a3ee320ce9d2b722d60c80297ff93a75628370e29d6a67a268bcbd34def156`
+
+This closes the compile/link and first static memory-fit probe only. It does not close G4. The real application still does not initialize G3, route note commands to it, load a directory, service real storage requests, or render G3 audio from `app_audio()`. Physical ISR/WCET, complete stack bounds, storage latency, audio continuity and hardware playback remain open.
