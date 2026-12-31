@@ -15,6 +15,8 @@ on:
       - main
     paths:
       - "firmware/diagnostic/s760_g2_pi32v2_probe.c"
+      - "firmware/common/s760_page_pipeline_ready.c"
+      - "firmware/common/s760_page_pipeline_ready.h"
       - "docs/validation/S760_G2_PI32V2_INTERRUPT_AND_PUBLICATION_PROBE_PLAN.md"
       - ".github/workflows/s760-g2-pi32v2-diagnostic-link.yml"
   workflow_dispatch:
@@ -80,8 +82,10 @@ jobs:
           set -euo pipefail
           out="$RUNNER_TEMP/g2-diagnostic"
           flags="-mcpu=ac791n -std=gnu99 -Os -ffreestanding -fno-builtin -ffunction-sections -fdata-sections -Wall -Wextra -Werror -Wno-unused-function"
-          "$PI32V2_BIN/pi32v2-clang" $flags -I"$DINGHY_ROOT/hal" \
+          "$PI32V2_BIN/pi32v2-clang" $flags -I"$DINGHY_ROOT/hal" -Ifirmware/common \
             -c firmware/diagnostic/s760_g2_pi32v2_probe.c -o "$out/probe.pi32v2.o"
+          "$PI32V2_BIN/pi32v2-clang" $flags -Ifirmware/common \
+            -c firmware/common/s760_page_pipeline_ready.c -o "$out/page-ready.pi32v2.o"
           "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -c "$DINGHY_ROOT/crt0.S" -o "$out/crt0.pi32v2.o"
           "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -c "$DINGHY_ROOT/hal/fm1_isr.S" -o "$out/fm1_isr.pi32v2.o"
           "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -c "$DINGHY_ROOT/hal/fm1_vec.S" -o "$out/fm1_vec.pi32v2.o"
