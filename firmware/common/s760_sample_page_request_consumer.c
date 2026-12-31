@@ -178,6 +178,9 @@ void s760_page_request_consumer_process(
     s760_page_request_consumer_stats_t *stats)
 {
     s760_page_request_t requests[CONSUMER_BATCH];
+    s760_page_request_t due_retries[S760_PAGE_REQUEST_RETRY_CAPACITY];
+    uint8_t due_retry_counts[S760_PAGE_REQUEST_RETRY_CAPACITY];
+    uint32_t due_count = 0u;
     uint32_t count = 0u, i, budget = CONSUMER_BATCH;
 
     if (stats == 0) return;
@@ -191,11 +194,10 @@ void s760_page_request_consumer_process(
         directory->page_count > S760_SAMPLE_DIRECTORY_MAX_PAGES)
         return;
 
-    /* Due retries have priority. Each retry record is examined once per call. */
-    for (i = 0u; i < S760_PAGE_REQUEST_RETRY_CAPACITY && budget != 0u; ++i) {
+    /* Snapshot due retries before processing any of them. A retry scheduled
+     * by a failing retry must not have its backoff decremented in this call. */
+    for (i = 0u; i < S760_PAGE_REQUEST_RETRY_CAPACITY; ++i) {
         s760_page_request_retry_t *entry = &workspace->retries[i];
-        s760_page_request_t retry_request;
-        uint8_t retries_made;
         if (entry->active == 0u) continue;
         if (entry->request.generation != cache->active_generation) {
             entry->active = 0u;
@@ -206,11 +208,14 @@ void s760_page_request_consumer_process(
             --entry->delay_calls;
             continue;
         }
-        retry_request = entry->request;
-        retries_made = entry->retries_made;
+        due_retries[due_count] = entry->request;
+        due_retry_counts[due_count] = entry->retries_made;
+        ++due_count;
         entry->active = 0u;
-        process_one_request(&retry_request, directory, cache, workspace,
-            storage_read, storage_context, stats, retries_made);
+    }
+    for (i = 0u; i < due_count && budget != 0u; ++i) {
+        process_one_request(&due_retries[i], directory, cache, workspace,
+            storage_read, storage_context, stats, due_retry_counts[i]);
         --budget;
     }
 
