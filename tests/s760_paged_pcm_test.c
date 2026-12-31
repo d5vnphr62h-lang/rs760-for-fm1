@@ -1,0 +1,218 @@
+#include "../firmware/common/s760_paged_pcm.h"
+
+#include <assert.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#define TEST_FRAMES 513u
+
+typedef struct {
+    s760_sample_directory_t directory;
+    s760_page_cache_t cache;
+    s760_page_request_queue_t queue;
+    s760_paged_pcm_source_t source;
+    s760_paged_pcm_sample_t sample;
+    uint8_t payload0[S760_PAGE_CACHE_PAYLOAD_BYTES];
+    uint8_t payload1[2u];
+} fixture_t;
+
+static void put_i16le(uint8_t *p, int16_t value)
+{
+    uint16_t u = (uint16_t)value;
+    p[0] = (uint8_t)u;
+    p[1] = (uint8_t)(u >> 8);
+}
+
+static void fixture_init(fixture_t *f)
+{
+    uint32_t i;
+    memset(f, 0, sizeof *f);
+    f->directory.sample_count = 1u;
+    f->directory.page_count = 2u;
+    f->directory.samples[0].sample_id = 42u;
+    f->directory.samples[0].first_page_index = 0u;
+    f->directory.samples[0].sample_page_count = 2u;
+    f->directory.samples[0].total_frames = TEST_FRAMES;
+    f->directory.samples[0].sample_rate_hz = 48000u;
+    f->directory.samples[0].root_key = 60u;
+    f->directory.pages[0].sample_id = 42u;
+    f->directory.pages[0].page_index = 0u;
+    f->directory.pages[0].first_frame = 0u;
+    f->directory.pages[0].frame_count = 512u;
+    f->directory.pages[0].payload_bytes = 1024u;
+    f->directory.pages[1].sample_id = 42u;
+    f->directory.pages[1].page_index = 1u;
+    f->directory.pages[1].first_frame = 512u;
+    f->directory.pages[1].frame_count = 1u;
+    f->directory.pages[1].payload_bytes = 2u;
+    for (i = 0u; i < 512u; ++i) {
+        int16_t value = (int16_t)((int32_t)i - 256);
+        put_i16le(&f->payload0[i * 2u], value);
+    }
+    put_i16le(f->payload1, -1000);
+    f->directory.pages[0].payload_crc32 =
+        s760_sample_directory_crc32(f->payload0, sizeof f->payload0);
+    f->directory.pages[1].payload_crc32 =
+        s760_sample_directory_crc32(f->payload1, sizeof f->payload1);
+    s760_page_cache_init(&f->cache, 7u);
+    s760_page_request_queue_init(&f->queue);
+    f->source.directory = &f->directory;
+    f->source.cache = &f->cache;
+    f->source.queue = &f->queue;
+    assert(s760_paged_pcm_sample_from_directory(&f->directory, 7u, 42u,
+                                                 &f->sample) == 0);
+}
+
+static void load_page(fixture_t *f, uint32_t page_index)
+{
+    const s760_sample_directory_page_t *page = &f->directory.pages[page_index];
+    const uint8_t *payload = page_index == 0u ? f->payload0 : f->payload1;
+    uint8_t slot;
+    uint32_t token;
+    int created;
+    assert(s760_page_cache_reserve(&f->cache, 7u, 42u, page_index,
+        page->payload_bytes, page->payload_crc32, &slot, &token, &created) ==
+        S760_PAGE_CACHE_OK);
+    assert(created == 1);
+    assert(s760_page_cache_complete(&f->cache, slot, 7u, token, payload,
+        page->payload_bytes) == S760_PAGE_CACHE_OK);
+}
+
+static void init_engine(fixture_t *f, s760_paged_pcm_engine_t *engine,
+                        uint32_t release_ms)
+{
+    s760_paged_pcm_init(engine, &f->source, 48000u, release_ms);
+}
+
+static void test_cross_page_interpolation_and_retirement(void)
+{
+    fixture_t f;
+    s760_paged_pcm_engine_t engine;
+    int32_t output[2];
+    fixture_init(&f);
+    load_page(&f, 0u);
+    load_page(&f, 1u);
+    init_engine(&f, &engine, 120u);
+    assert(s760_paged_pcm_note_on(&engine, &f.sample, 60u, 127u, 0) == 0);
+    engine.voices[0].phase_q32 = (UINT64_C(511) << 32) | UINT64_C(0x80000000);
+    assert(s760_paged_pcm_render(&engine, output, 1u) == 0);
+    /* 1000 and -1000 at half phase interpolate to zero. */
+    assert(output[0] == 0 && output[1] == 0);
+    assert(f.cache.slots[0].pin_count == 0u);
+    assert(f.cache.slots[1].pin_count == 1u);
+    engine.voices[0].phase_q32 = (uint64_t)TEST_FRAMES << 32;
+    assert(s760_paged_pcm_render(&engine, output, 1u) == 0);
+    assert(s760_paged_pcm_active_voices(&engine) == 0u);
+    assert(f.cache.slots[1].pin_count == 0u);
+}
+
+static void test_missing_page_silence_and_single_request(void)
+{
+    fixture_t f;
+    s760_paged_pcm_engine_t engine;
+    int32_t output[2];
+    s760_page_request_t request;
+    fixture_init(&f);
+    load_page(&f, 0u);
+    init_engine(&f, &engine, 120u);
+    assert(s760_paged_pcm_note_on(&engine, &f.sample, 60u, 127u, 0) == 0);
+    engine.voices[0].phase_q32 = (UINT64_C(511) << 32) | UINT64_C(0x80000000);
+    assert(s760_paged_pcm_render(&engine, output, 1u) == 0);
+    assert(output[0] == 0 && output[1] == 0);
+    assert(f.cache.slots[0].pin_count == 1u);
+    assert(s760_page_request_queue_drain(&f.queue, &request, 1u, 1u) == 1u);
+    assert(request.generation == 7u && request.sample_id == 42u &&
+           request.page_index == 1u);
+    /* The next frame is still missing. A latched request is not duplicated. */
+    assert(s760_paged_pcm_render(&engine, output, 1u) == 0);
+    assert(output[0] == 0 && output[1] == 0);
+    assert(s760_page_request_queue_drain(&f.queue, &request, 1u, 1u) == 0u);
+    assert(f.cache.slots[0].pin_count == 0u);
+}
+
+static void test_release_tail_keeps_pin_until_retirement(void)
+{
+    fixture_t f;
+    s760_paged_pcm_engine_t engine;
+    int32_t output[2];
+    uint32_t handle;
+    fixture_init(&f);
+    load_page(&f, 0u);
+    init_engine(&f, &engine, 2u);
+    handle = s760_paged_pcm_note_on_owned(&engine, &f.sample, 2u, 60u, 127u, 0);
+    assert(handle != S760_PAGED_PCM_VOICE_HANDLE_INVALID);
+    assert(s760_paged_pcm_render(&engine, output, 1u) == 0);
+    assert(f.cache.slots[0].pin_count == 1u);
+    assert(s760_paged_pcm_note_off_handle(&engine, handle) == 0);
+    assert(s760_paged_pcm_render(&engine, output, 1u) == 0);
+    assert(s760_paged_pcm_active_voices(&engine) == 1u);
+    assert(f.cache.slots[0].pin_count == 1u);
+    assert(s760_paged_pcm_render(&engine, output, 1u) == 0);
+    assert(s760_paged_pcm_active_voices(&engine) == 0u);
+    assert(f.cache.slots[0].pin_count == 0u);
+    assert(s760_paged_pcm_note_off_handle(&engine, handle) == -1);
+}
+
+static void test_voice_steal_releases_victim_pin(void)
+{
+    fixture_t f;
+    s760_paged_pcm_engine_t engine;
+    int32_t output[8];
+    uint32_t i;
+    fixture_init(&f);
+    load_page(&f, 0u);
+    init_engine(&f, &engine, 120u);
+    for (i = 0u; i < S760_PAGED_PCM_MAX_VOICES; ++i)
+        assert(s760_paged_pcm_note_on(&engine, &f.sample, (uint8_t)(60u + i),
+                                      127u, 0) >= 0);
+    assert(s760_paged_pcm_render(&engine, output, 1u) == 0);
+    assert(f.cache.slots[0].pin_count == S760_PAGED_PCM_MAX_VOICES);
+    assert(s760_paged_pcm_note_on(&engine, &f.sample, 72u, 127u, 0) >= 0);
+    assert(engine.stats.voice_steals == 1u);
+    assert(f.cache.slots[0].pin_count == S760_PAGED_PCM_MAX_VOICES - 1u);
+}
+
+static void test_contiguous_output_parity(void)
+{
+    fixture_t f;
+    s760_paged_pcm_engine_t paged;
+    s760_pcm_engine_t contiguous;
+    s760_pcm_sample_t sample;
+    int32_t paged_out[128], contiguous_out[128];
+    int16_t pcm[TEST_FRAMES];
+    uint32_t i;
+    fixture_init(&f);
+    load_page(&f, 0u);
+    load_page(&f, 1u);
+    for (i = 0u; i < 512u; ++i)
+        pcm[i] = (int16_t)((int32_t)i - 256);
+    pcm[512] = -1000;
+    sample.pcm = pcm;
+    sample.frames = TEST_FRAMES;
+    sample.sample_rate_hz = 48000u;
+    sample.loop_start = 0u;
+    sample.loop_end = 0u;
+    sample.root_key = 60u;
+    sample.fine_tune_cents = 0;
+    sample.loop_enabled = 0u;
+    init_engine(&f, &paged, 120u);
+    s760_pcm_init(&contiguous, 48000u, 120u);
+    assert(s760_paged_pcm_note_on(&paged, &f.sample, 60u, 100u, -12) == 0);
+    assert(s760_pcm_note_on(&contiguous, &sample, 60u, 100u, -12) == 0);
+    assert(s760_paged_pcm_render(&paged, paged_out, 64u) == 0);
+    assert(s760_pcm_render(&contiguous, contiguous_out, 64u) == 0);
+    assert(memcmp(paged_out, contiguous_out, sizeof paged_out) == 0);
+    assert(f.cache.slots[0].pin_count == 1u);
+}
+
+int main(void)
+{
+    test_cross_page_interpolation_and_retirement();
+    test_missing_page_silence_and_single_request();
+    test_release_tail_keeps_pin_until_retirement();
+    test_voice_steal_releases_victim_pin();
+    test_contiguous_output_parity();
+    puts("S-760 paged PCM G3 tests: PASS");
+    return 0;
+}
