@@ -204,16 +204,16 @@ The selected implementation is the dedicated probe entry:
 - `.github/workflows/s760-g2-isolated-probe-compile.yml`
 - [Compile/link evidence report](S760_G2_PI32V2_DIAGNOSTIC_COMPILE_LINK_REPORT.md)
 
-Exact probe source commit: `a497454eaf6ca2f9956a918472ed49d00363c4ea`.
+Exact probe source commit: `bf0ea5aa8adf142644e33b8ef4b617b726dd49a9`.
 
 The diagnostic uses the production readiness gate and a probe-owned sentinel. It is a standalone entry point and does not include Dinghy `platform.c`, production page queue/cache/directory/workspace, storage, OTA or persistent flash operations. Early audio callbacks output silence and return without touching post-publication sentinel/shared test state. The retained IRQ-1 helper is callable but not automatically invoked by `app_main`; target test procedure must explicitly invoke it.
 
-The pinned PI32v2 toolchain and Dinghy revision were verified. Push and pull-request diagnostic compile/link workflows passed, as did G1 parser and G2 host-contract workflows for the same source commit. The linked ELF has no undefined symbols. The linker map, static addresses and object/ELF disassembly are in artifact [18288068823](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52867613875/artifacts/18288068823).
+The pinned PI32v2 toolchain and Dinghy revision were verified. Push and pull-request diagnostic compile/link workflows passed, as did G1 parser and G2 host-contract workflows for the same source commit. The linked ELF has no undefined symbols. The linker map, static addresses and object/ELF disassembly are in artifact [18288503599](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52867776486/artifacts/18288503599).
 
 - Artifact ZIP size: 24,940 bytes.
-- GitHub artifact SHA-256: `4835bf22c921ad0b1957cef3e9cc72774d7bc67d5e2f1de298e8c83e96396fde`.
+- GitHub artifact SHA-256: `2ad7ec9341cce1409b17c7b81cd291a61c3daa8c039040817b881c84a56437c6`.
 - Independently downloaded artifact ZIP SHA-256: the same value.
-- ELF SHA-256: `085f448482e00b00da926db1fb0ecc269c82819ff85b0c2f4888cfd7f2b5fa3e`.
+- ELF SHA-256: `c3ce4e53827deff7a3b4327891d03fde34da5fb28bfb41e68c22a060f5aa1198`.
 - ELF sections: `.text` 2,340 bytes; `.bss` 4,164 bytes; `.noinit` 64 bytes.
 - Static readiness gate address: `0x01C09029`; shared byte: `0x01C0902A`; aligned shared word: `0x01C0903C`; publication sentinel: `0x01C09020`.
 
