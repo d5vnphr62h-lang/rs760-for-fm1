@@ -93,7 +93,13 @@ a 64-iteration restoring-division loop. Thus the concern is confirmed: one
 such 64-iteration divide executes for each active voice for each output frame.
 The target object has no undefined `__divdi3`, `__moddi3`, `__atomic`, or
 `__sync` helper symbols, but that does not make the explicit software divide
-cheap. WCET still requires physical timing.
+cheap. With four active voices and a 256-frame block, the renderer can execute
+up to 1,024 such divides per block, or 65,536 restoring-loop iterations,
+before counting the loop's instruction body and all other render work. At a
+128-frame block the corresponding upper count is 512 divides / 32,768
+iterations. These are source/object operation counts, not cycle estimates.
+WCET still requires physical timing.
+
 
 
 ## 3. Cache pin ownership: bound and missing coverage
