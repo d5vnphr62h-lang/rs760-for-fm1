@@ -70,6 +70,18 @@ persistent handles plus two temporary handles, or **six live handles at once**.
 The number of distinct page keys needed at that instant is also at most six.
 This is a source-level bound, not a measured runtime trace.
 
+The S7DR parser rejects sample rates above 192,000 Hz, and the pitch-step
+routine rejects note/root-key differences outside ±60 semitones (a maximum
+nominal pitch multiplier of 32). Therefore, at a confirmed 48,000 Hz output
+rate, the maximum source-frame step is 128 frames per output frame, below the
+512-frame page size used by the current cache format. Under those conditions,
+a normal sequential render should not skip an entire page while retaining a
+current-page handle from two pages earlier. However, the actual target output
+rate and the G3 engine's integrated rate configuration are not established in
+this branch. Keep the six-handle state as a conservative source-level bound
+until the application rate is confirmed and the phase-transition invariant is
+tested.
+
 The existing four-voice boundary test starts with no current-page handles,
 then loads page 0 and page 1. It verifies that all four voices migrate to page
 1 and that four persistent pins remain there, then are released on retirement.
