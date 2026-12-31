@@ -126,11 +126,59 @@ static void test_storage_failure_and_crc_failure(void)
     assert(cache.slots[0].state == S760_PAGE_CACHE_EMPTY);
 }
 
+
+static void test_cache_full_evicts_only_unpinned_ready_and_retries_once(void)
+{
+    s760_page_request_queue_t q;
+    s760_page_cache_t cache;
+    s760_sample_directory_t directory;
+    fake_storage_t storage;
+    s760_page_request_consumer_stats_t stats;
+    s760_page_request_consumer_workspace_t workspace;
+    s760_page_cache_handle_t pinned;
+    uint8_t slot;
+    uint32_t token, i;
+    int created;
+
+    memset(&storage, 0, sizeof storage);
+    setup_directory(&directory, &storage);
+    s760_page_request_queue_init(&q);
+    s760_page_cache_init(&cache, 2u);
+    memset(&workspace, 0, sizeof workspace);
+
+    /* Occupy all eight slots with unrelated READY pages. */
+    for (i = 0u; i < S760_PAGE_CACHE_SLOT_COUNT; ++i) {
+        assert(s760_page_cache_reserve(&cache, 2u, 100u + i, 0u, 8u,
+            s760_sample_directory_crc32(storage.bytes, 8u),
+            &slot, &token, &created) == S760_PAGE_CACHE_OK);
+        assert(created == 1);
+        assert(s760_page_cache_complete(&cache, slot, 2u, token,
+            storage.bytes, 8u) == S760_PAGE_CACHE_OK);
+    }
+    /* Slot zero is pinned and must survive the recovery scan. */
+    assert(s760_page_cache_pin(&cache, 0u, &pinned) == S760_PAGE_CACHE_OK);
+    assert(s760_page_request_queue_push_isr(&q, 2u, 42u, 0u));
+
+    s760_page_request_consumer_process(&q, &directory, &cache, &workspace,
+        fake_read, &storage, &stats);
+
+    assert(stats.drained == 1u);
+    assert(stats.loaded == 1u);
+    assert(stats.cache_errors == 0u);
+    assert(cache.slots[0].state == S760_PAGE_CACHE_READY);
+    assert(cache.slots[0].pin_count == 1u);
+    assert(cache.slots[1].state == S760_PAGE_CACHE_READY);
+    assert(cache.slots[1].sample_id == 42u);
+    assert(cache.slots[1].page_index == 0u);
+    assert(s760_page_cache_unpin(&cache, &pinned) == S760_PAGE_CACHE_OK);
+}
+
 int main(void)
 {
     test_load_and_duplicate_coalescing();
     test_stale_and_invalid_requests();
     test_storage_failure_and_crc_failure();
+    test_cache_full_evicts_only_unpinned_ready_and_retries_once();
     puts("S-760 page request consumer tests: PASS");
     return 0;
 }
