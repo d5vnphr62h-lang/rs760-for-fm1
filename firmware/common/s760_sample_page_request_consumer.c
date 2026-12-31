@@ -49,6 +49,13 @@ static s760_page_cache_result_t reserve_with_one_eviction(
     return S760_PAGE_CACHE_ERR_FULL;
 }
 
+void s760_page_request_consumer_workspace_init(
+    s760_page_request_consumer_workspace_t *workspace)
+{
+    if (workspace == 0) return;
+    workspace->eviction_cursor = 0u;
+}
+
 void s760_page_request_consumer_process(
     s760_page_request_queue_t *queue,
     const s760_sample_directory_t *directory,
