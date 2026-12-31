@@ -159,3 +159,21 @@ The owner-approved G3 follow-up implements a per-voice retry cooldown without ad
 - The existing main-loop storage retry table remains authoritative for storage I/O failures (maximum three retries with 1/2/4 consumer-call backoff). No duplicate retry table was added.
 
 The G3 host test now checks the full cooldown interval, request recovery after a page becomes available, and independent progress for a second voice. The exact-head CI result for the implementation is recorded by the Actions runs linked from the branch. This does not close G4: ISR timing, application integration, storage latency, and real hardware playback remain unproven.
+
+
+## 13. Sustained cache pressure and multi-voice page migration — 31 Dec 2026
+
+Candidate test commit: `a1617fe69fb4364ecb61c0784f0d73fd258cbc69`.
+
+The G3 host suite now adds two bounded ownership/stress cases:
+
+- **All eight cache slots pinned:** eight unrelated READY pages are pinned. One voice repeatedly requests a ninth page over 100 cache-full cycles. The test verifies one request per four-render cooldown interval, no duplicate queue traffic between retries, and preservation/release of all eight pins.
+- **Four simultaneous page-boundary transitions:** all four voices interpolate across the same page boundary in one render call. The test verifies that each voice migrates its current pin to the new page and that all pins are released exactly once when the voices retire.
+
+Exact-head host workflow:
+- [G3 strict C99 + G1/G2 regression + ASan/UBSan run #52973325943](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52973325943) — success on the candidate SHA above.
+
+Exact-head PI32v2 object compile/size workflow:
+- [Run #52973325855](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52973325855) — status to be recorded after completion.
+
+These tests strengthen host evidence for retry bounding and voice/cache pin ownership. They do not measure peak simultaneous pin count inside the renderer, prove target ISR interleaving, or close the G4 hardware timing and integration gates.
