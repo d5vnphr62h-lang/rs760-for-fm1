@@ -180,4 +180,57 @@ Latest documentation-head verification on `054fb05a7622ba8f121cf80cafbcf3f5829a6
 
 The follow-on G4 measurement plan is recorded in `docs/architecture/s760-g4-realtime-measurement-plan-2026-12-31.md`. G4 remains open; host and isolated object evidence do not establish physical ISR timing, application RAM fit, or audio continuity.
 
-These tests strengthen host evidence for retry bounding and voice/cache pin ownership. They do not measure peak simultaneous pin count inside the renderer, prove target ISR interleaving, or close the G4 hardware timing and integration gates.
+These tests strengthen host evidence for retry bounding and voice/cache pin ownership. The six-handle transient peak is now measured by the additional test in section 14. Target ISR interleaving and G4 hardware timing/integration gates remain open.
+
+
+## 14. Six-handle transient pin trace and bounded render divider — 31 Dec 2026
+
+### Six-handle pin ownership
+
+Added `test_stale_current_page_plus_two_interpolation_pages_peaks_at_six_pins()`.
+It builds a 512-page directory with one frame per page and non-overlapping
+storage extents, uses the candidate Dinghy output rate of 44.1 kHz, and
+configures the maximum validated pitch ratio (192 kHz source, +60 semitones,
++100 cents). Four voices first render sequentially from page 0 to page 1.
+Their next phase skips across many one-frame pages while all four retain page 1.
+The next render makes the first voice temporarily acquire two later pages while
+its old page-1 pin and the other three voices' page-1 pins are still live.
+
+A test-only hook samples aggregate cache pin counts after every render-side
+pin/unpin. The test asserts a peak of exactly six handles, verifies migration
+to the new current page, and confirms all cache pin counts return to zero on
+retirement. The hook is compiled only in host tests; the production PI32v2
+object is built without it.
+
+### Bounded per-sample scaling divide
+
+The original render scaling helper performed a 64-iteration restoring divide
+for every active voice and output frame. The render numerator is strictly
+below 2^38: the interpolated sample magnitude is at most 32768, velocity at
+most 127, and envelope at most 65535. Added a C99 compile-time assertion for
+that bound and a dedicated 38-iteration `div_u38_u32()` helper. The general
+64-bit divider remains for release-duration calculation outside the per-sample
+scaler. Endpoint tests cover -32768 and +32767 at full velocity/envelope.
+
+PI32v2 disassembly on the exact candidate confirms the new render helper
+initializes its loop counter to 37 and decrements through -1 (38 iterations).
+With four voices and 256 output frames, this reduces the worst-case restoring
+iterations from 65,536 to 38,912 per block. This is a static operation-count
+improvement, not a measured cycle/WCET result.
+
+Exact-head verification on `1bac9e46263b5a88f7c3f3a02d1a796341415b22`:
+- [Strict C99, G1/G2 regression, ASan/UBSan](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52995575947) — success.
+- [PI32v2 compile, ABI size, disassembly and stack-usage artifact](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52995575955) — success.
+- Artifact SHA-256: `de72e8953b3211ab358b6ee2160bffd46bba1ac709732b40b2c735918c3b8586`.
+
+The PI32v2 object reports a 160-byte static frame for
+`s760_paged_pcm_render`, 52 bytes for `get_frame_page`, 28 bytes for
+`read_frame`, 24 bytes for `div_u38_u32`, 16 bytes for
+`request_missing_page`, and 16 bytes for
+`s760_page_request_queue_push_isr`. These per-function figures are not a
+complete ISR stack measurement and do not include the platform interrupt
+entry/exit context or an integrated application caller.
+
+G4 remains open for integrated firmware linking, full RAM and stack budgeting,
+physical WCET, storage latency, and sustained playback. No firmware was flashed
+and no PR was merged.
