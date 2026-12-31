@@ -120,9 +120,18 @@ s760_page_cache_result_t s760_page_cache_reserve(
                 CACHE_MAIN_UNLOCK();
                 return S760_PAGE_CACHE_ERR_STATE;
             }
+            if (slot->state == S760_PAGE_CACHE_FAILED) {
+                slot->load_token = next_token(cache);
+                slot->pin_count = 0u;
+                slot->actual_bytes = 0u;
+                cache_publish_barrier();
+                slot->state = S760_PAGE_CACHE_LOADING;
+                *created = 1;
+            } else {
+                *created = 0;
+            }
             *slot_index = (uint8_t)i;
             *load_token = slot->load_token;
-            *created = 0;
             CACHE_MAIN_UNLOCK();
             return S760_PAGE_CACHE_OK;
         }
@@ -220,6 +229,28 @@ s760_page_cache_result_t s760_page_cache_fail(
         return S760_PAGE_CACHE_ERR_STALE;
     }
     clear_slot(slot);
+    CACHE_MAIN_UNLOCK();
+    return S760_PAGE_CACHE_OK;
+}
+
+s760_page_cache_result_t s760_page_cache_fail_terminal(
+    s760_page_cache_t *cache, uint8_t slot_index, uint32_t generation,
+    uint32_t load_token)
+{
+    s760_page_cache_slot_t *slot;
+    if (cache == NULL || slot_index >= S760_PAGE_CACHE_SLOT_COUNT ||
+        generation == 0u || load_token == 0u)
+        return S760_PAGE_CACHE_ERR_ARGUMENT;
+    CACHE_MAIN_LOCK();
+    slot = &cache->slots[slot_index];
+    if (slot->state != S760_PAGE_CACHE_LOADING ||
+        slot->generation != generation || slot->load_token != load_token) {
+        CACHE_MAIN_UNLOCK();
+        return S760_PAGE_CACHE_ERR_STALE;
+    }
+    slot->actual_bytes = 0u;
+    cache_publish_barrier();
+    slot->state = S760_PAGE_CACHE_FAILED;
     CACHE_MAIN_UNLOCK();
     return S760_PAGE_CACHE_OK;
 }
