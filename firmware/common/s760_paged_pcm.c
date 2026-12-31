@@ -564,6 +564,35 @@ static int get_frame_page(s760_paged_pcm_engine_t *engine,
            result == S760_PAGED_PCM_PAGE_FAILED ? 1 : -1;
 }
 
+static void consume_page_failure_notifications(s760_paged_pcm_engine_t *engine)
+{
+    s760_page_request_t failure;
+    uint32_t drained = 0u, i;
+    if (engine == NULL || engine->source.queue == NULL) return;
+    if (s760_page_failure_take_overflow_isr(engine->source.queue)) {
+        /* Fail-safe on reverse-ring overflow: release all outstanding latches.
+         * The normal once-per-render retry path re-enqueues bounded requests. */
+        for (i = 0u; i < S760_PAGED_PCM_MAX_VOICES; ++i) {
+            s760_paged_pcm_voice_t *voice = &engine->voices[i];
+            if (voice->active != 0u && voice->request_failed == 0u)
+                voice->request_latched = 0u;
+        }
+    }
+    while (drained < S760_PAGE_FAILURE_QUEUE_CAPACITY &&
+           s760_page_failure_pop_isr(engine->source.queue, &failure)) {
+        for (i = 0u; i < S760_PAGED_PCM_MAX_VOICES; ++i) {
+            s760_paged_pcm_voice_t *voice = &engine->voices[i];
+            if (voice->active != 0u && voice->request_valid != 0u &&
+                voice->request_latched != 0u &&
+                voice->sample.generation == failure.generation &&
+                voice->sample.sample_id == failure.sample_id &&
+                voice->requested_page_index == failure.page_index)
+                voice->request_latched = 0u;
+        }
+        ++drained;
+    }
+}
+
 int s760_paged_pcm_render(s760_paged_pcm_engine_t *engine,
                           int32_t *out, uint32_t frames)
 {
@@ -571,6 +600,7 @@ int s760_paged_pcm_render(s760_paged_pcm_engine_t *engine,
     if (out == NULL || frames > S760_PCM_MAX_RENDER_FRAMES) return -1;
     zero_bytes(out, (size_t)frames * 2u * sizeof *out);
     if (engine == NULL) return 0;
+    consume_page_failure_notifications(engine);
     retry_queue_full_once_per_render(engine);
     for (f = 0u; f < frames; ++f) {
         int64_t left = 0, right = 0;
