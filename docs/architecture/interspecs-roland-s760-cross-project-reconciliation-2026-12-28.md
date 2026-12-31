@@ -112,7 +112,7 @@ The Roland-specific application of those principles is:
 | Shared principle (defined centrally) | Roland-specific meaning retained here |
 |---|---|
 | Generation-scoped asynchronous validity | Sample-directory/page generation; stale S7DR page requests and late consumer completions must not publish into a different media generation |
-| Publish only validated data | S7PG/page payload becomes READY only after exact-length read and integrity validation |
+| Publish only validated data | Raw S7DR page payload becomes READY only after exact-length read and integrity validation |
 | Bounded handoff and explicit backpressure | This repository's 16-entry ring has 15 usable entries; max-eight consumer drain; queue-full, cache-full and storage-failure behaviour are recorded in Sections 5 and 6 |
 | Explicit ownership lifetime | Cache-page pins must cover every active/releasing PCM voice reference; the separate G3 contracts define the proposed page-handle lifecycle |
 | Realtime separation | S7DR parsing, storage access, CRC and page loading remain outside the ALNK0 audio ISR |
