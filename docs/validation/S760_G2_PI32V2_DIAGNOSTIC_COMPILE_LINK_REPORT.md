@@ -128,4 +128,23 @@ The intended screen readout includes early/closed-gate ALNK0 count, post-publica
 
 The display uses a 240 × 16 pixel drawing canvas to limit the diagnostic image's RAM footprint. Three-value rows show low 24-bit values; single-value rows show full 32-bit values.
 
-**Verification status:** the source and workflow changes are committed, but no Actions run has yet been returned for the new head. The LCD integration is therefore not yet compile/link verified. No target execution or flash is claimed.
+**Verification result — PASS:** exact-head GitHub Actions run [#52961845342](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52961845342) completed successfully on source commit `c0d94bb20d29944d2e2750fb472ae63216048940`. The run completed all steps: pinned toolchain verification, pinned Dinghy HAL/LCD/font/linker input retrieval, compilation, link, undefined-symbol check, isolation check and artifact upload.
+
+Evidence artifact [18329345232](https://api.github.com/repos/d5vnphr62h-lang/rs760-for-fm1/actions/artifacts/18329345232) was independently downloaded and inspected:
+
+- Artifact ZIP size: 49,213 bytes.
+- Artifact ZIP SHA-256: `713a077aa7f1da861ad65c64f180fcf8f0c3a19f4fd90436283220b3df864a1e` (matches GitHub artifact digest).
+- ELF SHA-256: `e4492e5a365b505f6a9b68c65888fbfbcea94e16021b3517321b7cceeedee59b`.
+- Embedded `SHA256SUMS`: all 13 entries independently verified.
+- Undefined-symbol report: empty.
+- Toolchain: PI32v2 LLVM 23.1.7-2.
+- Dinghy revision: `14cda7a85d867d9fce7fdc1359b811866cad360e`.
+- Display inputs (in workflow order): `ee125144ead251519c90d9acf3b95e904aaeab09b371a6bb2e476076b66601c8` (`lcd.c`); `ae52d4e854c2c81a2ea7892807c771fc228103391a186ceb1201e2faf1efa74e` (`gfx.c`); `ce47ea8e3c8bd7dd40aa5862918c98436201ef4cd29b6f82399c45ff7fdc5119` (`felucca_font.h`); `70e058d571a89021d668c5581e105837e144433368d01f46ec2400f09cd9c2ec` (`fm1_lcd_hw.h`).
+
+Linked image layout: `.text` 13,376 bytes; `.bss` 4,744 bytes; `.pool` 7,680 bytes; `.noinit` 64 bytes; total 25,864 bytes across reported sections. The 7,680-byte pool is the 240 × 16 RGB565 drawing canvas. The linked symbol report contains `lcd_init`, `draw_text_box`, the readiness helper, IRQ handlers and probe entry. These are isolated diagnostic-image sizes, not a production firmware RAM/flash budget.
+
+The G1 parser exact-head workflow [#52961845356](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52961845356) and G2 host exact-head workflow [#52961845351](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52961845351) also passed on this PR head.
+
+**What this closes:** the isolated diagnostic including the FM-1 display path compiles and links with the pinned PI32v2 toolchain and Dinghy inputs; its linked ELF has no undefined symbols and its retained evidence hashes verify.
+
+**What remains open:** this is not a full production application link, not proof of production G2 object allocation or live ISR integration, and not target execution. IRQ-1 is still not invoked by `app_main()`; the screen reports NOT RUN until the helper is separately invoked. IRQ arbitration, memory atomicity, vector-level nesting, WCET, storage latency, real page publication and physical playback remain unproven. No target execution or firmware flash is claimed.
