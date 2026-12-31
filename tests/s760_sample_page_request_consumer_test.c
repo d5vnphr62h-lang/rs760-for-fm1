@@ -48,6 +48,7 @@ static void test_load_and_duplicate_coalescing(void)
     fake_storage_t storage;
     s760_page_request_consumer_stats_t stats;
     s760_page_request_consumer_workspace_t workspace;
+    s760_page_request_consumer_workspace_init(&workspace);
 
     s760_page_request_consumer_workspace_init(&workspace);
     memset(&storage, 0, sizeof storage);
@@ -75,6 +76,7 @@ static void test_stale_and_invalid_requests(void)
     fake_storage_t storage;
     s760_page_request_consumer_stats_t stats;
     s760_page_request_consumer_workspace_t workspace;
+    s760_page_request_consumer_workspace_init(&workspace);
 
     memset(&storage, 0, sizeof storage);
     setup_directory(&directory, &storage);
@@ -98,6 +100,7 @@ static void test_storage_failure_and_crc_failure(void)
     fake_storage_t storage;
     s760_page_request_consumer_stats_t stats;
     s760_page_request_consumer_workspace_t workspace;
+    s760_page_request_consumer_workspace_init(&workspace);
 
     memset(&storage, 0, sizeof storage);
     setup_directory(&directory, &storage);
@@ -136,6 +139,7 @@ static void test_cache_full_evicts_only_unpinned_ready_and_retries_once(void)
     fake_storage_t storage;
     s760_page_request_consumer_stats_t stats;
     s760_page_request_consumer_workspace_t workspace;
+    s760_page_request_consumer_workspace_init(&workspace);
     s760_page_cache_handle_t pinned;
     uint8_t slot;
     uint32_t token, i;
