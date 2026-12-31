@@ -143,3 +143,11 @@ The diagnostic artifact [18329345232](https://api.github.com/repos/d5vnphr62h-la
 The display is therefore compile/link verified in the isolated diagnostic image. It is not target-executed. IRQ-1 is not invoked by `app_main()` and remains NOT RUN. The sentinel and shared-state checks still use probe-owned objects, not production G2 queue/cache/directory/workspace instances. The image is not a full production application link or flashable release. No physical target, interrupt arbitration, atomicity, vector-level nesting, WCET, storage latency or playback result is claimed.
 
 This follow-up does not authorize or perform firmware flash, merge, physical storage access or deployment.
+
+### 8.1 Exact-current-head recheck
+
+The display-equipped isolated diagnostic was rebuilt on the current PR #37 head `f4f31e77db5d78c14a8f83858b629a22c594f72a`. Workflow [#52962275914](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52962275914) passed; exact-head G1 parser [#52962275822](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52962275822) and G2 host [#52962275849](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52962275849) also passed.
+
+The current-head artifact [18328044823](https://api.github.com/repos/d5vnphr62h-lang/rs760-for-fm1/actions/artifacts/18328044823) was independently downloaded: ZIP SHA-256 `e15e8d7752d2bb65f1be714f0c8cc614e1fe4089d8f8f4c624e9b5d36d07422d`; ELF SHA-256 `e4492e5a365b505f6a9b68c65888fbfbcea94e16021b3517321b7cceeedee59b`. All 13 embedded manifest entries passed; the undefined-symbol report was empty. The ELF hash is identical to the earlier exact-source run.
+
+The current PR head is therefore compile/link verified for the isolated display-equipped diagnostic. No physical target execution, IRQ-1 runtime result, production G2 integration, timing or playback is proven. No flash or merge was performed.
