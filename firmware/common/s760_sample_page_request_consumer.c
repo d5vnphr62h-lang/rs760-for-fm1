@@ -94,6 +94,7 @@ static void process_one_request(
     int created;
     s760_page_cache_result_t result;
 
+    if (retries_made != 0u) ++stats->storage_retries;
     if (request->generation != cache->active_generation) {
         ++stats->stale_generation;
         return;
@@ -144,7 +145,6 @@ static void process_one_request(
         return;
     }
     ++stats->loaded;
-    if (retries_made != 0u) ++stats->storage_retries;
 }
 
 void s760_page_request_consumer_process(
