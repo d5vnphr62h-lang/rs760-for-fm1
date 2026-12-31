@@ -139,6 +139,7 @@ uint32_t s760_probe_irq1_mask_window(uint32_t mask_ticks)
     uint32_t pending_after;
     uint32_t audio_entries_before;
     uint32_t audio_entries_after;
+    uint32_t wait_start;
     uint32_t elapsed;
 
     if (mask_ticks == 0u || mask_ticks > PROBE_MAX_MASK_TICKS)
@@ -153,6 +154,10 @@ uint32_t s760_probe_irq1_mask_window(uint32_t mask_ticks)
     pending_during = (uint32_t)(fm1_audio_pending() & FM1_AUDIO_HALF);
     fm1_irq_on();
 
+    wait_start = fm1_ticks();
+    while (probe_audio_entries == audio_entries_before &&
+           (uint32_t)(fm1_ticks() - wait_start) < (1000u * FM1_TICKS_PER_US))
+        ;
     pending_after = (uint32_t)(fm1_audio_pending() & FM1_AUDIO_HALF);
     audio_entries_after = probe_audio_entries;
     probe_irq1_pending_masked = pending_during;
