@@ -113,6 +113,8 @@ static void test_storage_failure_and_crc_failure(void)
     assert(stats.storage_errors == 1u);
     assert(cache.slots[0].state == S760_PAGE_CACHE_EMPTY);
 
+    /* Isolate the short-read case from the previous failure's scheduled retry. */
+    s760_page_request_consumer_workspace_init(&workspace);
     storage.fail = 0;
     storage.short_read = 1;
     assert(s760_page_request_queue_push_isr(&q, 2u, 42u, 0u));
@@ -121,6 +123,8 @@ static void test_storage_failure_and_crc_failure(void)
     assert(stats.storage_errors == 1u);
     assert(cache.slots[0].state == S760_PAGE_CACHE_EMPTY);
 
+    /* Isolate CRC validation from the short-read retry record as well. */
+    s760_page_request_consumer_workspace_init(&workspace);
     storage.short_read = 0;
     directory.pages[0].payload_crc32 ^= 1u;
     assert(s760_page_request_queue_push_isr(&q, 2u, 42u, 0u));
