@@ -2,12 +2,12 @@
 
 **Status:** COMPILE/LINK PASS — STATIC EVIDENCE ONLY. The diagnostic has not been executed on an FM-1.  
 **PR:** [#37](https://github.com/d5vnphr62h-lang/rs760-for-fm1/pull/37), still Draft/open.  
-**Exact diagnostic source commit:** `a497454eaf6ca2f9956a918472ed49d00363c4ea`  
+**Exact diagnostic source commit:** `bf0ea5aa8adf142644e33b8ef4b617b726dd49a9`  
 **Probe source:** [`firmware/diagnostic/s760_g2_pi32v2_probe.c`](../../firmware/diagnostic/s760_g2_pi32v2_probe.c)  
 **Readiness implementation:** [`firmware/common/s760_page_pipeline_ready.c`](../../firmware/common/s760_page_pipeline_ready.c)  
 **Workflow:** [S-760 G2 isolated PI32v2 probe compile-link (NO FLASH)](../../.github/workflows/s760-g2-isolated-probe-compile.yml)  
-**Workflow runs:** [push run — success](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52867613875) · [pull-request run — success](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52867621629)  
-**Artifact:** [s760-g2-isolated-probe-compile-link-no-flash](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52867613875/artifacts/18288068823)
+**Workflow runs:** [push run — success](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52867776486) · [pull-request run — success](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52867776486)  
+**Artifact:** [s760-g2-isolated-probe-compile-link-no-flash](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52867613875/artifacts/18288503599)
 
 ## 1. Reproducible build identity
 
@@ -29,29 +29,29 @@ The diagnostic-only ELF linked successfully with an empty undefined-symbol repor
 
 | ELF section | Size | Address |
 |---|---:|---:|
-| `.text` | 2,340 B | `0x02000120` |
+| `.text` | 2,396 B | `0x02000120` |
 | `.ram_text` | 0 B | `0x01C00000` |
 | `.data` | 0 B | `0x01C08000` |
-| `.bss` | 4,164 B | `0x01C08000` |
+| `.bss` | 4,172 B | `0x01C08000` |
 | `.pool` | 0 B | `0x01C20000` |
 | `.noinit` | 64 B | `0x01C7C000` |
 
 The BSS contains the 4,096-byte two-half diagnostic audio buffer and 68 bytes of state, including the production one-byte readiness gate. The 64-byte `.noinit` region is the Dinghy fatal-crash record. This is the diagnostic image's footprint, not the production S-760 application or G2 runtime RAM budget.
 
 The linker map and symbol report expose the actual static addresses:
-- readiness gate: `0x01C09029` (one byte)
-- shared byte test object: `0x01C0902A`
-- aligned shared word test object: `0x01C0903C`
-- publication sentinel: `0x01C09020`
+- readiness gate: `0x01C09036` (one byte)
+- shared byte test object: `0x01C09037`
+- aligned shared word test object: `0x01C09044`
+- publication sentinel: `0x01C0902C`
 
-The ELF contains `s760_page_pipeline_ready_isr`, `s760_page_pipeline_publish_ready`, `fm1_alnk0_irq`, `fm1_timer5_irq`, and the retained `s760_probe_irq1_mask_window` entry. The compiler-generated disassembly is included for review. This proves static compilation/linking and emitted instruction selection only; it does not prove physical bus indivisibility, target interrupt controller ordering, or live nested interrupt behaviour.
+The ELF contains `s760_page_pipeline_ready_isr`, `s760_page_pipeline_publish_ready`, `fm1_alnk0_irq`, `fm1_timer5_irq`, and the retained `s760_probe_irq1_mask_window` entry. The IRQ-1 helper now snapshots the 8-bit ALNK0 callback-entry counter with interrupts masked, checks that it did not advance inside the mask window, captures the ALNK0 pending bit, restores interrupts, then waits boundedly for the callback-entry counter to advance. The compiler-generated disassembly is included for review. This proves static compilation/linking and emitted instruction selection only; it does not prove physical bus indivisibility, target interrupt controller ordering, or live nested interrupt behaviour.
 
 ## 3. Evidence package and checksums
 
-- Artifact ZIP size: 24,940 bytes.
-- GitHub artifact SHA-256: `4835bf22c921ad0b1957cef3e9cc72774d7bc67d5e2f1de298e8c83e96396fde`.
+- Artifact ZIP size: 25,571 bytes.
+- GitHub artifact SHA-256: `2ad7ec9341cce1409b17c7b81cd291a61c3daa8c039040817b881c84a56437c6`.
 - Independently downloaded artifact ZIP SHA-256: the same value.
-- ELF SHA-256: `085f448482e00b00da926db1fb0ecc269c82819ff85b0c2f4888cfd7f2b5fa3e`.
+- ELF SHA-256: `c3ce4e53827deff7a3b4327891d03fde34da5fb28bfb41e68c22a060f5aa1198`.
 
 The artifact contains the ELF, linker map, section report, full probe object and ELF disassembly, static symbol/address report, undefined-symbol report, toolchain version and archive checksum, pinned Dinghy revision, source commit, clean-tree status and per-file SHA-256 manifest.
 
@@ -81,7 +81,7 @@ The artifact contains the ELF, linker map, section report, full probe object and
 - The diagnostic image links against the pinned Dinghy linker script.
 - The linked ELF has no undefined symbols.
 - The linker map, static symbol addresses, section report, object/ELF disassembly and checksums were generated and retained.
-- Both push and pull-request diagnostic compile/link workflows passed.
+- The pull-request diagnostic compile/link workflow passed for this exact source revision; the push diagnostic compile/link workflow also passed for its exact source revision.
 - G1 parser and G2 host-contract push and pull-request workflows passed for the same source commit.
 
 **Still open pending separately authorized target execution:**
