@@ -3,14 +3,14 @@
 **Status:** COMPILE/LINK PASS — STATIC EVIDENCE ONLY. The diagnostic has not been executed on an FM-1.  
 **PR:** [#37](https://github.com/d5vnphr62h-lang/rs760-for-fm1/pull/37), Draft/open/unmerged.  
 **Exact PR HEAD compiled:** `fdec0e8845f3a7a0e5286c8ac9e0e8771c71662b`.  
+**Last functional diagnostic-source change:** `b798707575542b133797623c213cf2fda398d622`.  
 **Probe source blob:** `2fa471d425d7e674751a1afb5320c36a2b7766c8`.  
-**Probe source blob:** `11dc14fa23944e4b9cb8788429e6b751931930c0`.  
 **Probe source:** [`firmware/diagnostic/s760_g2_pi32v2_probe.c`](../../firmware/diagnostic/s760_g2_pi32v2_probe.c)  
 **Readiness implementation:** [`firmware/common/s760_page_pipeline_ready.c`](../../firmware/common/s760_page_pipeline_ready.c)  
 **Workflow:** [S-760 G2 isolated PI32v2 probe compile-link (NO FLASH)](../../.github/workflows/s760-g2-isolated-probe-compile.yml)  
-**Diagnostic push run:** [success on exact source commit](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/528681?run)  
-**Diagnostic PR run:** [success on exact PR HEAD](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52868202395)  
-**Exact-HEAD host validation:** [G2 host PR run](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52868202363) · [G1 parser PR run](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52868202452)  
+**Diagnostic push run:** [success on source commit `b798707...`](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52868193471)  
+**Diagnostic PR run:** [success on exact PR HEAD `fdec0e...`](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52868202395)  
+**Exact-HEAD host validation:** [G2 host PR run #284](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52868202363) · [G1 parser PR run #229](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52868202452)  
 **Artifact:** [s760-g2-isolated-probe-compile-link-no-flash](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52868202395/artifacts/18288558315)
 
 ## 1. Reproducible build identity
@@ -23,7 +23,7 @@
 | Dinghy source | `zvenson/dinghy@14cda7a85d867d9fce7fdc1359b811866cad360e` |
 | Build target | `-mcpu=ac791n` |
 | Link mode | `-nostdlib`, pinned Dinghy `app.ld`, `crt0.S`, `fm1_isr.S`, `fm1_vec.S` |
-| Exact build checkout | `2c80605ae1f07f9ea9c06559fe876fd8a27e4fe5` |
+| Exact build checkout | `fdec0e8845f3a7a0e5286c8ac9e0e8771c71662b` |
 | Dirty source status | empty |
 
 The workflow verifies the toolchain archive SHA-256 before extraction and verifies the exact Dinghy Git revision before compiling. It compiles the diagnostic entry and the actual production `s760_page_pipeline_ready.c` implementation into the same isolated ELF. It does not include Dinghy `platform.c`, which would introduce unrelated platform startup, settings, storage and OTA paths.
@@ -57,12 +57,12 @@ The ELF contains `s760_page_pipeline_ready_isr`, `s760_page_pipeline_publish_rea
 The retained, callable `s760_probe_irq1_mask_window()` function is not automatically invoked by `app_main()`. If separately authorized and invoked on target, it:
 
 1. snapshots the ALNK0 C-handler entry counter immediately before `fm1_irq_off()`;
-2. enters the pinned `cli` helper and waits for the caller-supplied bounded TIMER4 interval;
-3. samples the ALNK0 half-buffer pending bit and the entry counter again while still masked;
+2. enters the pinned `cli` helper and samples the ALNK0 half-buffer pending bit before waiting;
+3. waits for the caller-supplied bounded TIMER4 interval, then samples the pending bit and entry counter again while still masked;
 4. restores interrupts with `fm1_irq_on()`;
 5. waits up to 1 ms for an ALNK0 C-handler entry and records the post-restore count and pending-bit snapshot.
 
-The pre-CLI snapshot is deliberately conservative: if an ALNK0 callback occurs between the counter snapshot and the CLI instruction, the entry delta causes the test to fail rather than hiding that event in a post-CLI baseline. Its return value is positive only if the ALNK0 pending bit was observed during the mask window, the C-handler entry count did not change from the pre-CLI snapshot through the masked interval, and an entry occurred after restore. The mask duration is capped at 1 ms. This cap is a probe safety bound, not an owner-approved audio deadline. A run with no pending ALNK0 event is inconclusive.
+Its return value is positive only if the initial pending snapshot is clear, the ALNK0 pending bit becomes set during the mask window, the C-handler entry count does not change from the pre-CLI snapshot through the masked interval, and an entry occurs after restore. The pre-CLI baseline is conservative: an ALNK0 callback in the narrow snapshot-to-CLI interval causes the test to fail rather than being hidden in a post-CLI baseline. The mask duration is capped at 1 ms. This cap is a probe safety bound, not an owner-approved audio deadline. A run without a fresh pending transition is inconclusive.
 
 This is still only probe logic. No invocation has occurred, and IRQ-1 remains open pending target measurements.
 
@@ -88,9 +88,9 @@ This is still only probe logic. No invocation has occurred, and IRQ-1 remains op
 
 ## 5. Evidence package and checksums
 
-- Artifact ID: `18289526816`.
+- Artifact ID: `18288558315`.
 - Artifact ZIP size: 25,836 bytes.
-- GitHub artifact SHA-256: `56c391ca4f14b8dace4383c24315d78ac9197cf4c5f35143e09087ff6cd3ab02`.
+- GitHub artifact SHA-256: `35ad6da37d97644e43d29e7ced19334d5a5d7e1366553f72c2cf29ce59f82a39`.
 - Independently downloaded artifact ZIP SHA-256: the same value.
 - ELF SHA-256: `4c63f2e30ddbfe60dfdee229a3140828e3f2a222522e415e10dc5f7dc1b08987`.
 
@@ -98,7 +98,7 @@ The artifact contains the ELF, linker map, section report, object and linked dis
 
 ## 6. What this closes — and what it does not
 
-**Closed for exact PR HEAD `2c80605ae1f07f9ea9c06559fe876fd8a27e4fe5`:**
+**Closed for exact PR HEAD `fdec0e8845f3a7a0e5286c8ac9e0e8771c71662b`:**
 
 - The isolated probe compiles with the pinned PI32v2 compiler and strict warnings.
 - Dinghy startup and ISR wrapper assembly compile.
@@ -107,7 +107,7 @@ The artifact contains the ELF, linker map, section report, object and linked dis
 - The linked ELF has no undefined symbols.
 - The linker map, static symbol addresses, section report, disassembly and checksums were generated and retained.
 - Exact-head diagnostic push and pull-request workflows passed.
-- Exact-head G1 parser and G2 host-contract pull-request workflows passed; corresponding push workflows also passed on the same code state.
+- Exact-head G1 parser and G2 host-contract push and pull-request workflows passed.
 
 **Still open pending separately authorized target execution:**
 
