@@ -49,6 +49,7 @@ static void test_load_and_duplicate_coalescing(void)
     s760_page_request_consumer_stats_t stats;
     s760_page_request_consumer_workspace_t workspace;
 
+    s760_page_request_consumer_workspace_init(&workspace);
     memset(&storage, 0, sizeof storage);
     setup_directory(&directory, &storage);
     s760_page_request_queue_init(&q);
