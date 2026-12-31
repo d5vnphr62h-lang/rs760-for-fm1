@@ -204,24 +204,24 @@ The selected implementation is the dedicated probe entry:
 - `.github/workflows/s760-g2-isolated-probe-compile.yml`
 - [Compile/link evidence report](S760_G2_PI32V2_DIAGNOSTIC_COMPILE_LINK_REPORT.md)
 
-The last functional diagnostic-source change is `af9ddb177b49ea916fde602ad2f7f7d8b956b01b`. Exact PR HEAD `2c80605ae1f07f9ea9c06559fe876fd8a27e4fe5` was subsequently compiled by the pull-request workflow; the latest branch commits after that exact build are documentation-only.
+The last functional diagnostic-source change is `b798707575542b133797623c213cf2fda398d622`. Exact PR HEAD `fdec0e8845f3a7a0e5286c8ac9e0e8771c71662b` was subsequently compiled by the pull-request workflow.
 
 The diagnostic uses the production readiness gate and a probe-owned sentinel. It is a standalone entry point and does not include Dinghy `platform.c`, production page queue/cache/directory/workspace, storage, OTA or persistent flash operations. Early audio callbacks output silence and return without touching post-publication sentinel/shared test state. The retained IRQ-1 helper is callable but not automatically invoked by `app_main`; target test procedure must explicitly invoke it.
 
-The pinned PI32v2 toolchain and Dinghy revision were verified. Exact-head diagnostic compile/link, G1 parser and G2 host-contract push and pull-request workflows passed. The linked ELF has no undefined symbols. The linker map, static addresses and object/ELF disassembly are in artifact [18289526816](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52868024943/artifacts/18289526816).
+The pinned PI32v2 toolchain and Dinghy revision were verified. Exact-head diagnostic compile/link, G1 parser and G2 host-contract push and pull-request workflows passed. The linked ELF has no undefined symbols. The linker map, static addresses and object/ELF disassembly are in artifact [18288558315](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52868202395/artifacts/18288558315).
 
-- Artifact ZIP size: 25,577 bytes.
-- GitHub artifact SHA-256: `56c391ca4f14b8dace4383c24315d78ac9197cf4c5f35143e09087ff6cd3ab02`.
+- Artifact ZIP size: 25,836 bytes.
+- GitHub artifact SHA-256: `35ad6da37d97644e43d29e7ced19334d5a5d7e1366553f72c2cf29ce59f82a39`.
 - Independently downloaded artifact ZIP SHA-256: the same value.
-- ELF SHA-256: `4da0bc88fbf73947b7f9dbb17f215af56672dbc984c967d9ac9788e3a7add50e`.
-- ELF sections: `.text` 2,396 bytes; `.bss` 4,172 bytes; `.noinit` 64 bytes.
-- Static readiness gate address: `0x01C09036`; shared byte: `0x01C09037`; aligned shared word: `0x01C09044`; publication sentinel: `0x01C0902C`.
+- ELF SHA-256: `4c63f2e30ddbfe60dfdee229a3140828e3f2a222522e415e10dc5f7dc1b08987`.
+- ELF sections: `.text` 2,420 bytes; `.bss` 4,176 bytes; `.noinit` 64 bytes.
+- Static readiness gate address: `0x01C0903A`; shared byte: `0x01C0903B`; aligned shared word: `0x01C09048`; publication sentinel: `0x01C09030`.
 
 These are compile/link and static disassembly results only. They do not prove any runtime counter, actual interrupt deferral, nesting, target memory atomicity or measured timing.
 
 ## 12. Diagnostic review notes and runtime gate
 
-The IRQ-1 mask helper is retained in the ELF but is not called by `app_main`. If separately authorized and invoked, it snapshots the ALNK0 C-handler entry counter immediately before the `cli` boundary and again while interrupts remain masked, samples the ALNK0 pending bit while masked, restores interrupts, and waits up to 1 ms for a subsequent C-handler entry. The pre-CLI baseline makes an entry in the narrow snapshot-to-CLI interval conservatively fail the no-entry-during-mask check rather than being hidden. Its return value requires a pending event during the mask window, no change in entry count while masked, and a handler entry after restore. A window in which no ALNK0 event becomes pending is INCONCLUSIVE. The 1 ms cap is a probe safety bound, not an approved audio deadline.
+The IRQ-1 mask helper is retained in the ELF but is not called by `app_main`. If separately authorized and invoked, it snapshots the ALNK0 C-handler entry counter immediately before the `cli` boundary, samples the pending bit after masking but before the bounded wait, and samples it again during the mask window. It requires a fresh pending transition from clear to set while interrupts remain masked. It then checks that the entry count did not change across the pre-CLI baseline and masked interval, restores interrupts, and waits up to 1 ms for a subsequent C-handler entry. A callback in the narrow snapshot-to-CLI interval conservatively fails the no-entry-during-mask condition. A window without a fresh pending transition is INCONCLUSIVE. The 1 ms cap is a probe safety bound, not an approved audio deadline.
 
 The readiness test uses a sentinel and isolated shared test objects, not production G2 queue/cache/directory/workspace instances. It therefore cannot close full G2 readiness correctness. The TIMER5 overlap counter covers the C-handler body and can miss preemption in assembly-wrapper entry/exit windows. Finite byte/word stress counters have not been collected; single-instruction load/store emission does not prove physical bus indivisibility.
 
