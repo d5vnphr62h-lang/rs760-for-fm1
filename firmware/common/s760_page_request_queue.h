@@ -9,6 +9,7 @@ extern "C" {
 
 #define S760_PAGE_REQUEST_QUEUE_CAPACITY 16u
 #define S760_PAGE_REQUEST_QUEUE_MAX_DRAIN 8u
+#define S760_PAGE_FAILURE_QUEUE_CAPACITY 16u
 
 typedef struct {
     uint32_t generation;
@@ -28,6 +29,11 @@ typedef struct {
     volatile uint8_t head;
     volatile uint8_t tail;
     volatile uint32_t overflow_count;
+    /* Reverse SPSC channel: main-loop producer, audio-ISR consumer. */
+    s760_page_request_t failures[S760_PAGE_FAILURE_QUEUE_CAPACITY];
+    volatile uint8_t failure_head;
+    volatile uint8_t failure_tail;
+    volatile uint8_t failure_overflow;
 } s760_page_request_queue_t;
 
 void s760_page_request_queue_init(s760_page_request_queue_t *queue);
@@ -48,6 +54,16 @@ uint32_t s760_page_request_queue_drain(s760_page_request_queue_t *queue,
 int s760_page_request_queue_is_empty(const s760_page_request_queue_t *queue);
 uint32_t s760_page_request_queue_overflow_count(
     const s760_page_request_queue_t *queue);
+
+/* Main-loop producer publishes a terminal page failure to the audio ISR. */
+int s760_page_failure_publish_main(s760_page_request_queue_t *queue,
+                                   uint32_t generation, uint32_t sample_id,
+                                   uint32_t page_index);
+/* Audio-ISR consumer. Returns 1 for an event, 0 when empty. */
+int s760_page_failure_pop_isr(s760_page_request_queue_t *queue,
+                              s760_page_request_t *failure);
+/* Audio-ISR consumer atomically takes and clears the overflow indication. */
+int s760_page_failure_take_overflow_isr(s760_page_request_queue_t *queue);
 
 #ifdef __cplusplus
 }
