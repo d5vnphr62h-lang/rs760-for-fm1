@@ -43,17 +43,22 @@ static volatile uint32_t probe_main_to_isr32 __attribute__((aligned(4)));
 static volatile uint32_t probe_alnk_entries;
 static volatile uint32_t probe_timer_entries;
 static volatile uint32_t probe_early_alnk_entries;
+static volatile uint32_t probe_early_timer_entries;
 static volatile uint32_t probe_alnk_cbody_overlap;
 static volatile uint32_t probe_timer_cbody_overlap;
-static volatile uint32_t probe_alnk_pending_at_unmask;
+static volatile uint8_t probe_alnk_pending_before_unmask;
+static volatile uint32_t probe_alnk_entries_after_unmask;
 static volatile uint32_t probe_mask_elapsed_ticks;
 static volatile uint32_t probe_max_alnk_ticks;
 static volatile uint32_t probe_max_timer_ticks;
 static volatile uint32_t probe_shared8_observed;
 static volatile uint32_t probe_shared32_observed;
-static volatile uint32_t probe_invalid8;
-static volatile uint32_t probe_invalid32;
-static volatile uint32_t probe_mem_stress_samples;
+static volatile uint32_t probe_invalid8_alnk;
+static volatile uint32_t probe_invalid32_alnk;
+static volatile uint32_t probe_invalid8_timer;
+static volatile uint32_t probe_invalid32_timer;
+static volatile uint32_t probe_mem_samples_alnk;
+static volatile uint32_t probe_mem_samples_timer;
 static volatile uint32_t probe_mem_stress_completed;
 static volatile uint32_t probe_done;
 
@@ -73,9 +78,23 @@ void fm1_alnk0_irq(void)
     probe_in_alnk = 1u;
     start = fm1_ticks();
 
-    /* Gate is deliberately the first readiness-state access in this ISR. */
-    if (!probe_ready)
+    /* Gate is the first application-state access. Early audio events are
+       acknowledged and serviced, but no diagnostic shared-state is touched. */
+    if (!probe_ready) {
         probe_early_alnk_entries++;
+        pending = fm1_audio_pending();
+        fm1_audio_ack_aux(pending);
+        if (pending & FM1_AUDIO_HALF) {
+            uint32_t i;
+            int32_t *half = &probe_audio_buffer[
+                fm1_audio_free_half() * PROBE_AUDIO_HALF_WORDS];
+            for (i = 0; i < PROBE_AUDIO_HALF_WORDS; ++i)
+                half[i] = 0;
+            fm1_audio_ack_half();
+        }
+        probe_in_alnk = 0u;
+        return;
+    }
 
     if (probe_in_timer)
         probe_alnk_cbody_overlap++;
@@ -86,9 +105,9 @@ void fm1_alnk0_irq(void)
     {
         uint8_t v8 = probe_main_to_isr8;
         uint32_t v32 = probe_main_to_isr32;
-        if (v8 != 0x55u && v8 != 0xAAu) probe_invalid8++;
-        if (v32 != 0xAAAAAAAAu && v32 != 0x55555555u) probe_invalid32++;
-        probe_mem_stress_samples++;
+        if (v8 != 0x55u && v8 != 0xAAu) probe_invalid8_alnk++;
+        if (v32 != 0xAAAAAAAAu && v32 != 0x55555555u) probe_invalid32_alnk++;
+        probe_mem_samples_alnk++;
     }
 
     pending = fm1_audio_pending();
@@ -123,6 +142,11 @@ void fm1_timer5_irq(void)
     probe_in_timer = 1u;
     start = fm1_ticks();
     fm1_timer5_ack();
+    if (!probe_ready) {
+        probe_early_timer_entries++;
+        probe_in_timer = 0u;
+        return;
+    }
     if (probe_in_alnk)
         probe_timer_cbody_overlap++;
 
@@ -132,9 +156,9 @@ void fm1_timer5_irq(void)
     {
         uint8_t v8 = probe_main_to_isr8;
         uint32_t v32 = probe_main_to_isr32;
-        if (v8 != 0x55u && v8 != 0xAAu) probe_invalid8++;
-        if (v32 != 0xAAAAAAAAu && v32 != 0x55555555u) probe_invalid32++;
-        probe_mem_stress_samples++;
+        if (v8 != 0x55u && v8 != 0xAAu) probe_invalid8_timer++;
+        if (v32 != 0xAAAAAAAAu && v32 != 0x55555555u) probe_invalid32_timer++;
+        probe_mem_samples_timer++;
     }
 
     if (probe_hold_timer_once) {
@@ -178,12 +202,13 @@ static void probe_app_main(void)
     while ((uint32_t)(fm1_ticks() - start) < PROBE_MASK_TICKS)
         ;
     probe_mask_elapsed_ticks = fm1_ticks() - start;
+    probe_alnk_pending_before_unmask = fm1_audio_pending();
     fm1_irq_on();
     start = fm1_ticks();
     while (probe_alnk_entries == alnk_before &&
            (uint32_t)(fm1_ticks() - start) < PROBE_UNMASK_WAIT_TICKS)
         ;
-    probe_alnk_pending_at_unmask = probe_alnk_entries - alnk_before;
+    probe_alnk_entries_after_unmask = probe_alnk_entries - alnk_before;
 
     /* IRQ-2A: hold ALNK0 long enough to make TIMER5 pending. */
     probe_hold_alnk_once = 1u;
@@ -215,6 +240,7 @@ static void probe_app_main(void)
             }
         }
     }
+    probe_spin_ticks(240000u); /* allow at least one audio half and many TIMER5 samples */
     probe_mem_stress_completed = 1u;
     probe_shared8_observed = probe_shared8;
     probe_shared32_observed = probe_shared32;
