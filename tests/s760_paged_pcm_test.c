@@ -341,7 +341,9 @@ static void test_cache_full_notification_applies_voice_cooldown_and_recovers(voi
     assert(s760_paged_pcm_render(&engine, output, 1u) == 0);
     assert(engine.voices[0].request_latched == 0u);
     assert(engine.voices[0].request_cooldown_renders ==
-           S760_PAGED_PCM_REQUEST_RETRY_COOLDOWN_RENDERS - 1u);
+           S760_PAGED_PCM_REQUEST_RETRY_COOLDOWN_RENDERS);
+    assert(s760_page_request_queue_is_empty(&f.queue));
+    assert(s760_paged_pcm_render(&engine, output, 1u) == 0);
     assert(s760_page_request_queue_is_empty(&f.queue));
     assert(s760_paged_pcm_render(&engine, output, 1u) == 0);
     assert(s760_page_request_queue_is_empty(&f.queue));
