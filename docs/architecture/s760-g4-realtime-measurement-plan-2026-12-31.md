@@ -54,9 +54,47 @@ The current implementation is in `firmware/common/s760_paged_pcm.c`.
   or cheaply strength-reduced it. Inspect the exact target disassembly and
   measure it on the device before approving the render budget.
 
-The render call rejects a frame count above `S760_PCM_MAX_RENDER_FRAMES`.
-The actual maximum must be read from the shared PCM header and matched to the
-real firmware callback's block size before calculating a complete call budget.
+The render call rejects a frame count above `S760_PCM_MAX_RENDER_FRAMES`
+(256 frames). The actual production callback block size is not present in this
+branch and must be matched before calculating the full callback budget.
+
+### PI32v2 object disassembly and stack-usage evidence
+
+The pinned PI32v2 workflow now compiles the G3 translation units with
+`-fstack-usage`, retains object disassembly, and uploads the evidence. Run
+[52995060327](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52995060327)
+compiled successfully against exact source SHA
+`3c18c23fc9605fb401fce5df126c3edbc74c7f6e`. Its artifact contains the
+`.su` reports and PI32v2 disassembly.
+
+Selected compiler-reported static frames:
+
+| Function | Stack frame |
+|---|---:|
+| `s760_paged_pcm_render` | 160 bytes |
+| `get_frame_page` | 52 bytes |
+| `read_frame` | 28 bytes |
+| `div_u64_u32` | 24 bytes |
+| `request_missing_page` | 16 bytes |
+| `s760_page_request_queue_push_isr` | 16 bytes |
+| `s760_page_cache_pin` / `unpin` | 4 bytes each |
+| `s760_page_request_consumer_process` | 272 bytes |
+| `process_one_request` | 100 bytes |
+
+These are per-function static frame reports, not a complete interrupt-stack
+measurement. A conservative sum for the known render miss/enqueue call path is
+160 + 52 + 16 + 16 = 244 bytes, before the FM-1 interrupt entry/saved context
+and any external caller frame. The main-loop consumer path must be budgeted
+separately, including the storage callback and final firmware integration.
+
+The disassembly confirms that the render hot path calls `div_u64_u32` at
+two mutually exclusive sign-handling sites. The helper's target code contains
+a 64-iteration restoring-division loop. Thus the concern is confirmed: one
+such 64-iteration divide executes for each active voice for each output frame.
+The target object has no undefined `__divdi3`, `__moddi3`, `__atomic`, or
+`__sync` helper symbols, but that does not make the explicit software divide
+cheap. WCET still requires physical timing.
+
 
 ## 3. Cache pin ownership: bound and missing coverage
 
@@ -215,7 +253,10 @@ G4 should remain open until all of the following are satisfied:
 
 ## 8. Current disposition
 
-G3 host and isolated PI32v2 object CI were green on commit
-`0281caf94ef1aa1d6cf3a8dd1aa5e78754ea92f4`. The latest test-hook and stack-
-usage workflow changes are pending exact-head CI. G4 remains preparation/review only. No production application integration,
+G3 host and isolated PI32v2 object CI are green on commit
+`3c18c23fc9605fb401fce5df126c3edbc74c7f6e`. The PI32v2 run also produced
+per-function stack-usage reports and target disassembly. G4 remains open:
+physical WCET, integrated callback configuration, full linker RAM map, stack
+high-water margin, storage latency, and sustained playback have not been
+measured. No production application integration,
 firmware flash, merge, or physical FM-1 measurement has been performed.
