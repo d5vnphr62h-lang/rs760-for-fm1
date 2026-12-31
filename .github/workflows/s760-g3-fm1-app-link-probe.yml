@@ -17,6 +17,7 @@ on:
       - "firmware/fm1/s760_fm1_app.c"
       - "firmware/fm1/patches/dinghy-0.6.1-pre-irq-init.patch"
       - "tests/s760_g3_app_link_probe.c"
+      - "tests/s760_paged_pcm_test.c"
       - ".github/workflows/s760-g3-fm1-app-link-probe.yml"
   pull_request:
     branches:
@@ -143,6 +144,31 @@ jobs:
             echo "Unexpected arithmetic or atomic runtime helper in G3 object set" >&2
             exit 1
           fi
+
+      - name: Run G3 host parity and sanitizer tests against platform PCM
+        shell: bash
+        run: |
+          set -euo pipefail
+          cc -std=c99 -Wall -Wextra -Werror -pedantic -O2 -DS760_PAGED_PCM_TEST_HOOK \
+            tests/s760_paged_pcm_test.c \
+            firmware/common/s760_paged_pcm.c \
+            firmware/common/s760_pcm.c \
+            firmware/common/s760_sample_directory.c \
+            firmware/common/s760_sample_page_cache.c \
+            firmware/common/s760_page_request_queue.c \
+            -o /tmp/s760_paged_pcm_integration_test
+          /tmp/s760_paged_pcm_integration_test
+          cc -std=c99 -Wall -Wextra -Werror -pedantic -O1 \
+            -fsanitize=address,undefined -fno-omit-frame-pointer \
+            -DS760_PAGED_PCM_TEST_HOOK \
+            tests/s760_paged_pcm_test.c \
+            firmware/common/s760_paged_pcm.c \
+            firmware/common/s760_pcm.c \
+            firmware/common/s760_sample_directory.c \
+            firmware/common/s760_sample_page_cache.c \
+            firmware/common/s760_page_request_queue.c \
+            -o /tmp/s760_paged_pcm_integration_test_san
+          /tmp/s760_paged_pcm_integration_test_san
 
       - name: Link combined application and G3 diagnostic ELF
         shell: bash
