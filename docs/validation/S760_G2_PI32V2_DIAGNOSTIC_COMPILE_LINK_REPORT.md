@@ -148,3 +148,16 @@ The G1 parser exact-head workflow [#52961845356](https://github.com/d5vnphr62h-l
 **What this closes:** the isolated diagnostic including the FM-1 display path compiles and links with the pinned PI32v2 toolchain and Dinghy inputs; its linked ELF has no undefined symbols and its retained evidence hashes verify.
 
 **What remains open:** this is not a full production application link, not proof of production G2 object allocation or live ISR integration, and not target execution. IRQ-1 is still not invoked by `app_main()`; the screen reports NOT RUN until the helper is separately invoked. IRQ arbitration, memory atomicity, vector-level nesting, WCET, storage latency, real page publication and physical playback remain unproven. No target execution or firmware flash is claimed.
+
+
+## 8. Exact-current-PR-head confirmation
+
+The same diagnostic was rebuilt on the later exact current PR #37 head `f4f31e77db5d78c14a8f83858b629a22c594f72a`. Workflow [#52962275914](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52962275914) passed all compile/link, isolation and artifact-upload steps. Artifact [18328044823](https://api.github.com/repos/d5vnphr62h-lang/rs760-for-fm1/actions/artifacts/18328044823) was independently downloaded.
+
+- ZIP SHA-256: `e15e8d7752d2bb65f1be714f0c8cc614e1fe4089d8f8f4c624e9b5d36d07422d` (matches GitHub artifact digest).
+- ELF SHA-256: `e4492e5a365b505f6a9b68c65888fbfbcea94e16021b3517321b7cceeedee59b` (identical to the earlier exact-source build).
+- Source identity in the artifact: `f4f31e77db5d78c14a8f83858b629a22c594f72a`.
+- All 13 embedded manifest entries independently verified; undefined-symbol report empty.
+- Exact-current-head G1 parser [#52962275822](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52962275822) and G2 host [#52962275849](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52962275849) also passed.
+
+This confirms that the current PR head retains the successful display-equipped diagnostic build. Runtime and hardware limitations in Sections 4, 6 and 7 remain unchanged.
