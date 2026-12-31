@@ -151,13 +151,16 @@ static void process_one_request(
     ++stats->reserved;
     if (storage_read(storage_context, page->storage_offset, workspace->payload,
                      page->payload_bytes) != (int32_t)page->payload_bytes) {
-        (void)s760_page_cache_fail(cache, slot, request->generation, token);
         ++stats->storage_errors;
-        if (retries_made < S760_PAGE_REQUEST_MAX_STORAGE_RETRIES)
+        if (retries_made < S760_PAGE_REQUEST_MAX_STORAGE_RETRIES) {
+            (void)s760_page_cache_fail(cache, slot, request->generation, token);
             schedule_storage_retry(workspace, request,
                 (uint8_t)(retries_made + 1u), stats);
-        else
+        } else {
+            (void)s760_page_cache_fail_terminal(cache, slot,
+                request->generation, token);
             ++stats->retry_exhausted;
+        }
         return;
     }
     result = s760_page_cache_complete(cache, slot, request->generation,
