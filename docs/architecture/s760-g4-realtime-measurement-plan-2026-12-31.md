@@ -73,10 +73,12 @@ current-page pin that is different from both pages needed by the current
 interpolation pair, the renderer can temporarily hold that old pin plus the
 first-frame temporary pin plus the second-frame temporary pin. This can occur
 when phase progression skips ahead to a page boundary while the old current
-handle remains retained until both reads complete. Four such voices cannot all
-obtain three distinct handles from an eight-slot cache. The acquisition failure
-path is bounded and should produce silence/phase progression, but worst-case
-pin pressure and recovery need a dedicated host test and target trace.
+handle remains retained until both reads complete. Four voices with non-overlapping three-page requirements would need 12
+resident page keys, beyond the eight-slot cache; if voices share page keys,
+the cache can instead satisfy more than eight total handles through multiple
+pins per slot. The acquisition failure path is bounded and should produce
+silence/phase progression, but worst-case pin pressure and recovery need a
+dedicated host test and target trace.
 
 Required follow-up test:
 - seed each voice with a valid current-page pin;
