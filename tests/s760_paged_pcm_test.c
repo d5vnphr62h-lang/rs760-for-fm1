@@ -488,7 +488,7 @@ static void test_all_voices_cross_page_transition_preserves_pin_ownership(void)
     fixture_init(&f);
     load_page(&f, 0u);
     load_page(&f, 1u);
-    init_engine(&f, &engine, 120u);
+    init_engine(&f, &engine, 1u);
 
     for (i = 0u; i < S760_PAGED_PCM_MAX_VOICES; ++i) {
         assert(s760_paged_pcm_note_on(&engine, &f.sample,
