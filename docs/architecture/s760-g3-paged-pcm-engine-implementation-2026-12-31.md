@@ -145,3 +145,17 @@ The first G3 implementation deliberately does not invent the following policies:
 - **Cache-full recovery:** G2 consumes a request when reserve returns FULL. No eviction is selected by G3. A safe candidate is a main-loop-only round-robin scan that evicts only unpinned READY slots, then retries reserve once; if all slots are pinned or LOADING, it leaves the request unresolved.
 
 These are deliberately not silently implemented because they affect playback continuity, storage load and page residency. Hardware timing evidence is needed to select the prefetch horizon; retry and eviction semantics need an owner-approved policy.
+
+
+## 12. Bounded voice retry after cache-full — 31 Dec 2026
+
+The owner-approved G3 follow-up implements a per-voice retry cooldown without adding a second storage retry scheduler.
+
+- A matching reverse failure notification releases that voice's request latch and sets a four-render-call cooldown.
+- The cooldown is decremented once per render call, outside the per-output-frame loop. A voice cannot enqueue the same failed page on every render.
+- Failure-ring overflow applies the same cooldown to outstanding non-terminal voice requests before the bounded retry path resumes.
+- The cooldown is voice-local. A different voice requesting a different page can continue to enqueue and render independently.
+- Page changes reset the prior page's cooldown; terminal storage failures remain voice-scoped through the existing FAILED marker.
+- The existing main-loop storage retry table remains authoritative for storage I/O failures (maximum three retries with 1/2/4 consumer-call backoff). No duplicate retry table was added.
+
+The G3 host test now checks the full cooldown interval, request recovery after a page becomes available, and independent progress for a second voice. The exact-head CI result for the implementation is recorded by the Actions runs linked from the branch. This does not close G4: ISR timing, application integration, storage latency, and real hardware playback remain unproven.
