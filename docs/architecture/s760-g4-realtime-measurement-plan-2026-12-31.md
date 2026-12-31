@@ -87,17 +87,27 @@ measurement. A conservative sum for the known render miss/enqueue call path is
 and any external caller frame. The main-loop consumer path must be budgeted
 separately, including the storage callback and final firmware integration.
 
-The disassembly confirms that the render hot path calls `div_u64_u32` at
-two mutually exclusive sign-handling sites. The helper's target code contains
-a 64-iteration restoring-division loop. Thus the concern is confirmed: one
-such 64-iteration divide executes for each active voice for each output frame.
-The target object has no undefined `__divdi3`, `__moddi3`, `__atomic`, or
-`__sync` helper symbols, but that does not make the explicit software divide
-cheap. With four active voices and a 256-frame block, the renderer can execute
-up to 1,024 such divides per block, or 65,536 restoring-loop iterations,
-before counting the loop's instruction body and all other render work. At a
-128-frame block the corresponding upper count is 512 divides / 32,768
-iterations. These are source/object operation counts, not cycle estimates.
+The baseline disassembly on commit
+`3c18c23fc9605fb401fce5df126c3edbc74c7f6e` confirmed that the original
+`div_u64_u32` helper executed a 64-iteration restoring-division loop once per
+active voice per output frame. The target object had no undefined
+`__divdi3`, `__moddi3`, `__atomic`, or `__sync` helper symbols; the
+software loop itself was the cost.
+
+A bounded replacement is now implemented in the source: `div_u38_u32`
+executes 38 restoring iterations. The render numerator is bounded by
+`32768 * 127 * 65535`, strictly less than (2^{38}), because the interpolated
+value is between two signed 16-bit samples, velocity is at most 127, and the
+Q16 envelope is at most 65535. A C99 compile-time assertion checks the numeric
+bound. Endpoint tests cover -32768 and +32767 at full velocity and envelope.
+The exact PI32v2 disassembly for this replacement is pending the current
+workflow run; do not treat the reduction as target-confirmed until that run
+passes and its disassembly is inspected.
+
+If confirmed, four active voices over a 256-frame block require at most 1,024
+divides / 38,912 restoring-loop iterations, down from 65,536 iterations in the
+baseline object (40.6% fewer loop iterations). At 128 frames the bound is 512
+divides / 19,456 iterations. These are operation counts, not cycle estimates.
 WCET still requires physical timing.
 
 
@@ -268,7 +278,9 @@ G4 should remain open until all of the following are satisfied:
 
 G3 host and isolated PI32v2 object CI are green on commit
 `3c18c23fc9605fb401fce5df126c3edbc74c7f6e`. The PI32v2 run also produced
-per-function stack-usage reports and target disassembly. A follow-up test now
+per-function stack-usage reports and target disassembly. The bounded 38-bit
+divider and endpoint tests are a subsequent source change; their exact-head
+PI32v2 evidence is pending. A follow-up test now
 uses the candidate 44.1 kHz rate; exact-head CI for that revision is pending. G4 remains open:
 physical WCET, integrated callback configuration, full linker RAM map, stack
 high-water margin, storage latency, and sustained playback have not been
