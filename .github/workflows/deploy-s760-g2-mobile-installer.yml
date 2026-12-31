@@ -1,0 +1,38 @@
+name: Publish S-760 G2 mobile diagnostic installer
+
+on:
+  push:
+    branches:
+      - work/s760-g2-mobile-installer-2026-12-31
+    paths:
+      - "mobile-installer/**"
+      - ".github/workflows/deploy-s760-g2-mobile-installer.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: s760-g2-mobile-installer-pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out installer
+        uses: actions/checkout@v4
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+      - name: Upload static installer
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: mobile-installer
+      - name: Deploy installer
+        id: deployment
+        uses: actions/deploy-pages@v4
