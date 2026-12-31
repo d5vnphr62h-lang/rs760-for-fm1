@@ -144,3 +144,17 @@ test('standalone audition WAV takes precedence over a loaded S-760 object graph'
   const importHandler = app.slice(app.indexOf('async function importWavFiles'), app.indexOf('fitStage();'));
   assert.match(importHandler, /sampleInfo = null;\s*engine\.buffer = null;/);
 });
+
+
+test('ensureAudio rejects when the browser refuses to resume its audio context', async () => {
+  const restore = installAudioContext();
+  try {
+    class StuckSuspendedContext extends FakeAudioContext {
+      async resume() { /* Simulate an iOS/browser resume refusal. */ }
+    }
+    globalThis.AudioContext = StuckSuspendedContext;
+    const engine = new BrowserSampleEngine();
+    await assert.rejects(engine.ensureAudio(), /did not enter the running state/);
+    assert.equal(engine.context.state, 'suspended');
+  } finally { restore(); }
+});
