@@ -114,6 +114,9 @@ jobs:
           const unsigned char g3_voice[sizeof(s760_paged_pcm_voice_t)];
           const unsigned char g3_sample[sizeof(s760_paged_pcm_sample_t)];
           const unsigned char g3_page_handle[sizeof(s760_paged_pcm_page_handle_t)];
+          const unsigned char g3_sample_directory[sizeof(s760_sample_directory_t)];
+          const unsigned char g3_consumer_stats[sizeof(s760_page_request_consumer_stats_t)];
+          const unsigned char g3_paged_source[sizeof(s760_paged_pcm_source_t)];
           EOF
           "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -std=gnu99 -Os -ffreestanding -Ifirmware/common -c "$out/size_probe.c" -o "$out/size_probe.pi32v2.o"
           "$PI32V2_BIN/llvm-nm" -S --size-sort "$out/size_probe.pi32v2.o" | tee "$out/g3-target-abi-sizes.txt"
