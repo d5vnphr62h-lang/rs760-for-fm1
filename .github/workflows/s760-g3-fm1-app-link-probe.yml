@@ -36,6 +36,8 @@ on:
       - "tests/s760_g3_app_link_probe.c"
       - ".github/workflows/s760-g3-fm1-app-link-probe.yml"
 
+  workflow_dispatch:
+
 permissions:
   contents: read
 
