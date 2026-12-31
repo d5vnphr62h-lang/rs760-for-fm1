@@ -58,6 +58,7 @@ static void setup_pages(fake_storage_t *storage, uint32_t page_count)
         page->payload_bytes = 2u;
         page->payload_crc32 = s760_sample_directory_crc32(payload, 2u);
     }
+    s760_page_request_consumer_workspace_init(&workspace_state);
     s760_page_request_queue_init(&queue_state);
     s760_page_cache_init(&cache_state, 1u);
 }
