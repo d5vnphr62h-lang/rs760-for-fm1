@@ -43,9 +43,13 @@ Expected SDK checkout/tag in the upstream instructions: `AC79NN_SDK_V1.2.1_2023-
 
 ## Toolchain pin gap
 
-The upstream `tools/get_toolchain.sh` downloads the current archive from `https://pkgman.jieliapp.com/s/linux-toolchain` and selects the newest extracted directory. That is not an immutable version pin and is not sufficient for a reproducible diagnostic build by itself.
+The upstream `tools/get_toolchain.sh` downloads the current archive from `https://pkgman.jieliapp.com/s/linux-toolchain` and selects the newest extracted directory. That script itself is not immutable. Cross-project FM-1 build records identify a stable vendor archive and SHA-256:
 
-Before a package can be approved, the workflow must resolve the exact archive used, record its SHA-256, and install it by digest. If the upstream distribution does not expose a stable versioned archive/digest, the build must stop rather than silently use a moving toolchain. The existing Roland standalone PI32v2 workflow's compiler pin must not be assumed to be interchangeable with Dinghy's complete JieLi toolchain.
+- Archive: `jieli-linux-toolchains-20250324.1.tar.xz`
+- URL: `https://jl-update.oss-cn-shenzhen.aliyuncs.com/jieli-linux-toolchains-20250324.1.tar.xz`
+- SHA-256: `f686586bcfb45e0f0bb27fd2b39c7a7f313cb4f0e88a66a14da621ffa8225958`
+
+This is the chosen reproducibility pin for the diagnostic workflow. It is independently recorded by FM-1 build documentation and vendor manifests; the workflow must download this versioned URL directly and fail on any digest mismatch. It must not use the moving short URL. The existing Roland standalone PI32v2 compiler pin must not be assumed interchangeable with Dinghy's complete JieLi toolchain.
 
 ## FM-1 package identity and layout
 
@@ -75,18 +79,23 @@ The diagnostic application layer therefore must:
 - Use only statically allocated diagnostic state; the readiness gate must be zero-initialized before any interrupt can observe it.
 - Instrument platform-owned TIMER5 counters through a narrow compile-time diagnostic hook, not a replacement ISR.
 
-## Next implementation gate
+## Implemented diagnostic overlay (build pending)
 
-The next code task is a source overlay and deterministic patch checker against the pinned Dinghy commit. The overlay should add the diagnostic app callback and a compile-time-only TIMER5 instrumentation hook, then build with `DINGHY_DEFS=-DS760_DIAGNOSTIC_APP=1`.
+The Roland work branch now contains:
+
+- `firmware/diagnostic/s760_g2_diagnostic_app.inc`: application callbacks only; Dinghy retains platform ownership. The callback observes the readiness gate before accessing test state and always writes zero-valued stereo samples. The main loop calls `platform_poll()` continuously, publishes readiness after a five-second closed-gate observation window, and draws diagnostics in main context.
+- `firmware/diagnostic/apply_dinghy_g2_overlay.py`: exact-anchor patcher that refuses to proceed unless each upstream insertion point occurs exactly once. It adds only a compile-time-gated TIMER5 total/during-audio counter hook and selects the diagnostic app implementation.
+- `.github/workflows/s760-g2-full-fm1-diagnostic.yml`: a no-flash workflow that fetches the exact Dinghy commit, verifies the versioned toolchain archive and all three SDK file hashes, applies the overlay, and builds an FM-1 app/loader/package.
+
+The workflow still needs a successful Actions run before any artifact can be accepted. A successful build alone will not count as physical execution evidence.
 
 Before running a package build, the workflow must demonstrate:
 
 1. Exact upstream commit and clean patch application.
-2. Hard-failing SDK hashes.
-3. A pinned toolchain archive with independently checked digest.
-4. FM-1-only board/product assertions.
-5. Full upstream host tests and package/loader parser tests.
-6. A diagnostic-specific test proving silent audio, no save/restore calls, active platform polling, and no IRQ mask experiment invocation.
-7. Independent inspection of app, loader, package identity, region table, checksums and SHA-256.
+2. Hard-failing SDK hashes and a pinned toolchain archive with independently checked digest.
+3. FM-1-only board/product assertions.
+4. Full upstream host tests and package/loader parser tests.
+5. Diagnostic-specific static/build checks proving silent audio, no save/restore calls from the app layer, active platform polling, and no IRQ mask experiment invocation.
+6. Independent inspection of app, loader, package identity, region table, checksums and SHA-256.
 
 Until those gates pass, the existing standalone ELF remains compile/link evidence only. No `.fwsc` package exists and no physical flash has been performed.

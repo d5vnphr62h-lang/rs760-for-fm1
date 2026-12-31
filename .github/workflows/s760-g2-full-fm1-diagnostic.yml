@@ -1,0 +1,102 @@
+name: S760 G2 full FM-1 diagnostic package
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - work/s760-g2-full-fm1-integration-2026-12-31
+    paths:
+      - "firmware/diagnostic/s760_g2_diagnostic_app.inc"
+      - "firmware/diagnostic/apply_dinghy_g2_overlay.py"
+      - "firmware/common/s760_page_pipeline_ready.*"
+      - ".github/workflows/s760-g2-full-fm1-diagnostic.yml"
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install host dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3 python3-pip libfreetype6-dev libharfbuzz-dev libfribidi-dev
+          python3 -m pip install --break-system-packages Pillow
+      - name: Fetch and verify pinned JieLi toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/jieli/toolchain"
+          archive="$RUNNER_TEMP/jieli-linux-toolchains-20250324.1.tar.xz"
+          curl --fail --location --retry 3 \
+            https://jl-update.oss-cn-shenzhen.aliyuncs.com/jieli-linux-toolchains-20250324.1.tar.xz \
+            --output "$archive"
+          echo "f686586bcfb45e0f0bb27fd2b39c7a7f313cb4f0e88a66a14da621ffa8225958  $archive" | sha256sum --check
+          tar -xJf "$archive" --strip-components=1 -C "$RUNNER_TEMP/jieli/toolchain"
+          test -x "$RUNNER_TEMP/jieli/toolchain/pi32v2/bin/clang"
+          echo "JIELI_TOOLCHAIN=$RUNNER_TEMP/jieli/toolchain" >> "$GITHUB_ENV"
+          echo "TOOLCHAIN_SHA256=f686586bcfb45e0f0bb27fd2b39c7a7f313cb4f0e88a66a14da621ffa8225958" >> "$GITHUB_ENV"
+      - name: Fetch pinned Dinghy platform
+        run: |
+          set -euo pipefail
+          git clone --filter=blob:none https://github.com/zvenson/dinghy.git "$RUNNER_TEMP/dinghy"
+          git -C "$RUNNER_TEMP/dinghy" checkout --detach 14cda7a85d867d9fce7fdc1359b811866cad360e
+          test "$(git -C "$RUNNER_TEMP/dinghy" rev-parse HEAD)" = "14cda7a85d867d9fce7fdc1359b811866cad360e"
+      - name: Fetch pinned AC79 SDK and verify package inputs
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch AC79NN_SDK_V1.2.1_2023-12-13 \
+            https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git "$RUNNER_TEMP/ac79-sdk"
+          sdk="$RUNNER_TEMP/ac79-sdk/cpu/wl82/tools"
+          echo "4e3b4c220dc96641cb5a723f41e68ce41d5261ae9434bb33fbd7f2c59976ded4  $sdk/uboot.boot" | sha256sum --check
+          echo "276579954f076886a6a7694f65dc71c034a63a2c204b76749065c0ac7b010d1b  $sdk/cfg_tool.bin" | sha256sum --check
+          echo "41167491bffed4651750719c973d2758adeb9021a5670d02d6a53c85ed80ea7d  $sdk/cfg/eq_cfg_hw.bin" | sha256sum --check
+          echo "AC79_SDK=$RUNNER_TEMP/ac79-sdk" >> "$GITHUB_ENV"
+          echo "SDK_HEAD=$(git -C "$RUNNER_TEMP/ac79-sdk" rev-parse HEAD)" >> "$GITHUB_ENV"
+      - name: Apply diagnostic-only application overlay
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/dinghy/firmware/common"
+          cp firmware/diagnostic/s760_g2_diagnostic_app.inc "$RUNNER_TEMP/dinghy/firmware/src/"
+          cp firmware/common/s760_page_pipeline_ready.h firmware/common/s760_page_pipeline_ready.c "$RUNNER_TEMP/dinghy/firmware/common/"
+          python3 firmware/diagnostic/apply_dinghy_g2_overlay.py "$RUNNER_TEMP/dinghy"
+          ! grep -Eq 'settings_save|blob_save|slot_save|backup_poll|s760_probe_irq1_mask_window' \
+            "$RUNNER_TEMP/dinghy/firmware/src/s760_g2_diagnostic_app.inc"
+      - name: Build FM-1 app, loader and FWSC package
+        working-directory: ${{ runner.temp }}/dinghy
+        env:
+          DINGHY_DEFS: -DS760_DIAGNOSTIC_APP=1
+        run: |
+          set -euo pipefail
+          python3 tools/build.py --board fm1 --sdk "$AC79_SDK"
+          test -s build/dinghy.fwsc
+          test -s build/dinghy.bin
+          test -s build/loader/ota.bin
+          printf 'Dinghy commit: 14cda7a85d867d9fce7fdc1359b811866cad360e\n' > build/BUILD_INPUTS.txt
+          printf 'Toolchain archive SHA-256: %s\n' "$TOOLCHAIN_SHA256" >> build/BUILD_INPUTS.txt
+          printf 'AC79 SDK commit: %s\n' "$SDK_HEAD" >> build/BUILD_INPUTS.txt
+          sha256sum "$AC79_SDK/cpu/wl82/tools/uboot.boot" "$AC79_SDK/cpu/wl82/tools/cfg_tool.bin" "$AC79_SDK/cpu/wl82/tools/cfg/eq_cfg_hw.bin" >> build/BUILD_INPUTS.txt
+      - name: Run upstream host, loader, package and installer tests
+        working-directory: ${{ runner.temp }}/dinghy
+        run: |
+          set -euo pipefail
+          sh tests/run_tests.sh
+      - name: Hash final diagnostic artifacts
+        working-directory: ${{ runner.temp }}/dinghy
+        run: |
+          set -euo pipefail
+          sha256sum build/dinghy.bin build/loader/ota.bin build/dinghy.fwsc > build/SHA256SUMS
+          cat build/BUILD_INPUTS.txt
+          cat build/SHA256SUMS
+      - name: Upload diagnostic build evidence (not an install instruction)
+        uses: actions/upload-artifact@v4
+        with:
+          name: s760-g2-fm1-diagnostic-build
+          path: |
+            ${{ runner.temp }}/dinghy/build/dinghy.bin
+            ${{ runner.temp }}/dinghy/build/loader/ota.bin
+            ${{ runner.temp }}/dinghy/build/dinghy.fwsc
+            ${{ runner.temp }}/dinghy/build/BUILD_INPUTS.txt
+            ${{ runner.temp }}/dinghy/build/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 14
