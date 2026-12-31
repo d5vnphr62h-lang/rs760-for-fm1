@@ -62,7 +62,7 @@ static void setup_pages(fake_storage_t *storage, uint32_t page_count)
     s760_page_cache_init(&cache_state, 1u);
 }
 
-static void test_consumer_drains_at_most_eight_and_drops_on_full(void)
+static void test_consumer_drains_at_most_eight_and_recovers_cache_full(void)
 {
     fake_storage_t storage;
     uint32_t i;
@@ -78,15 +78,17 @@ static void test_consumer_drains_at_most_eight_and_drops_on_full(void)
     assert(storage.reads == 8u);
     assert(!s760_page_request_queue_is_empty(&queue_state));
 
-    /* All eight cache slots are now occupied. The ninth request is consumed
-     * but not requeued; this records the current contract/gap explicitly. */
+    /* All eight slots are occupied. The ninth request causes one safe
+     * unpinned READY eviction and exactly one reserve retry. */
     s760_page_request_consumer_process(&queue_state, &directory_state,
         &cache_state, &workspace_state, fake_read, &storage, &stats_state);
     assert(stats_state.drained == 1u);
-    assert(stats_state.loaded == 0u);
-    assert(stats_state.cache_errors == 1u);
-    assert(storage.reads == 8u);
+    assert(stats_state.loaded == 1u);
+    assert(stats_state.cache_errors == 0u);
+    assert(storage.reads == 9u);
     assert(s760_page_request_queue_is_empty(&queue_state));
+    assert(cache_state.slots[0].state == S760_PAGE_CACHE_READY);
+    assert(cache_state.slots[0].page_index == 8u);
 }
 
 static void test_generation_change_discards_old_queued_request(void)
@@ -130,7 +132,7 @@ static void test_new_request_retries_after_each_storage_failure(void)
 
 int main(void)
 {
-    test_consumer_drains_at_most_eight_and_drops_on_full();
+    test_consumer_drains_at_most_eight_and_recovers_cache_full();
     test_generation_change_discards_old_queued_request();
     test_new_request_retries_after_each_storage_failure();
     puts("S-760 page request pipeline extended characterization: PASS");
