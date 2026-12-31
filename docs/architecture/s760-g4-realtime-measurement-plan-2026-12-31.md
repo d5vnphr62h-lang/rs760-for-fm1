@@ -74,7 +74,7 @@ Selected compiler-reported static frames:
 | `s760_paged_pcm_render` | 160 bytes |
 | `get_frame_page` | 52 bytes |
 | `read_frame` | 28 bytes |
-| `div_u64_u32` | 24 bytes |
+| `div_u38_u32` | 24 bytes |
 | `request_missing_page` | 16 bytes |
 | `s760_page_request_queue_push_isr` | 16 bytes |
 | `s760_page_cache_pin` / `unpin` | 4 bytes each |
@@ -94,21 +94,28 @@ active voice per output frame. The target object had no undefined
 `__divdi3`, `__moddi3`, `__atomic`, or `__sync` helper symbols; the
 software loop itself was the cost.
 
-A bounded replacement is now implemented in the source: `div_u38_u32`
+A bounded replacement is implemented in the source: `div_u38_u32`
 executes 38 restoring iterations. The render numerator is bounded by
 `32768 * 127 * 65535`, strictly less than (2^{38}), because the interpolated
 value is between two signed 16-bit samples, velocity is at most 127, and the
 Q16 envelope is at most 65535. A C99 compile-time assertion checks the numeric
 bound. Endpoint tests cover -32768 and +32767 at full velocity and envelope.
-The exact PI32v2 disassembly for this replacement is pending the current
-workflow run; do not treat the reduction as target-confirmed until that run
-passes and its disassembly is inspected.
 
-If confirmed, four active voices over a 256-frame block require at most 1,024
-divides / 38,912 restoring-loop iterations, down from 65,536 iterations in the
-baseline object (40.6% fewer loop iterations). At 128 frames the bound is 512
-divides / 19,456 iterations. These are operation counts, not cycle estimates.
-WCET still requires physical timing.
+The pinned PI32v2 object disassembly on exact source SHA
+`1bac9e46263b5a88f7c3f3a02d1a796341415b22` confirms the helper initializes
+its loop counter to 37 and decrements through -1: exactly 38 iterations. The
+render object calls this helper from two mutually exclusive sign branches, so
+one 38-iteration divide executes for each active voice per output frame. The
+same exact-head run passed PI32v2 compile/ABI/stack-usage checks:
+[run 52995575955](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52995575955).
+The matching strict C99 + G1/G2 regression + ASan/UBSan run passed:
+[run 52995575947](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52995575947).
+
+Four active voices over a 256-frame block therefore require at most 1,024
+divides / 38,912 restoring-loop iterations, down from 65,536 iterations in
+the baseline object (40.6% fewer loop iterations). At 128 frames the bound is
+512 divides / 19,456 iterations. These are operation counts, not cycle
+estimates. WCET still requires physical timing.
 
 
 
@@ -277,10 +284,10 @@ G4 should remain open until all of the following are satisfied:
 ## 8. Current disposition
 
 G3 host and isolated PI32v2 object CI are green on commit
-`3c18c23fc9605fb401fce5df126c3edbc74c7f6e`. The PI32v2 run also produced
-per-function stack-usage reports and target disassembly. The bounded 38-bit
-divider and endpoint tests are a subsequent source change; their exact-head
-PI32v2 evidence is pending. A follow-up test now
+`1bac9e46263b5a88f7c3f3a02d1a796341415b22`. The PI32v2 run produced
+per-function stack-usage reports and target disassembly confirming the
+38-iteration render divider. G4 remains open for full application linking,
+physical WCET, storage latency, and sustained playback. A follow-up test now
 uses the candidate 44.1 kHz rate; exact-head CI for that revision is pending. G4 remains open:
 physical WCET, integrated callback configuration, full linker RAM map, stack
 high-water margin, storage latency, and sustained playback have not been
