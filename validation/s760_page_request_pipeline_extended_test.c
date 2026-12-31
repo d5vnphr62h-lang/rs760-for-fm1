@@ -298,6 +298,40 @@ static void test_retry_table_full_publishes_terminal_failure(void)
     assert(failed == 1u);
 }
 
+static void test_all_pinned_cache_full_publishes_reverse_failure(void)
+{
+    fake_storage_t storage;
+    s760_page_cache_handle_t handles[S760_PAGE_CACHE_SLOT_COUNT];
+    s760_page_request_t failure;
+    uint32_t i;
+    uint8_t slot;
+    uint32_t token;
+    int created;
+    setup_pages(&storage, 1u);
+    /* Fill and pin every cache slot; no safe eviction is possible. */
+    for (i = 0u; i < S760_PAGE_CACHE_SLOT_COUNT; ++i) {
+        assert(s760_page_cache_reserve(&cache_state, 1u, 100u + i, 0u,
+            2u, s760_sample_directory_crc32(storage.bytes, 2u),
+            &slot, &token, &created) == S760_PAGE_CACHE_OK);
+        assert(created == 1);
+        assert(s760_page_cache_complete(&cache_state, slot, 1u, token,
+            storage.bytes, 2u) == S760_PAGE_CACHE_OK);
+        assert(s760_page_cache_pin(&cache_state, slot, &handles[i]) ==
+            S760_PAGE_CACHE_OK);
+    }
+    assert(s760_page_request_queue_push_isr(&queue_state, 1u, 42u, 0u));
+    s760_page_request_consumer_process(&queue_state, &directory_state,
+        &cache_state, &workspace_state, fake_read, &storage, &stats_state);
+    assert(stats_state.cache_errors == 1u);
+    assert(s760_page_failure_pop_isr(&queue_state, &failure) == 1);
+    assert(failure.generation == 1u && failure.sample_id == 42u &&
+           failure.page_index == 0u);
+    assert(s760_page_failure_pop_isr(&queue_state, &failure) == 0);
+    for (i = 0u; i < S760_PAGE_CACHE_SLOT_COUNT; ++i)
+        assert(s760_page_cache_unpin(&cache_state, &handles[i]) ==
+            S760_PAGE_CACHE_OK);
+}
+
 int main(void)
 {
     test_consumer_drains_at_most_eight_and_recovers_cache_full();
@@ -307,6 +341,7 @@ int main(void)
     test_storage_retry_recovers_and_generation_change_cancels();
     test_terminal_failure_marker_and_fresh_request_recovery();
     test_retry_table_full_publishes_terminal_failure();
+    test_all_pinned_cache_full_publishes_reverse_failure();
     puts("S-760 page request pipeline extended characterization: PASS");
     return 0;
 }
