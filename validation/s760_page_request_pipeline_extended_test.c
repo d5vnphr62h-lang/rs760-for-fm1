@@ -276,6 +276,28 @@ static void test_terminal_failure_marker_and_fresh_request_recovery(void)
     assert(cache_state.slots[0].state == S760_PAGE_CACHE_READY);
 }
 
+static void test_retry_table_full_publishes_terminal_failure(void)
+{
+    fake_storage_t storage;
+    uint32_t i, failed = 0u;
+    setup_pages(&storage, 9u);
+    storage.fail = 1;
+    for (i = 0u; i < 9u; ++i)
+        assert(s760_page_request_queue_push_isr(&queue_state, 1u, 42u, i));
+    s760_page_request_consumer_process(&queue_state, &directory_state,
+        &cache_state, &workspace_state, fake_read, &storage, &stats_state);
+    assert(stats_state.storage_errors == 8u);
+    assert(stats_state.retry_table_full == 0u);
+    s760_page_request_consumer_process(&queue_state, &directory_state,
+        &cache_state, &workspace_state, fake_read, &storage, &stats_state);
+    assert(stats_state.storage_errors == 1u);
+    assert(stats_state.retry_table_full == 1u);
+    assert(storage.reads == 9u);
+    for (i = 0u; i < S760_PAGE_CACHE_SLOT_COUNT; ++i)
+        if (cache_state.slots[i].state == S760_PAGE_CACHE_FAILED) ++failed;
+    assert(failed == 1u);
+}
+
 int main(void)
 {
     test_consumer_drains_at_most_eight_and_recovers_cache_full();
@@ -284,6 +306,7 @@ int main(void)
     test_storage_retry_backoff_is_bounded();
     test_storage_retry_recovers_and_generation_change_cancels();
     test_terminal_failure_marker_and_fresh_request_recovery();
+    test_retry_table_full_publishes_terminal_failure();
     puts("S-760 page request pipeline extended characterization: PASS");
     return 0;
 }
