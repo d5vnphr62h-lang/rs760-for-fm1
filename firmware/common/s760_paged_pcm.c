@@ -40,13 +40,21 @@ static int32_t saturate_q15(int64_t value)
     return (int32_t)value;
 }
 
-static uint64_t div_u64_u32(uint64_t numerator, uint32_t denominator)
+/* In the render scaler, |interpolated| <= 32768, velocity <= 127 and
+ * envelope_q16 <= 65535. Their product is strictly below 2^38, so a 38-bit
+ * restoring divide is sufficient and preserves the exact quotient. */
+#define S760_PAGED_PCM_SCALE_NUMERATOR_MAX \
+    (UINT64_C(32768) * UINT64_C(127) * UINT64_C(65535))
+typedef char s760_paged_pcm_scale_numerator_must_fit_38_bits[
+    (S760_PAGED_PCM_SCALE_NUMERATOR_MAX < (UINT64_C(1) << 38)) ? 1 : -1];
+
+static uint64_t div_u38_u32(uint64_t numerator, uint32_t denominator)
 {
     uint64_t quotient = 0u;
     uint32_t remainder = 0u;
     uint32_t i;
     if (denominator == 0u) return 0u;
-    for (i = 64u; i > 0u; --i) {
+    for (i = 38u; i > 0u; --i) {
         uint32_t carry = remainder >> 31;
         uint32_t bit = (uint32_t)((numerator >> (i - 1u)) & UINT64_C(1));
         remainder = (remainder << 1) | bit;
@@ -59,16 +67,15 @@ static uint64_t div_u64_u32(uint64_t numerator, uint32_t denominator)
     return quotient;
 }
 
-static int64_t div_i64_u32(int64_t numerator, uint32_t denominator)
+static int64_t div_i38_u32(int64_t numerator, uint32_t denominator)
 {
     uint64_t magnitude, quotient;
     if (numerator < 0) {
         magnitude = (uint64_t)(-(numerator + 1)) + 1u;
-        quotient = div_u64_u32(magnitude, denominator);
-        if (quotient > (uint64_t)INT64_MAX) return INT64_MIN;
+        quotient = div_u38_u32(magnitude, denominator);
         return -(int64_t)quotient;
     }
-    return (int64_t)div_u64_u32((uint64_t)numerator, denominator);
+    return (int64_t)div_u38_u32((uint64_t)numerator, denominator);
 }
 
 static int32_t scale_delta_q32(int32_t delta, uint32_t fraction)
@@ -704,7 +711,7 @@ int s760_paged_pcm_render(s760_paged_pcm_engine_t *engine,
             interpolated = (int32_t)a + scale_delta_q32((int32_t)b - (int32_t)a,
                                                         fraction);
             scaled = (int64_t)interpolated * voice->velocity;
-            scaled = (int32_t)div_i64_u32(
+            scaled = (int32_t)div_i38_u32(
                 scaled * (int64_t)voice->envelope_q16,
                 127u * Q16_MAX);
             left_gain = PAN_FULL - (voice->pan > 0 ? voice->pan : 0);
