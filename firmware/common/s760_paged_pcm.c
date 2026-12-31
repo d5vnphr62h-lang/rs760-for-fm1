@@ -67,6 +67,27 @@ static uint64_t div_u38_u32(uint64_t numerator, uint32_t denominator)
     return quotient;
 }
 
+/* General 64-bit divide remains for release-duration calculation outside
+ * the per-sample render scaler. */
+static uint64_t div_u64_u32(uint64_t numerator, uint32_t denominator)
+{
+    uint64_t quotient = 0u;
+    uint32_t remainder = 0u;
+    uint32_t i;
+    if (denominator == 0u) return 0u;
+    for (i = 64u; i > 0u; --i) {
+        uint32_t carry = remainder >> 31;
+        uint32_t bit = (uint32_t)((numerator >> (i - 1u)) & UINT64_C(1));
+        remainder = (remainder << 1) | bit;
+        quotient <<= 1;
+        if (carry != 0u || remainder >= denominator) {
+            remainder -= denominator;
+            quotient |= UINT64_C(1);
+        }
+    }
+    return quotient;
+}
+
 static int64_t div_i38_u32(int64_t numerator, uint32_t denominator)
 {
     uint64_t magnitude, quotient;
