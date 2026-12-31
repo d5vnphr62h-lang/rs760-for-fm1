@@ -118,3 +118,14 @@ The artifact contains the ELF, linker map, section report, object and linked dis
 - TIME-1: measured critical-section duration and audio-service deadline impact against an owner-approved budget.
 
 No target execution, firmware flash, production application link, production G2 integration, storage access, flash write, or audible playback test occurred. The diagnostic is not a flashable release. Hardware execution remains a separate owner-authorization gate.
+
+
+## 7. FM-1 diagnostic display addition — pending verification
+
+The isolated probe source and compile workflow have been extended to use Dinghy's LCD driver, graphics helper and generated font from the pinned revision `14cda7a85d867d9fce7fdc1359b811866cad360e`. The workflow records SHA-256 values for those display inputs. No Dinghy source is vendored into the Roland repository and no licence file or project licence was changed.
+
+The intended screen readout includes early/closed-gate ALNK0 count, post-publication count, sentinel failures, IRQ-1 pending and entry snapshots, TIMER5 counts, 8-bit/32-bit invalid observations, mask-run information, readiness state and early-IRQ status. LCD calls are made only from main context, with a 250 ms refresh interval; the ISR callbacks do not draw. IRQ-1 is displayed as NOT RUN until explicitly invoked.
+
+The display uses a 240 × 16 pixel drawing canvas to limit the diagnostic image's RAM footprint. Three-value rows show low 24-bit values; single-value rows show full 32-bit values.
+
+**Verification status:** the source and workflow changes are committed, but no Actions run has yet been returned for the new head. The LCD integration is therefore not yet compile/link verified. No target execution or flash is claimed.
