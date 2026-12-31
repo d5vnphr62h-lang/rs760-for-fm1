@@ -143,7 +143,12 @@ function renderKeyboard() {
       try {
         await engine.ensureAudio();
         setAudioState(true);
-        if (objectGraph) {
+        // A single imported audition WAV is an explicit playback source and
+        // must take precedence over the S-760 graph, which may be loaded but
+        // has no sample-bank file mapped for this note.
+        if (sampleInfo && engine.buffer) {
+          engine.noteOn(item.note, 100);
+        } else if (objectGraph) {
           const resolved = resolveKeyboardSample(item.note);
           if (!resolved?.sample) {
             setMessage(resolved?.partial ? `NO SAMPLE ASSIGNED · ${resolved.partial.name}` : 'NO PARTIAL ASSIGNED FOR THIS KEY');
@@ -249,6 +254,9 @@ function handleFunctionButton(name) {
 async function importWavFiles(files) {
   if (!files?.length) return;
   const list = [...files];
+  // A new import replaces the previous standalone audition selection.
+  sampleInfo = null;
+  engine.buffer = null;
   let mapped = 0;
   const unmatched = [];
   const auditionFiles = [];
