@@ -228,6 +228,30 @@ static void test_stale_unpin_after_same_slot_recycling(void)
     assert(cache.slots[sb].pin_count==0u);
 }
 
+static void test_terminal_failure_can_be_explicitly_retried(void)
+{
+    s760_page_cache_t cache;
+    uint8_t payload[2] = {0x31u, 0x42u};
+    uint8_t slot, retry_slot;
+    uint32_t token, retry_token;
+    int created, retry_created;
+    s760_page_cache_init(&cache, 5u);
+    assert(s760_page_cache_reserve(&cache, 5u, 77u, 3u, 2u,
+        crc32(payload, 2u), &slot, &token, &created) == S760_PAGE_CACHE_OK);
+    assert(created == 1);
+    assert(s760_page_cache_fail_terminal(&cache, slot, 5u, token) ==
+        S760_PAGE_CACHE_OK);
+    assert(cache.slots[slot].state == S760_PAGE_CACHE_FAILED);
+    assert(s760_page_cache_reserve(&cache, 5u, 77u, 3u, 2u,
+        crc32(payload, 2u), &retry_slot, &retry_token, &retry_created) ==
+        S760_PAGE_CACHE_OK);
+    assert(retry_created == 1 && retry_slot == slot && retry_token != token);
+    assert(cache.slots[slot].state == S760_PAGE_CACHE_LOADING);
+    assert(s760_page_cache_complete(&cache, slot, 5u, retry_token, payload, 2u)
+        == S760_PAGE_CACHE_OK);
+    assert(cache.slots[slot].state == S760_PAGE_CACHE_READY);
+}
+
 int main(void)
 {
     test_load_publish_and_coalesce();
@@ -238,6 +262,7 @@ int main(void)
     test_unpin_handle_validation();
     test_pin_count_overflow();
     test_stale_unpin_after_same_slot_recycling();
+    test_terminal_failure_can_be_explicitly_retried();
     puts("S-760 page-cache state-machine tests: PASS");
     return 0;
 }
