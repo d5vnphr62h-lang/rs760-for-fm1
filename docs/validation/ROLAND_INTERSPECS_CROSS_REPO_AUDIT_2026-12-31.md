@@ -125,3 +125,21 @@ The Roland numeric values and implementation choices in the right-hand column ar
 ## 7. Non-actions
 
 This audit did not merge PRs, deploy Pages, change product runtime source, alter test behavior, write/erase physical storage, flash firmware, change licenses or perform hardware validation.
+
+
+## 8. Follow-up: FM-1 display-equipped G2 diagnostic build
+
+The diagnostic-screen follow-up is now compile/link verified. Exact-head PR workflow [#52961845342](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52961845342) passed on source commit `c0d94bb20d29944d2e2750fb472ae63216048940`. The same exact PR head also passed G1 parser workflow [#52961845356](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52961845356) and G2 host workflow [#52961845351](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52961845351).
+
+The diagnostic artifact [18329345232](https://api.github.com/repos/d5vnphr62h-lang/rs760-for-fm1/actions/artifacts/18329345232) was downloaded and independently inspected:
+
+- ZIP SHA-256: `713a077aa7f1da861ad65c64f180fcf8f0c3a19f4fd90436283220b3df864a1e`.
+- ELF SHA-256: `e4492e5a365b505f6a9b68c65888fbfbcea94e16021b3517321b7cceeedee59b`.
+- All 13 entries in the embedded artifact manifest independently match.
+- Undefined-symbol report is empty.
+- Toolchain is PI32v2 LLVM 23.1.7-2; Dinghy input revision is `14cda7a85d867d9fce7fdc1359b811866cad360e`.
+- The linked ELF contains the LCD initialization and text drawing symbols alongside the G2 readiness and interrupt probe symbols. Reported section sizes are .text 13,376 bytes, .bss 4,744 bytes, .pool 7,680 bytes and .noinit 64 bytes.
+
+The display is therefore compile/link verified in the isolated diagnostic image. It is not target-executed. IRQ-1 is not invoked by `app_main()` and remains NOT RUN. The sentinel and shared-state checks still use probe-owned objects, not production G2 queue/cache/directory/workspace instances. The image is not a full production application link or flashable release. No physical target, interrupt arbitration, atomicity, vector-level nesting, WCET, storage latency or playback result is claimed.
+
+This follow-up does not authorize or perform firmware flash, merge, physical storage access or deployment.
