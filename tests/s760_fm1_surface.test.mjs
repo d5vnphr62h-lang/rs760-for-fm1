@@ -94,6 +94,13 @@ test('physical function buttons fit between the encoder field and keyboard witho
   assert.ok(24 + 270 < 586);
 });
 
+test('function actions have a persistent visible screen status region', async () => {
+  assert.match(html, /id="functionStatus" role="status" aria-live="polite"/);
+  assert.match(css, /\.screen-notice\{[^}]*height:16px/);
+  const app = await read('app.js');
+  assert.match(app, /\$\('functionStatus'\)\.textContent = message/);
+});
+
 test('function-button active state is exposed to assistive technology', async () => {
   const app = await read('app.js');
   assert.match(app, /button\.setAttribute\('aria-pressed', String\(active\)\)/);
