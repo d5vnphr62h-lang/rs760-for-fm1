@@ -228,6 +228,33 @@ Required target artifacts:
 - measured or conservatively justified stack high-water margin;
 - confirmation that no dynamic allocation occurs in the audio path.
 
+The expanded PI32v2 size probe on exact source SHA
+`704eb6f6b5151a55eb4d1c32c1549fc331c1e350` now measures the complete
+G3-owned static object types:
+
+| Object type | PI32v2 size |
+|---|---:|
+| `s760_sample_directory_t` | 16,392 bytes |
+| `s760_page_cache_t` | 8,488 bytes |
+| `s760_page_request_consumer_workspace_t` | 1,156 bytes |
+| `s760_page_request_queue_t` | 396 bytes |
+| `s760_paged_pcm_engine_t` | 448 bytes |
+| `s760_page_request_consumer_stats_t` | 44 bytes |
+| **Subtotal** | **26,924 bytes** |
+
+The 12-byte `s760_paged_pcm_source_t` is embedded in the engine and must not
+be added again. The subtotal is approximately 26.3 KiB for one instance of
+each listed object. It excludes the platform-owned audio output/DMA buffers,
+any second or legacy PCM engine, other firmware globals, heap reservations,
+stack, and any duplicate directory or sample metadata. This is a more useful
+G3 static allocation baseline, but it is still not an application linker map.
+
+Exact-head PI32v2 size/stack/disassembly workflow:
+[run 52995787572](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52995787572)
+— success on source SHA `704eb6f6b5151a55eb4d1c32c1549fc331c1e350`.
+The artifact SHA-256 is
+`038e195c2e7a1eb31a2044c64db6f8d1f0ef8c1ec1bf885d22b6d9f133491e5e`.
+
 Do not add isolated object sizes as though they were a complete RAM total.
 
 ## 6. Measurement plan on the FM-1
@@ -283,11 +310,12 @@ G4 should remain open until all of the following are satisfied:
 
 ## 8. Current disposition
 
-G3 host and isolated PI32v2 object CI are green on commit
-`1bac9e46263b5a88f7c3f3a02d1a796341415b22`. The PI32v2 run produced
-per-function stack-usage reports and target disassembly confirming the
-38-iteration render divider. G4 remains open for full application linking,
-physical WCET, storage latency, and sustained playback. A follow-up test now
+G3 host and isolated PI32v2 object CI are green on branch HEAD
+`704eb6f6b5151a55eb4d1c32c1549fc331c1e350`. The PI32v2 run produced
+per-function stack-usage reports, target disassembly confirming the
+38-iteration render divider, and expanded ABI sizes including the directory.
+G4 remains open for full application linking, physical WCET, storage latency,
+and sustained playback. A follow-up test now
 uses the candidate 44.1 kHz rate; exact-head CI for that revision is pending. G4 remains open:
 physical WCET, integrated callback configuration, full linker RAM map, stack
 high-water margin, storage latency, and sustained playback have not been
