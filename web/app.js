@@ -186,7 +186,11 @@ function showPage(mode) {
   activePage = mode;
   document.querySelectorAll('.screen-page').forEach(page => page.classList.toggle('active', page.dataset.page === mode));
   document.querySelectorAll('.mode-button').forEach(button => button.classList.toggle('active', button.dataset.mode === mode));
-  document.querySelectorAll('.fm1-function').forEach(button => button.classList.toggle('active', button.dataset.pageTarget === mode));
+  document.querySelectorAll('.fm1-function').forEach(button => {
+    const active = button.dataset.pageTarget === mode;
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-pressed', String(active));
+  });
   $('modeLabel').textContent = ({ performance:'PERFORMANCE PLAY', patch:'PATCH VIEW', partial:'PARTIAL VIEW', sample:'SAMPLE BANK', disk:'DISK / VOLUME', system:'SYSTEM' })[mode];
 }
 function handleFunctionButton(name) {
@@ -337,7 +341,10 @@ $('audioButton').addEventListener('click', async () => {
   try { await engine.ensureAudio(); setAudioState(true); $('audioButton').textContent = 'AUDIO ENABLED'; }
   catch (error) { setMessage(error.message); }
 });
-document.querySelectorAll('.fm1-function').forEach(button => button.addEventListener('click', () => handleFunctionButton(button.dataset.fm1Button)));
+document.querySelectorAll('.fm1-function').forEach(button => {
+  button.setAttribute('aria-pressed', String(button.dataset.fm1Button === 'HOME'));
+  button.addEventListener('click', () => handleFunctionButton(button.dataset.fm1Button));
+});
 $('rootKey').addEventListener('input', event => {
   engine.rootKey = Number(event.target.value);
   $('rootValue').textContent = noteName(engine.rootKey);
