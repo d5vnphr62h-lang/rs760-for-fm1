@@ -2,14 +2,14 @@
 
 **Status:** COMPILE/LINK PASS — STATIC EVIDENCE ONLY. The diagnostic has not been executed on an FM-1.  
 **PR:** [#37](https://github.com/d5vnphr62h-lang/rs760-for-fm1/pull/37), Draft/open/unmerged.  
-**Exact PR HEAD compiled:** `3c3d82d73f72cfbd29b4ae5c288420afb6ce1825`.  
-**Last diagnostic-source change:** `63908716ba470078c8a625fcc673ca467c55dcaa`.  
+**Exact verified probe source commit:** `af9ddb177b49ea916fde602ad2f7f7d8b956b01b`.  
+**Probe source blob:** `11dc14fa23944e4b9cb8788429e6b751931930c0`.  
 **Probe source:** [`firmware/diagnostic/s760_g2_pi32v2_probe.c`](../../firmware/diagnostic/s760_g2_pi32v2_probe.c)  
 **Readiness implementation:** [`firmware/common/s760_page_pipeline_ready.c`](../../firmware/common/s760_page_pipeline_ready.c)  
 **Workflow:** [S-760 G2 isolated PI32v2 probe compile-link (NO FLASH)](../../.github/workflows/s760-g2-isolated-probe-compile.yml)  
-**Push compile run:** [run #15 — success on source commit `63908716...`](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52867738174)  
-**PR compile run:** [run #16 — success on exact PR HEAD `bf0ea5aa...`](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52867908297)  
-**Exact-HEAD host validation:** [G2 host PR run #258](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52867776534) · [G1 parser PR run #203](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52867776515)  
+**Push compile run:** [success on exact source commit](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52868000577)  
+**PR compile run:** [success on exact source commit](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52868006686)  
+**Exact-HEAD host validation:** [G2 host PR run](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52868006842) · [G1 parser PR run](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52868006713)  
 **Artifact:** [s760-g2-isolated-probe-compile-link-no-flash](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52867776486/artifacts/18288872597)
 
 ## 1. Reproducible build identity
@@ -22,7 +22,7 @@
 | Dinghy source | `zvenson/dinghy@14cda7a85d867d9fce7fdc1359b811866cad360e` |
 | Build target | `-mcpu=ac791n` |
 | Link mode | `-nostdlib`, pinned Dinghy `app.ld`, `crt0.S`, `fm1_isr.S`, `fm1_vec.S` |
-| Exact build checkout | `bf0ea5aa8adf142644e33b8ef4b617b726dd49a9` |
+| Exact build checkout | `af9ddb177b49ea916fde602ad2f7f7d8b956b01b` |
 | Dirty source status | empty |
 
 The workflow verifies the toolchain archive SHA-256 before extraction and verifies the exact Dinghy Git revision before compiling. It compiles the diagnostic entry and the actual production `s760_page_pipeline_ready.c` implementation into the same isolated ELF. It does not include Dinghy `platform.c`, which would introduce unrelated platform startup, settings, storage and OTA paths.
@@ -88,17 +88,17 @@ This is still only probe logic. No invocation has occurred, and IRQ-1 remains op
 
 ## 5. Evidence package and checksums
 
-- Artifact ID: `18288503599`.
-- Artifact ZIP size: 25,570 bytes.
-- GitHub artifact SHA-256: `d0cd769e04e719bb03cef4d620e0fc1e1f6cae4ec03ab8753f22d0b738e482e7`.
+- Artifact ID: `18287774782`.
+- Artifact ZIP size: 25,577 bytes.
+- GitHub artifact SHA-256: `c8b30e25ce4e13efd5ef431b8e09a59863599d3a4443dce86ab1dc130e2b5c1b`.
 - Independently downloaded artifact ZIP SHA-256: the same value.
-- ELF SHA-256: `c3ce4e53827deff7a3b4327891d03fde34da5fb28bfb41e68c22a060f5aa1198`.
+- ELF SHA-256: `4da0bc88fbf73947b7f9dbb17f215af56672dbc984c967d9ac9788e3a7add50e`.
 
 The artifact contains the ELF, linker map, section report, object and linked disassembly, static symbol/address report, undefined-symbol report, toolchain version and archive checksum, pinned Dinghy revision, exact source commit, clean-tree status and per-file SHA-256 manifest. The per-file manifest was independently checked against the downloaded artifact; all entries passed.
 
 ## 6. What this closes — and what it does not
 
-**Closed for exact PR HEAD `bf0ea5aa8adf142644e33b8ef4b617b726dd49a9`:**
+**Closed for exact probe source commit `af9ddb177b49ea916fde602ad2f7f7d8b956b01b`:**
 
 - The isolated probe compiles with the pinned PI32v2 compiler and strict warnings.
 - Dinghy startup and ISR wrapper assembly compile.
