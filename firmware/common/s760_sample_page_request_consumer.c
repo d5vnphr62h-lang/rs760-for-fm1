@@ -57,7 +57,7 @@ void s760_page_request_consumer_workspace_init(
     }
 }
 
-static void schedule_storage_retry(
+static int schedule_storage_retry(
     s760_page_request_consumer_workspace_t *workspace,
     const s760_page_request_t *request, uint8_t retries_made,
     s760_page_request_consumer_stats_t *stats)
@@ -74,9 +74,10 @@ static void schedule_storage_retry(
         entry->retries_made = retries_made;
         entry->delay_calls = (uint8_t)(1u << (retries_made - 1u));
         entry->active = 1u;
-        return;
+        return 1;
     }
     ++stats->retry_table_full;
+    return 0;
 }
 
 
@@ -152,14 +153,17 @@ static void process_one_request(
     if (storage_read(storage_context, page->storage_offset, workspace->payload,
                      page->payload_bytes) != (int32_t)page->payload_bytes) {
         ++stats->storage_errors;
-        if (retries_made < S760_PAGE_REQUEST_MAX_STORAGE_RETRIES) {
-            (void)s760_page_cache_fail(cache, slot, request->generation, token);
+        if (retries_made < S760_PAGE_REQUEST_MAX_STORAGE_RETRIES &&
             schedule_storage_retry(workspace, request,
-                (uint8_t)(retries_made + 1u), stats);
+                (uint8_t)(retries_made + 1u), stats)) {
+            (void)s760_page_cache_fail(cache, slot, request->generation, token);
         } else {
+            /* No retry slot is available, or the retry limit was reached.
+             * Publish a terminal marker so waiting voices are not stranded. */
             (void)s760_page_cache_fail_terminal(cache, slot,
                 request->generation, token);
-            ++stats->retry_exhausted;
+            if (retries_made >= S760_PAGE_REQUEST_MAX_STORAGE_RETRIES)
+                ++stats->retry_exhausted;
         }
         return;
     }
