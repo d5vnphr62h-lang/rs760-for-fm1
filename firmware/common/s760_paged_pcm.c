@@ -610,8 +610,8 @@ int s760_paged_pcm_render(s760_paged_pcm_engine_t *engine,
     if (out == NULL || frames > S760_PCM_MAX_RENDER_FRAMES) return -1;
     zero_bytes(out, (size_t)frames * 2u * sizeof *out);
     if (engine == NULL) return 0;
-    consume_page_failure_notifications(engine);
     retry_queue_full_once_per_render(engine);
+    consume_page_failure_notifications(engine);
     for (f = 0u; f < frames; ++f) {
         int64_t left = 0, right = 0;
         for (i = 0u; i < S760_PAGED_PCM_MAX_VOICES; ++i) {
