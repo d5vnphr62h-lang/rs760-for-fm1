@@ -39,7 +39,7 @@ The lookup-and-pin sequence is bounded by eight cache slots. It relies on the ex
 - A page request is queued through the existing bounded SPSC queue.
 - A per-voice latch prevents enqueueing the same missing page on every output sample. Queue-full attempts are retried at most once per render call.
 
-**Known limitation requiring a policy decision:** once a request has been accepted by the queue, the voice keeps it latched until the page becomes READY. If the main-loop storage read fails and the cache reservation is cleared, this voice does not autonomously re-request that page. A later voice activation can request it again. A bounded retry/backoff policy needs an explicit completion/failure signal or a separately approved policy; this implementation does not invent retry constants.
+**Initial implementation limitation (superseded by section 12):** the first version kept an accepted request latched until READY and did not recover from a cleared reservation after storage failure. The later reverse failure-notification channel and four-render cooldown in section 12 supersede that initial behaviour. The main-loop consumer's bounded storage retry table remains authoritative for storage I/O failures.
 
 ## 4. Host test coverage
 
@@ -115,7 +115,7 @@ The 448-byte engine includes four voice records, source references and statistic
 
 The current renderer retains at most one current page handle per voice and temporarily acquires one adjacent page for cross-page interpolation. With four voices, the instantaneous bound is therefore eight page pins, matching the eight-slot G2 cache. No prefetch pin is retained. During a simultaneous four-voice boundary, all cache slots can be pinned for the interpolation operation; after the old page pins are released, one current pin per active voice remains.
 
-This is a static design bound, not a measured runtime trace. It leaves no spare slot during the boundary instant. The G2 consumer still has no integrated eviction/retry scheduler, so cache-full and storage-failure recovery remain open.
+This is a static design bound, not a measured runtime trace. It leaves no spare slot during the boundary instant. The main-loop consumer now scans at most eight slots for an unpinned READY eviction candidate and retries reservation once. If all slots are pinned or LOADING, it publishes a bounded failure notification; the voice-local cooldown/retry path is described in section 12.
 
 ## 9. Remaining G3/G4 decisions and gates
 
@@ -174,6 +174,12 @@ Exact-head host workflow:
 - [G3 strict C99 + G1/G2 regression + ASan/UBSan run #52973325943](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52973325943) — success on the candidate SHA above.
 
 Exact-head PI32v2 object compile/size workflow:
-- [Run #52973325855](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52973325855) — status to be recorded after completion.
+- [Run #52973325855](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52973325855) — success on the candidate SHA above.
+
+Latest documentation-head verification on `054fb05a7622ba8f121cf80cafbcf3f5829a6084`:
+- [G3 exact-head host tests](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52973398879) — success.
+- [G3 PI32v2 object compile and size probe](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52973398980) — success.
+
+The follow-on G4 measurement plan is recorded in `docs/architecture/s760-g4-realtime-measurement-plan-2026-12-31.md`. G4 remains open; host and isolated object evidence do not establish physical ISR timing, application RAM fit, or audio continuity.
 
 These tests strengthen host evidence for retry bounding and voice/cache pin ownership. They do not measure peak simultaneous pin count inside the renderer, prove target ISR interleaving, or close the G4 hardware timing and integration gates.
