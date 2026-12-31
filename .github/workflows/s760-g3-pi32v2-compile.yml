@@ -11,6 +11,7 @@ on:
       - "firmware/common/s760_paged_pcm.*"
       - "firmware/common/s760_pcm.*"
       - "firmware/common/s760_page_request_queue.*"
+      - "firmware/common/s760_sample_page_request_consumer.*"
       - "firmware/common/s760_sample_page_cache.*"
       - "firmware/common/s760_sample_directory.*"
       - ".github/workflows/s760-g3-pi32v2-compile.yml"
@@ -77,6 +78,7 @@ jobs:
           compile_one s760_paged_pcm $CFLAGS -Ifirmware/common -c firmware/common/s760_paged_pcm.c -o "$out/s760_paged_pcm.pi32v2.o"
           compile_one s760_sample_page_cache $CFLAGS -Ifirmware/common -I"$DINGHY_HAL" -DS760_PAGE_CACHE_FM1_TARGET -c firmware/common/s760_sample_page_cache.c -o "$out/s760_sample_page_cache.pi32v2.o"
           compile_one s760_page_request_queue $CFLAGS -Ifirmware/common -c firmware/common/s760_page_request_queue.c -o "$out/s760_page_request_queue.pi32v2.o"
+          compile_one s760_sample_page_request_consumer $CFLAGS -Ifirmware/common -c firmware/common/s760_sample_page_request_consumer.c -o "$out/s760_sample_page_request_consumer.pi32v2.o"
           compile_one s760_sample_directory $CFLAGS -Ifirmware/common -c firmware/common/s760_sample_directory.c -o "$out/s760_sample_directory.pi32v2.o"
           for object in "$out"/*.o; do
             "$PI32V2_BIN/llvm-nm" -u "$object" > "$object.undefined.txt"
@@ -95,7 +97,11 @@ jobs:
           out="$RUNNER_TEMP/g3"
           cat > "$out/size_probe.c" <<'EOF'
           #include "s760_paged_pcm.h"
+          #include "s760_sample_page_request_consumer.h"
           const unsigned char g3_engine[sizeof(s760_paged_pcm_engine_t)];
+          const unsigned char g3_consumer_workspace[sizeof(s760_page_request_consumer_workspace_t)];
+          const unsigned char g3_page_cache[sizeof(s760_page_cache_t)];
+          const unsigned char g3_request_queue[sizeof(s760_page_request_queue_t)];
           const unsigned char g3_voice[sizeof(s760_paged_pcm_voice_t)];
           const unsigned char g3_sample[sizeof(s760_paged_pcm_sample_t)];
           const unsigned char g3_page_handle[sizeof(s760_paged_pcm_page_handle_t)];
