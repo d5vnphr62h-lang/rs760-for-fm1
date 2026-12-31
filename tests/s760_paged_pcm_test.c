@@ -584,13 +584,13 @@ static void test_stale_current_page_plus_two_interpolation_pages_peaks_at_six_pi
             payloads[i], sizeof payloads[i]) == S760_PAGE_CACHE_OK);
     }
 
-    s760_paged_pcm_init(&engine, &source, 48000u, 1u);
+    s760_paged_pcm_init(&engine, &source, 44100u, 1u);
     for (i = 0u; i < S760_PAGED_PCM_MAX_VOICES; ++i)
         assert(s760_paged_pcm_note_on(&engine, &sample, 60u, 127u, 0) ==
                (int)i);
 
-    /* Maximum validated pitch ratio: +60 semitones and +100 cents.
-     * One render advances across many one-frame pages while retaining page 1. */
+    /* Candidate Dinghy target rate: 44.1 kHz. Maximum validated pitch ratio:
+     * +60 semitones and +100 cents. One render skips many one-frame pages. */
     assert(s760_paged_pcm_render(&engine, output, 1u) == 0);
     phase_page = (uint32_t)(engine.voices[0].phase_q32 >> 32);
     assert(phase_page > 2u && phase_page + 1u < sample.page_count);
