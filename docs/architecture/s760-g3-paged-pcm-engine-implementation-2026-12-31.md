@@ -113,14 +113,12 @@ The 448-byte engine includes four voice records, source references and statistic
 
 ## 8. Cache pin bound
 
-The current renderer retains at most one current page handle per voice and temporarily acquires one adjacent page for cross-page interpolation. With four voices, the instantaneous bound is therefore eight page pins, matching the eight-slot G2 cache. No prefetch pin is retained. During a simultaneous four-voice boundary, all cache slots can be pinned for the interpolation operation; after the old page pins are released, one current pin per active voice remains.
-
-This is a static design bound, not a measured runtime trace. It leaves no spare slot during the boundary instant. The main-loop consumer now scans at most eight slots for an unpinned READY eviction candidate and retries reservation once. If all slots are pinned or LOADING, it publishes a bounded failure notification; the voice-local cooldown/retry path is described in section 12.
+The four-voice boundary fixture demonstrates eight simultaneous pins: each voice acquires the two pages required for interpolation, then retains the new current page. This is not a complete upper-bound proof for every reachable phase/current-handle combination. Each voice has one persistent current handle and up to two temporary handles; if phase progression skips ahead while an older current handle is still retained, the renderer can transiently hold the old handle plus both interpolation-page handles. Four such voices cannot all be serviced by an eight-slot cache. The acquisition failure path is bounded, but a dedicated test and target trace are required to establish worst-case pressure and recovery. See the G4 measurement plan.
 
 ## 9. Remaining G3/G4 decisions and gates
 
-1. **Request failure recovery:** a successful queue enqueue remains latched until the page becomes READY. If the consumer later fails the storage read and clears the reservation, the same voice does not autonomously retry. Decide whether to add a bounded retry/backoff policy and how the consumer reports failure/retry eligibility.
-2. **Cache-full policy:** the consumer currently consumes requests when reserve returns FULL. Decide and test a deterministic main-loop eviction/retry policy without evicting pinned pages.
+1. **Request failure recovery:** the initial latched-request limitation has been superseded by the reverse failure notification and voice-local four-render cooldown in section 12. Storage I/O retry remains main-loop-owned with bounded 1/2/4 consumer-call backoff.
+2. **Cache-full policy:** the consumer scans at most eight slots for an unpinned READY page and retries reservation once. If all slots are pinned or LOADING, it publishes a failure notification; the voice-local cooldown/retry path is covered by the sustained pressure test in section 13.
 3. **Target integration:** the isolated G3 object compiles, but it has not been linked into the actual FM-1 application. The readiness gate, static object ownership, ISR call path and directory publication remain unconnected.
 4. **Prefetch horizon:** the current renderer requests the adjacent page only when linear interpolation first needs a frame from it (at most one source frame before crossing). This is functionally bounded but is not a credible real-time prefetch horizon until worst-case storage latency and main-loop service time are measured. A configurable lookahead policy is still required.
 5. **Target runtime:** ISR lookup/pin atomicity, interrupt ordering, voice render WCET, storage latency and main-loop budget remain unverified.
@@ -141,8 +139,8 @@ The host suite now also checks that a final partial-page sample retires immediat
 The first G3 implementation deliberately does not invent the following policies:
 
 - **Prefetch lead:** current demand is one source frame ahead at the interpolation boundary. A real-time lead should be derived from measured worst-case storage-read plus main-loop service latency, with margin.
-- **Storage failure retry:** the voice's accepted request remains latched until READY. A failed storage read is not automatically retried by that voice.
-- **Cache-full recovery:** G2 consumes a request when reserve returns FULL. No eviction is selected by G3. A safe candidate is a main-loop-only round-robin scan that evicts only unpinned READY slots, then retries reserve once; if all slots are pinned or LOADING, it leaves the request unresolved.
+- **Storage failure retry:** the initial behaviour is superseded by section 12. The consumer's fixed retry table handles storage I/O failure; the reverse failure ring and voice-local cooldown allow bounded voice retry after cache-full notification.
+- **Cache-full recovery:** implemented as a main-loop-only round-robin scan of at most eight slots, evicting only unpinned READY pages and retrying reserve once. If all slots are pinned or LOADING, it publishes a failure notification. The 100-cycle all-pinned test is recorded in section 13.
 
 These are deliberately not silently implemented because they affect playback continuity, storage load and page residency. Hardware timing evidence is needed to select the prefetch horizon; retry and eviction semantics need an owner-approved policy.
 
