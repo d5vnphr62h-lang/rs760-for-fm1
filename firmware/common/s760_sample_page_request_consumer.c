@@ -98,6 +98,7 @@ static int retry_is_pending(
 }
 
 static void process_one_request(
+    s760_page_request_queue_t *queue,
     const s760_page_request_t *request,
     const s760_sample_directory_t *directory,
     s760_page_cache_t *cache,
@@ -143,6 +144,9 @@ static void process_one_request(
                                        &slot, &token, &created);
     if (result != S760_PAGE_CACHE_OK) {
         ++stats->cache_errors;
+        if (result == S760_PAGE_CACHE_ERR_FULL)
+            (void)s760_page_failure_publish_main(queue, request->generation,
+                request->sample_id, request->page_index);
         return;
     }
     if (!created) {
@@ -221,7 +225,7 @@ void s760_page_request_consumer_process(
         entry->active = 0u;
     }
     for (i = 0u; i < due_count && budget != 0u; ++i) {
-        process_one_request(&due_retries[i], directory, cache, workspace,
+        process_one_request(queue, &due_retries[i], directory, cache, workspace,
             storage_read, storage_context, stats, due_retry_counts[i]);
         --budget;
     }
@@ -229,6 +233,6 @@ void s760_page_request_consumer_process(
     count = s760_page_request_queue_drain(queue, requests, budget, budget);
     stats->drained = count;
     for (i = 0u; i < count; ++i)
-        process_one_request(&requests[i], directory, cache, workspace,
+        process_one_request(queue, &requests[i], directory, cache, workspace,
             storage_read, storage_context, stats, 0u);
 }
