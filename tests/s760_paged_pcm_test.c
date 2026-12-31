@@ -531,26 +531,26 @@ static void test_stale_current_page_plus_two_interpolation_pages_peaks_at_six_pi
     static s760_sample_directory_t directory;
     static s760_page_cache_t cache;
     static s760_page_request_queue_t queue;
-    static uint8_t payloads[3][2];
+    static uint8_t payloads[S760_SAMPLE_DIRECTORY_MAX_PAGES][2];
     s760_paged_pcm_source_t source;
     s760_paged_pcm_sample_t sample;
     s760_paged_pcm_engine_t engine;
-    s760_page_cache_handle_t seeded;
     int32_t output[2];
-    uint32_t i;
+    uint32_t i, phase_page;
 
     memset(&directory, 0, sizeof directory);
     directory.sample_count = 1u;
-    directory.page_count = 3u;
+    directory.page_count = S760_SAMPLE_DIRECTORY_MAX_PAGES;
     directory.samples[0].sample_id = 42u;
     directory.samples[0].first_page_index = 0u;
-    directory.samples[0].sample_page_count = 3u;
-    directory.samples[0].total_frames = 3u;
-    directory.samples[0].sample_rate_hz = 48000u;
-    directory.samples[0].root_key = 60u;
-    for (i = 0u; i < 3u; ++i) {
+    directory.samples[0].sample_page_count = S760_SAMPLE_DIRECTORY_MAX_PAGES;
+    directory.samples[0].total_frames = S760_SAMPLE_DIRECTORY_MAX_PAGES;
+    directory.samples[0].sample_rate_hz = 192000u;
+    directory.samples[0].root_key = 0u;
+    directory.samples[0].fine_tune_cents = 100;
+    for (i = 0u; i < S760_SAMPLE_DIRECTORY_MAX_PAGES; ++i) {
         s760_sample_directory_page_t *page = &directory.pages[i];
-        put_i16le(payloads[i], (int16_t)(100 + (int32_t)i));
+        put_i16le(payloads[i], (int16_t)i);
         page->sample_id = 42u;
         page->page_index = i;
         page->first_frame = i;
@@ -567,7 +567,9 @@ static void test_stale_current_page_plus_two_interpolation_pages_peaks_at_six_pi
     assert(s760_paged_pcm_sample_from_directory(&directory, 7u, 42u,
                                                  &sample) == 0);
 
-    for (i = 0u; i < 3u; ++i) {
+    /* Load the first two one-frame pages. All four voices first cross from
+     * page 0 to page 1, so each retains a page-1 pin after this render. */
+    for (i = 0u; i < 2u; ++i) {
         uint8_t slot;
         uint32_t token;
         int created;
@@ -581,37 +583,45 @@ static void test_stale_current_page_plus_two_interpolation_pages_peaks_at_six_pi
     }
 
     s760_paged_pcm_init(&engine, &source, 48000u, 1u);
-    for (i = 0u; i < S760_PAGED_PCM_MAX_VOICES; ++i) {
-        assert(s760_paged_pcm_note_on(&engine, &sample,
-            (uint8_t)(60u + i), 127u, 0) == (int)i);
-        /* Seed one persistent page-0 pin per voice. */
-        assert(s760_page_cache_pin(&cache, 0u, &seeded) == S760_PAGE_CACHE_OK);
-        engine.voices[i].current_page.cache_handle = seeded;
-        engine.voices[i].current_page.sample_id = 42u;
-        engine.voices[i].current_page.page_index = 0u;
-        engine.voices[i].current_page.valid = 1u;
+    for (i = 0u; i < S760_PAGED_PCM_MAX_VOICES; ++i)
+        assert(s760_paged_pcm_note_on(&engine, &sample, 60u, 127u, 0) ==
+               (int)i);
+
+    /* Maximum validated pitch ratio: +60 semitones and +100 cents.
+     * One render advances across many one-frame pages while retaining page 1. */
+    assert(s760_paged_pcm_render(&engine, output, 1u) == 0);
+    phase_page = (uint32_t)(engine.voices[0].phase_q32 >> 32);
+    assert(phase_page > 2u && phase_page + 1u < sample.page_count);
+    assert(cache.slots[1].pin_count == S760_PAGED_PCM_MAX_VOICES);
+
+    /* Make the two pages required by the next interpolation pair READY. */
+    for (i = phase_page; i <= phase_page + 1u; ++i) {
+        uint8_t slot;
+        uint32_t token;
+        int created;
+        assert(s760_page_cache_reserve(&cache, 7u, 42u, i,
+            directory.pages[i].payload_bytes,
+            directory.pages[i].payload_crc32, &slot, &token, &created) ==
+            S760_PAGE_CACHE_OK);
+        assert(created == 1);
+        assert(s760_page_cache_complete(&cache, slot, 7u, token,
+            payloads[i], sizeof payloads[i]) == S760_PAGE_CACHE_OK);
     }
 
-    /* Voice 0 now needs pages 1 and 2 while it still owns page 0.
-     * The other three voices retain their page-0 pins until their turn. */
-    engine.voices[0].phase_q32 = UINT64_C(1) << 32;
-    for (i = 1u; i < S760_PAGED_PCM_MAX_VOICES; ++i)
-        engine.voices[i].phase_q32 = 0u;
-
+    /* Each voice still owns page 1, while the current voice needs two
+     * different later pages. The renderer must peak at 4 + 2 = 6 pins. */
     pin_trace_peak = 0u;
     pin_trace_events = 0u;
     s760_paged_pcm_test_pin_event(&cache);
     assert(pin_trace_peak == S760_PAGED_PCM_MAX_VOICES);
     assert(s760_paged_pcm_render(&engine, output, 1u) == 0);
-
     assert(pin_trace_peak == S760_PAGED_PCM_MAX_VOICES + 2u);
     assert(pin_trace_events >= 4u);
-    assert(cache.slots[0].pin_count == 0u);
-    assert(cache.slots[1].pin_count == S760_PAGED_PCM_MAX_VOICES - 1u);
-    assert(cache.slots[2].pin_count == 1u);
+    assert(cache.slots[1].pin_count == 0u);
+    assert(cache.slots[phase_page + 1u].pin_count ==
+           S760_PAGED_PCM_MAX_VOICES);
 
-    /* Force all voices through their normal retirement path and check that
-     * the old, intermediate and new page pins are all released exactly once. */
+    /* Retire all voices and verify every cache slot has zero pins. */
     for (i = 0u; i < S760_PAGED_PCM_MAX_VOICES; ++i)
         engine.voices[i].phase_q32 = (uint64_t)sample.total_frames << 32;
     assert(s760_paged_pcm_render(&engine, output, 1u) == 0);
