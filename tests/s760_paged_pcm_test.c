@@ -537,6 +537,8 @@ static void test_stale_current_page_plus_two_interpolation_pages_peaks_at_six_pi
     s760_paged_pcm_engine_t engine;
     int32_t output[2];
     uint32_t i, phase_page;
+    uint8_t later_page_slot = S760_PAGE_CACHE_INVALID_SLOT;
+    uint8_t later_next_slot = S760_PAGE_CACHE_INVALID_SLOT;
 
     memset(&directory, 0, sizeof directory);
     directory.sample_count = 1u;
@@ -604,9 +606,13 @@ static void test_stale_current_page_plus_two_interpolation_pages_peaks_at_six_pi
             directory.pages[i].payload_crc32, &slot, &token, &created) ==
             S760_PAGE_CACHE_OK);
         assert(created == 1);
+        if (i == phase_page) later_page_slot = slot;
+        else later_next_slot = slot;
         assert(s760_page_cache_complete(&cache, slot, 7u, token,
             payloads[i], sizeof payloads[i]) == S760_PAGE_CACHE_OK);
     }
+    assert(later_page_slot != S760_PAGE_CACHE_INVALID_SLOT);
+    assert(later_next_slot != S760_PAGE_CACHE_INVALID_SLOT);
 
     /* Each voice still owns page 1, while the current voice needs two
      * different later pages. The renderer must peak at 4 + 2 = 6 pins. */
@@ -618,7 +624,8 @@ static void test_stale_current_page_plus_two_interpolation_pages_peaks_at_six_pi
     assert(pin_trace_peak == S760_PAGED_PCM_MAX_VOICES + 2u);
     assert(pin_trace_events >= 4u);
     assert(cache.slots[1].pin_count == 0u);
-    assert(cache.slots[phase_page + 1u].pin_count ==
+    assert(cache.slots[later_page_slot].pin_count == 0u);
+    assert(cache.slots[later_next_slot].pin_count ==
            S760_PAGED_PCM_MAX_VOICES);
 
     /* Retire all voices and verify every cache slot has zero pins. */
