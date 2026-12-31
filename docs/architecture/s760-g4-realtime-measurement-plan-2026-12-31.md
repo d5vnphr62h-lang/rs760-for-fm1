@@ -80,8 +80,9 @@ figure is a maximum, not a minimum). A high pitch step can skip several short
 pages, leaving a voice's current-page pin older than both pages needed for the
 next interpolation pair. The six-handle state is therefore reachable in a
 valid directory, even at 48 kHz. The new host test constructs this exact
-three-page transition and instruments cache pin events; it must prove the
-observed peak is six and that all pins are released on retirement. The actual
+three-page transition from sequential playback and instruments cache pin
+events; exact-head CI must confirm the observed peak is six and that all pins
+are released on retirement. The actual
 FM-1 output rate remains unconfirmed because this branch does not integrate
 the paged engine into the application audio callback.
 
@@ -99,18 +100,20 @@ pins, while the other three voices each retain one current-page pin. The test
 records the six-handle peak and verifies that all pins are released on voice
 retirement. Physical target observation remains part of G4.
 
-Required follow-up test:
-- seed each voice with a valid current-page pin;
-- move its phase so the current interpolation pair lies across a later page
-  boundary, distinct from the retained page;
-- render all four voices together;
-- assert no pin underflow, stale-handle use, duplicate unpin, or leaked pin;
-- instrument the pin count during the render and verify that no more than six
-  handles are live, even when each voice uses different page keys;
-- verify all pins return to zero after retirement.
+Host test added:
+- `test_stale_current_page_plus_two_interpolation_pages_peaks_at_six_pins()` seeds four voices on page 1 using sequential playback and the maximum
+  validated pitch ratio (192 kHz source, 48 kHz output, +60 semitones, +100
+  cents) across a directory of one-frame pages;
+- it loads the two later pages needed by the next interpolation pair;
+- a test-only hook samples aggregate cache pin counts after every render-side
+  pin and unpin;
+- the observed peak must be six, the old/intermediate pages must be unpinned,
+  the new current page must hold four pins, and retirement must return every
+  slot's pin count to zero.
 
-Do not state the six-handle renderer bound as measured until this additional
-state is covered by a host test and target observation.
+This closes the host-side six-handle ownership case once exact-head strict and
+ASan/UBSan runs pass. Physical target observation, real callback configuration,
+and ISR timing remain open.
 
 ## 4. Queue and consumer budget
 
