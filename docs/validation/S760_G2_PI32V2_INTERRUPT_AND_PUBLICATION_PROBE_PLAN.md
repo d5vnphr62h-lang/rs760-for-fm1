@@ -204,14 +204,14 @@ The selected implementation is the dedicated probe entry:
 - `.github/workflows/s760-g2-isolated-probe-compile.yml`
 - [Compile/link evidence report](S760_G2_PI32V2_DIAGNOSTIC_COMPILE_LINK_REPORT.md)
 
-The latest diagnostic source commit is `af9ddb177b49ea916fde602ad2f7f7d8b956b01b` (probe source blob `11dc14fa23944e4b9cb8788429e6b751931930c0`). Exact-head push and pull-request diagnostic compile/link workflows passed, as did G1 parser and G2 host-contract push and pull-request workflows.
+The last functional diagnostic-source change is `af9ddb177b49ea916fde602ad2f7f7d8b956b01b`. Exact PR HEAD `2c80605ae1f07f9ea9c06559fe876fd8a27e4fe5` was subsequently compiled by the pull-request workflow; the latest branch commits after that exact build are documentation-only.
 
 The diagnostic uses the production readiness gate and a probe-owned sentinel. It is a standalone entry point and does not include Dinghy `platform.c`, production page queue/cache/directory/workspace, storage, OTA or persistent flash operations. Early audio callbacks output silence and return without touching post-publication sentinel/shared test state. The retained IRQ-1 helper is callable but not automatically invoked by `app_main`; target test procedure must explicitly invoke it.
 
-The pinned PI32v2 toolchain and Dinghy revision were verified. Exact-head push and pull-request diagnostic compile/link workflows passed, as did G1 parser and G2 host-contract workflows. The linked ELF has no undefined symbols. The linker map, static addresses and object/ELF disassembly are in artifact [18287774782](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52868006686/artifacts/18287774782).
+The pinned PI32v2 toolchain and Dinghy revision were verified. Exact-head diagnostic compile/link, G1 parser and G2 host-contract push and pull-request workflows passed. The linked ELF has no undefined symbols. The linker map, static addresses and object/ELF disassembly are in artifact [18289526816](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52868024943/artifacts/18289526816).
 
 - Artifact ZIP size: 25,577 bytes.
-- GitHub artifact SHA-256: `c8b30e25ce4e13efd5ef431b8e09a59863599d3a4443dce86ab1dc130e2b5c1b`.
+- GitHub artifact SHA-256: `56c391ca4f14b8dace4383c24315d78ac9197cf4c5f35143e09087ff6cd3ab02`.
 - Independently downloaded artifact ZIP SHA-256: the same value.
 - ELF SHA-256: `4da0bc88fbf73947b7f9dbb17f215af56672dbc984c967d9ac9788e3a7add50e`.
 - ELF sections: `.text` 2,396 bytes; `.bss` 4,172 bytes; `.noinit` 64 bytes.
