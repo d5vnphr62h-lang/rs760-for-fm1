@@ -191,3 +191,16 @@ It is a candidate route for a future implementation review, not a basis to repla
 Reference: `https://github.com/tidelands/pi32v2-isa/blob/main/docs/TOOLCHAIN.md` (current documentation branch; version differs from the Roland workflow's pinned release).
 
 No source or workflow change was made.
+
+
+## 11. Authoritative cross-repository audit — 2026-12-31
+
+The Roland repository is the source of truth for all Roland-specific implementation, test, build and hardware status. Interspecs is a secondary index of reusable principles and cross-project evidence; older central snapshots must be marked historical/superseded rather than used to override newer Roland findings.
+
+The detailed audit, including stale central evidence records, exact PR #37 and diagnostic baselines, S7DR/S7PG terminology, the G3 and physical-storage gates, and the PR #21 workflow scope discrepancy, is maintained in [ROLAND_INTERSPECS_CROSS_REPO_AUDIT_2026-12-31.md](../validation/ROLAND_INTERSPECS_CROSS_REPO_AUDIT_2026-12-31.md).
+
+**Terminology correction:** S7DR v1 describes the streaming directory/page table and its raw mono PCM16 page payloads. S7PG v1 remains a separate self-describing sample-payload/import format. A page becomes READY only after exact-length read and integrity validation of the raw S7DR page payload.
+
+The latest functional G2 diagnostic source remains `fdec0e8845f3a7a0e5286c8ac9e0e8771c71662b`; current PR #37 head `a815695d92539a6e2e0fa222f50807f31c18e743` is three documentation-only commits ahead. The isolated compile/link result is not production application integration or target-runtime/hardware proof.
+
+No product source, firmware, tests, physical storage, license or deployment was changed. No merge or flash was performed.
