@@ -1,6 +1,6 @@
 # S-760 G3 paged PCM engine — implementation record
 
-**Status:** Initial isolated implementation; exact-head strict C99, ASan/UBSan, G1/G2 regressions and PI32v2 object compile/size probe pass on candidate SHA `a5efade62e9f059774e8705d9a7c193cc9239a36`. Not accepted for live audio integration. Not accepted for live audio integration.
+**Status:** Initial isolated implementation; exact-head strict C99, ASan/UBSan, G1/G2 regressions and PI32v2 object compile/size probe pass on candidate SHA `ade1e61ddfd8b90e157edb488c35912794b354fb`. Not accepted for live audio integration. Not accepted for live audio integration.
 **Branch:** `feat/s760-g3-paged-pcm-engine-2026-12-31`
 **Baseline:** PR #37 head `a815695d92539a6e2e0fa222f50807f31c18e743`
 **Architecture:** A — separate paged PCM engine. The existing `s760_pcm_sample_t`, `s760_pcm_voice_t`, and `s760_pcm_render()` are not modified.
@@ -86,22 +86,22 @@ The test suite includes cross-page interpolation, missing-page silence and reque
 
 ## 7. Exact-head regression and PI32v2 evidence — 31 Dec 2026
 
-**Exact candidate HEAD:** `a5efade62e9f059774e8705d9a7c193cc9239a36`.
+**Exact candidate HEAD:** `ade1e61ddfd8b90e157edb488c35912794b354fb`.
 
 **Host CI-PROVEN on this exact HEAD:**
-- [G3 paged PCM exact-head host run #11](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52872148816) — success.
+- [G3 paged PCM exact-head host run #17](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52872394192) — success.
 - Strict C99 G3 suite — success.
 - Existing G1/G2 strict C99 regression suite — success.
 - Existing G1/G2 ASan/UBSan regression suite — success.
 - G3 ASan/UBSan suite — success.
 
-The G3 tests additionally cover the one-frame partial final page, final-frame interpolation clamp and phase-overflow retirement.
+The G3 tests additionally cover the one-frame partial final page, final-frame interpolation clamp, immediate natural-end retirement, phase-overflow retirement and release-envelope progression during a page miss.
 
 **PI32v2 BUILD-OBSERVED on the same exact HEAD:**
-- [G3 PI32v2 object compile and size run #7](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52872148997) — success.
+- [G3 PI32v2 object compile and size run #13](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52872394173) — success.
 - Pinned compiler: PI32v2 LLVM 23.1.7-2; archive SHA-256 `cf889baf870ab959609343ba42bb5141dca731ed4fde96a24d8e8a97258a4257`.
 - Pinned Dinghy HAL: `14cda7a85d867d9fce7fdc1359b811866cad360e`.
-- G3 paged PCM, contiguous PCM pitch dependency, cache, queue and directory translation units compiled.
+- G3 paged PCM, cache, queue and directory translation units compiled. The existing `s760_pcm_pitch_step()` remains an external link dependency; the existing `s760_pcm.c` translation unit was not compiled or linked by this isolated probe.
 - Object undefined-symbol checks found no 64-bit divide/modulo or atomic runtime helper references.
 - Target ABI sizes:
   - `s760_paged_pcm_engine_t`: 448 bytes;
@@ -126,3 +126,11 @@ This is a static design bound, not a measured runtime trace. It leaves no spare 
 5. **Application RAM:** the 448-byte G3 engine type must be combined with all actual G2 instances, stacks, audio buffers and other firmware globals in a real linker map.
 
 No production app source was modified. No physical storage adapter, flash mapping, audible playback, firmware flash or PR merge was performed.
+
+## 10. Latest exact-head update
+
+On candidate SHA `ade1e61ddfd8b90e157edb488c35912794b354fb`, both exact-head workflows completed successfully:
+- G3 + G1/G2 host and sanitizer regression run #17: success.
+- PI32v2 G3 object compile and ABI size run #13: success.
+
+The host suite now also checks that a final partial-page sample retires immediately after its final output frame, that cross-page interpolation retains both pages until both reads complete, and that release-envelope time continues to elapse during page misses. The existing G1/G2 production source files remain unchanged from the PR #37 baseline.
