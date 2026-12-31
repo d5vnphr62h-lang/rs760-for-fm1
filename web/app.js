@@ -146,8 +146,11 @@ function renderKeyboard() {
         // A single imported audition WAV is an explicit playback source and
         // must take precedence over the S-760 graph, which may be loaded but
         // has no sample-bank file mapped for this note.
+        let startedVoice = null;
+        let playbackBuffer = null;
         if (sampleInfo && engine.buffer) {
-          engine.noteOn(item.note, 100);
+          playbackBuffer = engine.buffer;
+          startedVoice = engine.noteOn(item.note, 100);
         } else if (objectGraph) {
           const resolved = resolveKeyboardSample(item.note);
           if (!resolved?.sample) {
@@ -165,16 +168,30 @@ function renderKeyboard() {
             setMessage(`IMPORT ${sampleWavFilename(resolved.sample, resolved.sampleIndex)}`);
             return;
           }
-          engine.noteOn(item.note, 100, buffer, engine.rootKey);
+          playbackBuffer = buffer;
+          startedVoice = engine.noteOn(item.note, 100, buffer, engine.rootKey);
           $('partialMessage').textContent = `${resolved.partial.name} · ${resolved.sample.name}`;
         } else if (engine.buffer) {
-          engine.noteOn(item.note, 100);
+          playbackBuffer = engine.buffer;
+          startedVoice = engine.noteOn(item.note, 100);
         } else {
           setMessage('LOAD A WAV SAMPLE OR WAIT FOR THE CD-ROM GRAPH');
           return;
         }
         updateVoiceCount();
-      } catch (error) { setMessage(error.message); }
+        if (startedVoice) {
+          const duration = Number(playbackBuffer.duration).toFixed(2);
+          const rate = playbackBuffer.sampleRate;
+          $('mainMessage').textContent = `VOICE START CALLED · ${noteName(item.note)} · ${duration}S / ${rate}HZ`;
+          $('systemMessage').textContent = `CONTEXT ${engine.context.state.toUpperCase()} · SOURCE STARTED · ${engine.voices.filter(voice => voice.active).length} ACTIVE VOICE(S)`;
+        } else {
+          $('mainMessage').textContent = 'NO VOICE CREATED · CHECK AUDIO AND SAMPLE STATE';
+        }
+      } catch (error) {
+        $('mainMessage').textContent = `AUDIO ERROR · ${error.message}`;
+        $('systemMessage').textContent = `AUDIO ERROR · ${error.message}`;
+        setMessage(error.message);
+      }
     });
     const release = event => {
       if (key.hasPointerCapture?.(event.pointerId)) key.releasePointerCapture(event.pointerId);
