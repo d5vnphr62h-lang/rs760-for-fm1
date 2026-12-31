@@ -63,6 +63,7 @@ typedef struct {
     uint8_t request_valid;
     uint8_t request_latched;
     uint8_t request_attempted;
+    uint8_t request_failed;
     uint8_t channel;
     uint8_t note;
     uint8_t velocity;
