@@ -141,6 +141,13 @@ static void probe_screen_update(void)
         draw_text_box(0u, y, 240u, &FONT_S, "IRQ1: INCONCLUSIVE", C_WHITE, 0);
     else
         draw_text_box(0u, y, 240u, &FONT_S, "IRQ1: FAIL", C_WHITE, 0);
+    y += 16u;
+    probe_screen_line(y, "READY", probe_ready_gate.ready);
+    y += 16u;
+    if (probe_closed_gate_entries != 0u)
+        draw_text_box(0u, y, 240u, &FONT_S, "PUB1: EARLY IRQ SEEN", C_WHITE, 0);
+    else
+        draw_text_box(0u, y, 240u, &FONT_S, "PUB1: NO EARLY IRQ", C_WHITE, 0);
 }
 
 static void fm1_fault(const fm1_crash_t *crash)
