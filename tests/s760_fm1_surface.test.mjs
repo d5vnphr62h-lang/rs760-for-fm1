@@ -73,7 +73,7 @@ test('all six S-760 pages remain reachable through the page router', () => {
   assert.match(html, /class="page-router"[^>]*hidden/);
 });
 
-test('the full physical FM-1 function row is present with explicit action wiring', () => {
+test('the full physical FM-1 function row is present with explicit action wiring', async () => {
   const buttons = [...html.matchAll(/data-fm1-button="([^"]+)"/g)].map(match => match[1]);
   assert.deepEqual(buttons, ['FX','SEL','ENV','LFO','EDIT','GLO','HOME','SAVE','ARP','SEQ','PLAY/STOP','REC']);
   const app = await read('app.js');
