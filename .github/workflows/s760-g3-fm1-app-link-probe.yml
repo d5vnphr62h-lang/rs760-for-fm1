@@ -18,6 +18,9 @@ on:
       - "firmware/fm1/patches/dinghy-0.6.1-pre-irq-init.patch"
       - "tests/s760_g3_app_link_probe.c"
       - "tests/s760_paged_pcm_test.c"
+      - "tests/test_s760_paged_sample_pack.py"
+      - "tests/s760_paged_directory_validate.c"
+      - "tools/s760_paged_sample_pack.py"
       - ".github/workflows/s760-g3-fm1-app-link-probe.yml"
   pull_request:
     branches:
@@ -170,6 +173,12 @@ jobs:
             firmware/common/s760_page_request_queue.c \
             -o /tmp/s760_paged_pcm_integration_test_san
           /tmp/s760_paged_pcm_integration_test_san
+
+      - name: Test logical S7DR packer against the firmware parser
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tests/test_s760_paged_sample_pack.py
 
       - name: Link combined application and G3 diagnostic ELF
         shell: bash
