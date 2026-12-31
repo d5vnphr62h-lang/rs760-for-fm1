@@ -204,3 +204,10 @@ The detailed audit, including stale central evidence records, exact PR #37 and d
 The latest functional G2 diagnostic source remains `fdec0e8845f3a7a0e5286c8ac9e0e8771c71662b`; current PR #37 head `a815695d92539a6e2e0fa222f50807f31c18e743` is three documentation-only commits ahead. The isolated compile/link result is not production application integration or target-runtime/hardware proof.
 
 No product source, firmware, tests, physical storage, license or deployment was changed. No merge or flash was performed.
+
+
+## 2026-12-31 follow-up — display-equipped isolated G2 probe
+
+The FM-1 LCD diagnostic path has now passed exact-head PI32v2 compile/link in [workflow #52961845342](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52961845342), source commit `c0d94bb20d29944d2e2750fb472ae63216048940`. Its artifact [18329345232](https://api.github.com/repos/d5vnphr62h-lang/rs760-for-fm1/actions/artifacts/18329345232) was independently downloaded and checked: ZIP SHA-256 `713a077aa7f1da861ad65c64f180fcf8f0c3a19f4fd90436283220b3df864a1e`; ELF SHA-256 `e4492e5a365b505f6a9b68c65888fbfbcea94e16021b3517321b7cceeedee59b`; all 13 embedded manifest entries passed and the undefined-symbol report is empty.
+
+This closes compile/link verification of the display-equipped isolated probe only. It does not establish target execution, actual IRQ-1 deferral, production G2 object initialization, target atomicity, vector-level nesting, WCET, storage latency or playback. IRQ-1 remains NOT RUN; no flash or merge was performed. See the [Roland-local diagnostic report](../validation/S760_G2_PI32V2_DIAGNOSTIC_COMPILE_LINK_REPORT.md) and [authoritative cross-repo audit](../validation/ROLAND_INTERSPECS_CROSS_REPO_AUDIT_2026-12-31.md).
