@@ -256,6 +256,12 @@ static void test_terminal_failure_marker_and_fresh_request_recovery(void)
         &cache_state, &workspace_state, fake_read, &storage, &stats_state);
     s760_page_request_consumer_process(&queue_state, &directory_state,
         &cache_state, &workspace_state, fake_read, &storage, &stats_state);
+    s760_page_request_consumer_process(&queue_state, &directory_state,
+        &cache_state, &workspace_state, fake_read, &storage, &stats_state);
+    s760_page_request_consumer_process(&queue_state, &directory_state,
+        &cache_state, &workspace_state, fake_read, &storage, &stats_state);
+    s760_page_request_consumer_process(&queue_state, &directory_state,
+        &cache_state, &workspace_state, fake_read, &storage, &stats_state);
     assert(stats_state.retry_exhausted == 1u);
     assert(storage.reads == 4u);
     assert(cache_state.slots[0].state == S760_PAGE_CACHE_FAILED);
