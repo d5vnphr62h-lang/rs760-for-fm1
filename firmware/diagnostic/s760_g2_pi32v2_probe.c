@@ -151,8 +151,11 @@ uint32_t s760_probe_irq1_mask_window(uint32_t mask_ticks)
 
     /* Take both entry snapshots while interrupts are masked. This proves
      * whether an ALNK0 C-handler entry occurred inside the critical window. */
-    fm1_irq_off();
+    /* Snapshot before CLI. An ALNK0 callback in the narrow interval before
+     * CLI takes effect makes the result conservatively fail rather than being
+     * hidden by a post-CLI baseline snapshot. */
     entries_before = probe_irq1_entry_count;
+    fm1_irq_off();
     start = fm1_ticks();
     while ((uint32_t)(fm1_ticks() - start) < mask_ticks)
         ;
