@@ -35,6 +35,7 @@ on:
       - "firmware/fm1/s760_fm1_app.c"
       - "firmware/fm1/patches/dinghy-0.6.1-pre-irq-init.patch"
       - "tests/s760_g3_app_link_probe.c"
+      - "tests/s760_paged_pcm_test.c"
       - ".github/workflows/s760-g3-fm1-app-link-probe.yml"
 
   workflow_dispatch:
