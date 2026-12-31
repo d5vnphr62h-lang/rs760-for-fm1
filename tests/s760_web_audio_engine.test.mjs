@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { BrowserSampleEngine } from '../web/s760-web-engine.js';
 
 class FakeParam {
@@ -133,5 +134,27 @@ test('graph playback can select an independent sample buffer and root key per no
     const voice = engine.noteOn(60, 100, graphSample, 72);
     assert.equal(voice.source.buffer, graphSample);
     assert.equal(voice.source.playbackRate.value, 0.5);
+  } finally { restore(); }
+});
+
+test('standalone audition WAV takes precedence over a loaded S-760 object graph', async () => {
+  const app = await readFile(new URL('../web/app.js', import.meta.url), 'utf8');
+  const keyboardHandler = app.slice(app.indexOf("key.addEventListener('pointerdown'"), app.indexOf("const release = event", app.indexOf("key.addEventListener('pointerdown'")));
+  assert.match(keyboardHandler, /if \(sampleInfo && engine\.buffer\)\s*\{[\s\S]*?startedVoice = engine\.noteOn\(item\.note, 100\);[\s\S]*?\} else if \(objectGraph\)/);
+  const importHandler = app.slice(app.indexOf('async function importWavFiles'), app.indexOf('fitStage();'));
+  assert.match(importHandler, /sampleInfo = null;\s*engine\.buffer = null;/);
+});
+
+
+test('ensureAudio rejects when the browser refuses to resume its audio context', async () => {
+  const restore = installAudioContext();
+  try {
+    class StuckSuspendedContext extends FakeAudioContext {
+      async resume() { /* Simulate an iOS/browser resume refusal. */ }
+    }
+    globalThis.AudioContext = StuckSuspendedContext;
+    const engine = new BrowserSampleEngine();
+    await assert.rejects(engine.ensureAudio(), /did not enter the running state/);
+    assert.equal(engine.context.state, 'suspended');
   } finally { restore(); }
 });

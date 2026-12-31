@@ -49,6 +49,9 @@ export class BrowserSampleEngine {
       this.context = new AudioContextClass();
     }
     if (this.context.state !== 'running') await this.context.resume();
+    if (this.context.state !== 'running') {
+      throw new Error(`Browser audio did not enter the running state (state: ${this.context.state}).`);
+    }
     return this.context;
   }
   async decodeSample(arrayBuffer) {
