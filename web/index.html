@@ -44,7 +44,7 @@
                 </section>
                 <section class="screen-page" data-page="patch"><div class="screen-heading"><span>PATCH</span><strong id="patchPageName">S-760 KEYMAP</strong></div><p>Patch key zones resolve to Partials and Samples from the original disk metadata.</p><div class="screen-message" id="patchMessage">SELECT A PERFORMANCE PART</div></section>
                 <section class="screen-page" data-page="partial"><div class="screen-heading"><span>PARTIAL</span><strong>PCM PLAYBACK</strong></div><p>Partial sample slots and key-zone assignments.</p><div class="screen-message" id="partialMessage">NO SAMPLE ASSIGNED</div></section>
-                <section class="screen-page" data-page="sample"><div class="screen-heading"><span>SAMPLE BANK</span><strong id="sampleName">NO SAMPLE</strong></div><div class="sample-stats"><span>RATE <b id="sampleRate">—</b></span><span>FRAMES <b id="sampleFrames">—</b></span><span>LENGTH <b id="sampleDuration">—</b></span><span>CHANNELS <b id="sampleChannels">—</b></span></div><div class="screen-message" id="samplePageMessage">SAMPLE BANK: EMPTY</div></section>
+                <section class="screen-page" data-page="sample"><div class="screen-heading"><span>SAMPLE BANK</span><strong id="sampleName">NO SAMPLE</strong></div><div class="sample-stats"><span>RATE <b id="sampleRate">—</b></span><span>FRAMES <b id="sampleFrames">—</b></span><span>LENGTH <b id="sampleDuration">—</b></span><span>CHANNELS <b id="sampleChannels">—</b></span></div><div class="screen-message" id="samplePageMessage">SAMPLE BANK: EMPTY</div><button class="screen-action" id="loadButton" type="button">LOAD WAV</button></section>
                 <section class="screen-page" data-page="disk">
                   <div class="screen-heading"><span>DISK / VOLUME</span><strong>CD-ROM INDEX</strong></div>
                   <div class="graph-selectors">
@@ -56,7 +56,7 @@
                   <div class="screen-message graph-counts" id="graphCounts">10 VOL · 10 PERF · 93 PATCH · 376 PARTIAL · 562 SAMPLE</div>
                   <button class="screen-action" id="importBankButton">IMPORT WAV BANK</button>
                 </section>
-                <section class="screen-page" data-page="system"><div class="screen-heading"><span>SYSTEM</span><strong>BROWSER AUDIO</strong></div><p>Audio is rendered locally with Web Audio. CD-ROM metadata and PCM sample files are separate resources.</p><div class="screen-message" id="systemMessage">AUDIO CONTEXT NOT STARTED</div></section>
+                <section class="screen-page" data-page="system"><div class="screen-heading"><span>SYSTEM</span><strong>BROWSER AUDIO</strong></div><p>Audio is rendered locally with Web Audio. CD-ROM metadata and PCM sample files are separate resources.</p><div class="screen-message" id="systemMessage">AUDIO CONTEXT NOT STARTED</div><button class="screen-action" id="audioButton" type="button">ENABLE AUDIO</button></section>
               </div>
               
             <div class="screen-bottom"><span id="sampleStatus">SAMPLE BANK · EMPTY</span><span id="footerStatus">INDEX PENDING</span></div>
@@ -69,16 +69,27 @@
         <div class="enc" data-enc="loop" style="left:724px;top:30px" tabindex="0" role="slider" aria-label="KNOB 3 loop"><i></i></div><span class="lab" style="left:717px;top:92px">LOOP</span>
         <div class="enc" data-enc="page" style="left:794px;top:30px" tabindex="0" role="slider" aria-label="KNOB 4 display page"><i></i></div><span class="lab" style="left:787px;top:92px">PAGE</span>
 
-        <nav class="btn-grid" aria-label="Display pages and transport">
-          <button class="fbtn mode-button active" data-mode="performance" type="button">PERF</button>
-          <button class="fbtn mode-button" data-mode="patch" type="button">PATCH</button>
-          <button class="fbtn mode-button" data-mode="partial" type="button">PART</button>
-          <button class="fbtn mode-button" data-mode="sample" type="button">SAMPLE</button>
-          <button class="fbtn mode-button" data-mode="disk" type="button">DISK</button>
-          <button class="fbtn mode-button" data-mode="system" type="button">SYSTEM</button>
-          <button class="fbtn primary" id="audioButton" type="button">AUDIO</button>
-          <button class="fbtn" id="stopButton" type="button">STOP</button>
-          <button class="fbtn" id="loadButton" type="button">LOAD WAV</button>
+        <nav class="function-grid" aria-label="FM-1 function buttons">
+          <button class="fbtn fm1-function" data-fm1-button="FX" type="button">FX</button>
+          <button class="fbtn fm1-function" data-fm1-button="SEL" data-page-target="disk" type="button">SEL</button>
+          <button class="fbtn fm1-function" data-fm1-button="ENV" data-page-target="partial" type="button">ENV</button>
+          <button class="fbtn fm1-function" data-fm1-button="LFO" data-page-target="partial" type="button">LFO</button>
+          <button class="fbtn fm1-function" data-fm1-button="EDIT" data-page-target="patch" type="button">EDIT</button>
+          <button class="fbtn fm1-function" data-fm1-button="GLO" data-page-target="system" type="button">GLO</button>
+          <button class="fbtn fm1-function active" data-fm1-button="HOME" data-page-target="performance" type="button">HOME</button>
+          <button class="fbtn fm1-function" data-fm1-button="SAVE" type="button">SAVE</button>
+          <button class="fbtn fm1-function" data-fm1-button="ARP" type="button">ARP</button>
+          <button class="fbtn fm1-function" data-fm1-button="SEQ" type="button">SEQ</button>
+          <button class="fbtn fm1-function" data-fm1-button="PLAY/STOP" type="button">PLAY/STOP</button>
+          <button class="fbtn fm1-function" data-fm1-button="REC" type="button">REC</button>
+        </nav>
+        <nav class="page-router" aria-hidden="true" hidden>
+          <button class="mode-button active" data-mode="performance" type="button">PERFORMANCE</button>
+          <button class="mode-button" data-mode="patch" type="button">PATCH</button>
+          <button class="mode-button" data-mode="partial" type="button">PARTIAL</button>
+          <button class="mode-button" data-mode="sample" type="button">SAMPLE</button>
+          <button class="mode-button" data-mode="disk" type="button">DISK</button>
+          <button class="mode-button" data-mode="system" type="button">SYSTEM</button>
         </nav>
 
         <div class="keyboard" id="keyboard" role="group" aria-label="27 musical keys, MIDI 60 to 86"></div>
