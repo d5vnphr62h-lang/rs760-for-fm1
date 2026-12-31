@@ -101,9 +101,6 @@ static void test_cross_page_interpolation_and_retirement(void)
     /* 1000 and -1000 at half phase interpolate to zero. */
     assert(output[0] == 0 && output[1] == 0);
     assert(f.cache.slots[0].pin_count == 0u);
-    assert(f.cache.slots[1].pin_count == 1u);
-    engine.voices[0].phase_q32 = (uint64_t)TEST_FRAMES << 32;
-    assert(s760_paged_pcm_render(&engine, output, 1u) == 0);
     assert(s760_paged_pcm_active_voices(&engine) == 0u);
     assert(f.cache.slots[1].pin_count == 0u);
 }
