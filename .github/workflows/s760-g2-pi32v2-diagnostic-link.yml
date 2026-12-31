@@ -5,14 +5,16 @@ on:
     branches:
       - docs/s760-page-request-pipeline-contract-2026-12-28
     paths:
-      - "validation/s760_g2_irq_publication_probe.c"
+      - "firmware/diagnostic/s760_g2_pi32v2_probe.c"
+      - "firmware/common/s760_page_pipeline_ready.c"
+      - "firmware/common/s760_page_pipeline_ready.h"
       - "docs/validation/S760_G2_PI32V2_INTERRUPT_AND_PUBLICATION_PROBE_PLAN.md"
       - ".github/workflows/s760-g2-pi32v2-diagnostic-link.yml"
   pull_request:
     branches:
       - main
     paths:
-      - "validation/s760_g2_irq_publication_probe.c"
+      - "firmware/diagnostic/s760_g2_pi32v2_probe.c"
       - "docs/validation/S760_G2_PI32V2_INTERRUPT_AND_PUBLICATION_PROBE_PLAN.md"
       - ".github/workflows/s760-g2-pi32v2-diagnostic-link.yml"
   workflow_dispatch:
@@ -79,7 +81,7 @@ jobs:
           out="$RUNNER_TEMP/g2-diagnostic"
           flags="-mcpu=ac791n -std=gnu99 -Os -ffreestanding -fno-builtin -ffunction-sections -fdata-sections -Wall -Wextra -Werror -Wno-unused-function"
           "$PI32V2_BIN/pi32v2-clang" $flags -I"$DINGHY_ROOT/hal" \
-            -c validation/s760_g2_irq_publication_probe.c -o "$out/probe.pi32v2.o"
+            -c firmware/diagnostic/s760_g2_pi32v2_probe.c -o "$out/probe.pi32v2.o"
           "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -c "$DINGHY_ROOT/crt0.S" -o "$out/crt0.pi32v2.o"
           "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -c "$DINGHY_ROOT/hal/fm1_isr.S" -o "$out/fm1_isr.pi32v2.o"
           "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -c "$DINGHY_ROOT/hal/fm1_vec.S" -o "$out/fm1_vec.pi32v2.o"
@@ -88,7 +90,7 @@ jobs:
             'pi32v2-clang -mcpu=ac791n -nostdlib -Wl,--gc-sections -Wl,-e,_start' \
             "-Wl,-T,$DINGHY_ROOT/app.ld" \
             "-Wl,-Map,$out/s760-g2-diagnostic.map" \
-            "$out/crt0.pi32v2.o $out/fm1_vec.pi32v2.o $out/fm1_isr.pi32v2.o $out/probe.pi32v2.o" \
+            "$out/crt0.pi32v2.o $out/fm1_vec.pi32v2.o $out/fm1_isr.pi32v2.o $out/probe.pi32v2.o $out/page-ready.pi32v2.o" \
             "-o $out/s760-g2-diagnostic.elf" > "$out/link-command.txt"
 
           "$PI32V2_BIN/pi32v2-clang" -mcpu=ac791n -nostdlib \
@@ -96,7 +98,7 @@ jobs:
             -Wl,-Map,"$out/s760-g2-diagnostic.map" \
             "$out/crt0.pi32v2.o" "$out/fm1_vec.pi32v2.o" \
             "$out/fm1_isr.pi32v2.o" "$out/probe.pi32v2.o" \
-            -o "$out/s760-g2-diagnostic.elf"
+            "$out/page-ready.pi32v2.o" -o "$out/s760-g2-diagnostic.elf"
 
           "$PI32V2_BIN/llvm-nm" -u "$out/s760-g2-diagnostic.elf" > "$out/linked-undefined-symbols.txt"
           test ! -s "$out/linked-undefined-symbols.txt"
