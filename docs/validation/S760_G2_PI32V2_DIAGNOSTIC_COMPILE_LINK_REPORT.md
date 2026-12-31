@@ -2,16 +2,16 @@
 
 **Status:** COMPILE/LINK PASS — STATIC EVIDENCE ONLY. The diagnostic has not been executed on an FM-1.  
 **PR:** [#37](https://github.com/d5vnphr62h-lang/rs760-for-fm1/pull/37), Draft/open/unmerged.  
-**Exact PR HEAD compiled:** `2c80605ae1f07f9ea9c06559fe876fd8a27e4fe5`.  
-**Last functional diagnostic-source change:** `af9ddb177b49ea916fde602ad2f7f7d8b956b01b`; the exact compiled PR head includes a comment-only cleanup after it.  
+**Exact PR HEAD compiled:** `fdec0e8845f3a7a0e5286c8ac9e0e8771c71662b`.  
+**Probe source blob:** `2fa471d425d7e674751a1afb5320c36a2b7766c8`.  
 **Probe source blob:** `11dc14fa23944e4b9cb8788429e6b751931930c0`.  
 **Probe source:** [`firmware/diagnostic/s760_g2_pi32v2_probe.c`](../../firmware/diagnostic/s760_g2_pi32v2_probe.c)  
 **Readiness implementation:** [`firmware/common/s760_page_pipeline_ready.c`](../../firmware/common/s760_page_pipeline_ready.c)  
 **Workflow:** [S-760 G2 isolated PI32v2 probe compile-link (NO FLASH)](../../.github/workflows/s760-g2-isolated-probe-compile.yml)  
-**Diagnostic push run:** [success on source commit `af9ddb177...`](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52868000577)  
-**Diagnostic PR run:** [success on exact PR HEAD `2c80605...`](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52868024943)  
-**Exact-HEAD host validation:** [G2 host PR run](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52868024872) · [G1 parser PR run](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52868024816)  
-**Artifact:** [s760-g2-isolated-probe-compile-link-no-flash](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52868024943/artifacts/18289526816)
+**Diagnostic push run:** [success on exact source commit](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/528681?run)  
+**Diagnostic PR run:** [success on exact PR HEAD](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52868202395)  
+**Exact-HEAD host validation:** [G2 host PR run](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52868202363) · [G1 parser PR run](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52868202452)  
+**Artifact:** [s760-g2-isolated-probe-compile-link-no-flash](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52868202395/artifacts/18288558315)
 
 ## 1. Reproducible build identity
 
@@ -34,21 +34,21 @@ The diagnostic-only ELF linked successfully with an empty undefined-symbol repor
 
 | ELF section | Size | Address |
 |---|---:|---:|
-| `.text` | 2,396 B | `0x02000120` |
+| `.text` | 2,420 B | `0x02000120` |
 | `.ram_text` | 0 B | `0x01C00000` |
 | `.data` | 0 B | `0x01C08000` |
-| `.bss` | 4,172 B | `0x01C08000` |
+| `.bss` | 4,176 B | `0x01C08000` |
 | `.pool` | 0 B | `0x01C20000` |
 | `.noinit` | 64 B | `0x01C7C000` |
 
-The BSS contains the 4,096-byte two-half diagnostic audio buffer and 76 bytes of probe state, including the production one-byte readiness gate. The 64-byte `.noinit` region is the Dinghy fatal-crash record. This is the diagnostic image's footprint, not the production S-760 application or G2 runtime RAM budget.
+The BSS contains the 4,096-byte two-half diagnostic audio buffer and 80 bytes of probe state, including the production one-byte readiness gate. The 64-byte `.noinit` region is the Dinghy fatal-crash record. This is the diagnostic image's footprint, not the production S-760 application or G2 runtime RAM budget.
 
 The linker map and symbol report expose the actual static addresses:
 
-- readiness gate: `0x01C09036` (one byte)
-- shared byte test object: `0x01C09037`
-- aligned shared word test object: `0x01C09044`
-- publication sentinel: `0x01C0902C`
+- readiness gate: `0x01C0903A` (one byte)
+- shared byte test object: `0x01C0903B`
+- aligned shared word test object: `0x01C09048`
+- publication sentinel: `0x01C09030`
 
 The ELF contains `s760_page_pipeline_ready_isr`, `s760_page_pipeline_publish_ready`, `fm1_alnk0_irq`, `fm1_timer5_irq`, and the retained `s760_probe_irq1_mask_window` entry. The compiler-generated disassembly is included for review. The byte and aligned word accesses are emitted as byte-width and word-width loads/stores. This proves compiler lowering only; it does not prove physical bus indivisibility, controller ordering, or runtime behaviour under nested interrupts.
 
@@ -89,10 +89,10 @@ This is still only probe logic. No invocation has occurred, and IRQ-1 remains op
 ## 5. Evidence package and checksums
 
 - Artifact ID: `18289526816`.
-- Artifact ZIP size: 25,577 bytes.
+- Artifact ZIP size: 25,836 bytes.
 - GitHub artifact SHA-256: `56c391ca4f14b8dace4383c24315d78ac9197cf4c5f35143e09087ff6cd3ab02`.
 - Independently downloaded artifact ZIP SHA-256: the same value.
-- ELF SHA-256: `4da0bc88fbf73947b7f9dbb17f215af56672dbc984c967d9ac9788e3a7add50e`.
+- ELF SHA-256: `4c63f2e30ddbfe60dfdee229a3140828e3f2a222522e415e10dc5f7dc1b08987`.
 
 The artifact contains the ELF, linker map, section report, object and linked disassembly, static symbol/address report, undefined-symbol report, toolchain version and archive checksum, pinned Dinghy revision, exact source commit, clean-tree status and per-file SHA-256 manifest. The per-file manifest was independently checked against the downloaded artifact; all entries passed.
 
