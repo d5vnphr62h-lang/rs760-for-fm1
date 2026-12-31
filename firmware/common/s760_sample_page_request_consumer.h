@@ -19,6 +19,8 @@ typedef struct {
     /* Caller-owned fixed workspace; keep the 1024-byte staging buffer out of
      * the main-loop stack. One workspace is required per consumer instance. */
     uint8_t payload[S760_PAGE_CACHE_PAYLOAD_BYTES];
+    /* Main-loop-only round-robin starting point for safe READY-page eviction. */
+    uint8_t eviction_cursor;
 } s760_page_request_consumer_workspace_t;
 
 typedef struct {
@@ -33,8 +35,11 @@ typedef struct {
 } s760_page_request_consumer_stats_t;
 
 /* Main-loop only. Performs at most eight requests and synchronous storage
- * reads only for newly reserved cache entries. The storage callback must
- * return exactly 'bytes' after filling that many stable bytes; negative values indicate failure. */
+ * reads only for newly reserved cache entries. On CACHE_FULL, scans at most
+ * eight slots from eviction_cursor, evicts only unpinned READY pages, and
+ * retries the reservation once. LOADING and pinned pages are never evicted.
+ * The storage callback must return exactly 'bytes' after filling that many
+ * stable bytes; negative values indicate failure. */
 void s760_page_request_consumer_process(
     s760_page_request_queue_t *queue,
     const s760_sample_directory_t *directory,
