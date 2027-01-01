@@ -66,6 +66,16 @@ The branch head `0a6991f915bf1c8cb60601905d64611e0bdb6383` was validated by GitH
 
 The handover reports 33/33 web engine/UI tests and 7/7 CD-ROM graph tests, with PCM/key-state checks and runtime/syntax checks passing. These are host-side results only. They do not prove physical FM-1 button events, physical USB/BLE MIDI, touch/browser visual layout, or device acceptance.
 
+## iPhone audio and physical-surface correction (1 Jan 2027)
+
+The iPhone test exposed two user-facing defects and one geometry mismatch:
+
+- A single imported WAV could decode successfully but remain inaudible when the metadata graph was loaded, because the keyboard handler selected the graph path before the standalone audition buffer. The handler now gives an explicitly imported single WAV priority and reports whether a voice was started. This is a source-level correction; actual iPhone speaker/headphone playback still requires device acceptance.
+- The HOME display now exposes **ENABLE AUDIO** and **LOAD WAV** directly. Both controls are invoked by an explicit user tap, which is required for reliable Web Audio activation in iOS Safari. The existing SAMPLE-page LOAD WAV and DISK-page IMPORT WAV BANK remain available.
+- The panel geometry now uses a 700×418 design stage, closely matching the FM-1's published 161.5×96.5 mm chassis ratio. The left-side controls are laid out as MASTER / SELECT over PRESETS / ALGORITHM; four assignable knobs sit at upper right; the twelve function buttons are arranged six across by two rows; and the 27 musical pads are shown as 11 upper black-note pads and 16 lower white-note pads.
+
+The change is limited to the browser WebPlayer. It does not change FM-1 firmware, physical MIDI routing, or the Roland PCM engine. Host CI run **#357** (run ID `53194019635`) passed all listed steps, including browser syntax, runtime graph integrity, browser-engine/object-graph tests, CD-ROM graph tests, and PCM/key-state/sample-packer host tests. It does not replace iPhone Safari acceptance.
+
 ## Remaining acceptance
 
 1. Inspect the panel visually on Android Chrome and iOS Safari at the FM-1-sized viewport and verify all twelve controls remain legible and tappable in landscape and rotated portrait.
@@ -73,4 +83,4 @@ The handover reports 33/33 web engine/UI tests and 7/7 CD-ROM graph tests, with 
 3. Verify the PAGE encoder still cycles all six pages and the Audio / LOAD WAV controls still work.
 4. Record physical FM-1 button/MIDI behavior separately before adding any hardware-control adapter. Do not infer it from this browser-only mapping.
 
-No PR was merged, no deployment was performed, and no firmware was flashed.
+No PR was merged and no firmware was flashed. The combined Alpha + FM-1 Preview Pages deployment is managed separately; this branch's latest UI changes still require a fresh Pages publication and iPhone re-test.
