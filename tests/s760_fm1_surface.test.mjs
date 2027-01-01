@@ -193,7 +193,9 @@ test('DISK page explains extracted WAV bank import and reports selected patch PC
   const app = await read('app.js');
   assert.match(app, /function getSelectedPatchSampleIndexes/);
   assert.match(app, /function updateBankStatus/);
-  assert.ok(app.includes('PATCH PCM ${loaded.length}/${required.length} READY'));
+  assert.ok(app.includes('PATCH BANK COVERAGE ${loaded.length}/${required.length}'));
+  assert.match(app, /const sourceLabel = playbackMode === 'cdrom'/);
+  assert.match(app, /AUDITION ACTIVE/);
 });
 
 test('CD-ROM bank playback cannot silently fall back to a standalone audition WAV', async () => {
