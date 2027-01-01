@@ -37,7 +37,7 @@ The independent [ConvertWithMoss S7xx reader](https://github.com/git-moss/Conver
 | +10 | SMT upper fade width | u8, 0..127 |
 | +11..15 | Reserved / other Partial fields | Not part of this 11-byte component payload; interpretation depends on slot position |
 
-The four component bases in a 128-byte Partial record are `0x10`, `0x20`, `0x30` and `0x40` (decimal 16, 32, 48, 64). The 11-byte payload is followed by five bytes before the next component base; those intervening bytes are not to be treated as part of the component. The reader also identifies global Partial pan/coarse/fine tune/breath control at offsets `0x2C`–`0x2F`, followed by TVF at `0x4B`, TVA at `0x60` and LFO at `0x70`.
+The four component bases in a 128-byte Partial record are `0x10`, `0x20`, `0x30` and `0x40` (decimal 16, 32, 48, 64). The 11-byte payload is followed by five bytes before the next component base; those intervening bytes are not to be treated as part of the component. The intervening bytes are position-dependent rather than one generic reserved area: `0x1B` is skipped, `0x1C`–`0x1F` hold output assignment/stereo-mix/Partial-level fields, `0x2B` is skipped, `0x2C`–`0x2F` hold global Partial pan/coarse tune/fine tune/breath control, and `0x3B`–`0x3F` are skipped. The TVF section begins at `0x4B`, TVA at `0x60` and LFO at `0x70`.
 
 This is strong independent S7xx implementation evidence, not yet a byte-for-byte verification against our specific `CDROM2.iso` (SHA-256 `1e3e25be27366d9499927417cf9a8194cc66269bca263466ce576e26b8291618`). The raw ISO is not present in the accessible repository/library snapshot. Do not mark the CDROM2 values hardware-validated or source-cross-checked until the same records are decoded from that exact image and compared with this parser.
 
@@ -84,3 +84,5 @@ The browser implementation is a companion/acceptance harness, not proof of firmw
 A separate raw-field decoder has been added to `tools/s760_cdrom_graph.py` on the follow-up branch. Full graph output now includes all four `sample_components` with the fields above. The existing compact browser graph deliberately remains unchanged: `compact()` still exports only `sample_slots` until the component data has been verified against the exact ISO and its runtime contract is reviewed.
 
 Synthetic tests were added for signed pitch/pan/tune values, level, velocity boundaries and fades, Off slots, the 16-byte stride and 11-byte payload boundary. These tests are added but have not yet been executed in CI or against the original ISO. This decoder is metadata-only; it does not change browser playback or firmware DSP.
+
+The new parser intentionally stops at the four SMT component payloads for this change. It does not yet decode the global Partial fields or TVF/TVA/LFO sections, and it does not interpret velocity curves, crossfade law, stereo pairing, or sample DSP.
