@@ -2,7 +2,7 @@
 
 Date: 2027-01-01  
 Branch: `work/s760-cdrom-bank-import-ux-2027-01-01`  
-Tracking: https://github.com/d5vnphr62h-lang/rs760-for-fm1/issues/40  
+Tracking: [#40](https://github.com/d5vnphr62h-lang/rs760-for-fm1/issues/40) · [#42 SMT slot semantics](https://github.com/d5vnphr62h-lang/rs760-for-fm1/issues/42)  
 Pull request: https://github.com/d5vnphr62h-lang/rs760-for-fm1/pull/41
 
 ## Implemented
@@ -24,3 +24,7 @@ The selected Patch coverage indicator counts distinct Sample identities referenc
 ## Validation boundary
 
 Surface tests were added for import instructions, Patch PCM coverage, active-source status and source-mode isolation. The PR is draft and CI has not yet reported a run. Manual iPhone validation of importing a real extracted bank and auditioning a known CD-ROM Patch remains required.
+
+## Next fidelity work
+
+The bank importer and source-mode isolation do not resolve the S-760's four-slot Partial SMT behavior. That is tracked separately in [issue #42](https://github.com/d5vnphr62h-lang/rs760-for-fm1/issues/42). The browser currently plays only the first non-empty slot; do not describe the current result as full Partial playback, stereo reconstruction or multi-slot fidelity.
