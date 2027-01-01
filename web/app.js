@@ -17,6 +17,7 @@ let selectedPart = 1;
 let keyBase = 60; // lowest of the 27 musical keys; octave buttons move it by 12 within MIDI 24..96
 const sampleBank = new Map();
 const decodedSampleBank = new Map();
+let playbackMode = 'audition'; // explicit source selection: single WAV or CD-ROM bank
 const MAX_DECODED_SAMPLES = 8;
 
 function getCachedSample(index) {
@@ -177,7 +178,7 @@ function renderKeyboard() {
         // substitute a stale standalone audition WAV for a missing bank Sample.
         let startedVoice = null;
         let playbackBuffer = null;
-        if (objectGraph && sampleBank.size > 0) {
+        if (objectGraph && playbackMode === 'cdrom' && sampleBank.size > 0) {
           const resolved = resolveKeyboardSample(item.note);
           if (!resolved?.sample) {
             setMessage(resolved?.partial ? `NO SAMPLE ASSIGNED · ${resolved.partial.name}` : 'NO PARTIAL ASSIGNED FOR THIS KEY');
@@ -331,6 +332,7 @@ async function importWavFiles(files) {
       const file = auditionFiles[0];
       const buffer = await engine.decodeSample(await file.arrayBuffer());
       engine.buffer = buffer;
+      playbackMode = 'audition';
       sampleInfo = { duration: buffer.duration, sampleRate: buffer.sampleRate, frames: buffer.length, channels: buffer.numberOfChannels, name: file.name };
       $('sampleName').textContent = file.name.toUpperCase().slice(0, 28);
       $('sampleChannels').textContent = String(sampleInfo.channels);
@@ -348,6 +350,7 @@ async function importWavFiles(files) {
       return;
     }
   }
+  if (mapped > 0) playbackMode = 'cdrom';
   $('sampleStatus').textContent = `SAMPLE BANK · ${sampleBank.size} / ${objectGraph?.samples.length || '?'} FILES MAPPED`;
   $('sampleName').textContent = sampleBank.size ? 'BANK FILES INDEXED' : 'NO SAMPLE';
   $('sampleChannels').textContent = 'LAZY';
