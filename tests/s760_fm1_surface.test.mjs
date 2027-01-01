@@ -117,6 +117,21 @@ test('the 27 FM-1 keys remain musical input only on MIDI notes 60 through 86', (
   assert.match(html, /id="keyboard"/);
 });
 
+test('home screen exposes iOS audio unlock and WAV import controls', async () => {
+  assert.match(html, /id="quickAudioButton"/);
+  assert.match(html, /id="quickLoadButton"/);
+  const app = await read('app.js');
+  assert.match(app, /function openSingleWavPicker/);
+  assert.match(app, /function enableBrowserAudio/);
+  assert.match(app, /if \(sampleInfo && engine\.buffer\)/);
+});
+
+test('27 FM-1 keys are rendered as two separate rows of silicone pads', () => {
+  assert.match(css, /\.key\.black\{top:7px;height:44px/);
+  assert.match(css, /\.key\.white\{top:64px;height:48px/);
+  assert.match(css, /\.keyboard\{left:20px;top:278px;width:660px;height:120px/);
+});
+
 test('palette stays Roland charcoal, not the FM Tune accent palette', () => {
   assert.match(css, /--case:#292c30/);
   assert.match(css, /--key-white:#f0f0ed/);
