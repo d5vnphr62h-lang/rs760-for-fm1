@@ -99,7 +99,7 @@ All listed runs completed successfully at the recorded heads. These are host-sid
 |---|---|---:|---:|---|---|
 | #41 | CD-ROM WAV-bank import and playback-source isolation | 45 | 38 | PCM/key-state/app-key C tests, sample-packer, benchmark, ASan/UBSan; S-7 SysEx C and 20 Python protocol tests | [run 53208379398](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/53208379398) |
 | #43 | Roland SMT semantics documentation | 39 | 36 | Same PCM/SysEx host suites and sanitizers | [run 53207221673](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/53207221673) |
-| #44 | Literal FM-1 physical surface layout | 45 | 40 | Same PCM/SysEx host suites and sanitizers | [run 53208105239](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/53208105239) |
+| #44 | Literal FM-1 physical surface layout | 45 | 40 | Same PCM/SysEx host suites and sanitizers | [run 53210467492 — latest merged-base validation](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/53210467492) |
 | #45 | Raw Partial SMT parameter decoder | 43 | 36 | Same PCM/SysEx host suites and sanitizers | [run 53208252689](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/53208252689) |
 
 For PR #41, the 45 Python tests include six new extractor tests: WAV/manifest output, stale parameter-name handling, bounded extraction, FAT chain early termination, FAT chain overrun, and invalid-image rejection. The 38 WebPlayer tests include the current engine/audio/object-graph/FM-1 surface test set.
@@ -115,7 +115,7 @@ The workflows run synthetic fixtures in CI. The proprietary ISO and extracted au
 | [#44](https://github.com/d5vnphr62h-lang/rs760-for-fm1/pull/44) | Literal FM-1 physical surface layout | Open, Draft, unmerged | Browser UI geometry and control semantics only |
 | [#45](https://github.com/d5vnphr62h-lang/rs760-for-fm1/pull/45) | Raw Partial SMT decoder | Open, Draft, unmerged | Metadata decoder; no DSP runtime claim |
 
-PR #44's branch had diverged from its PR #41 base. A two-parent merge commit was added to the PR #44 branch to preserve both histories and incorporate the latest PR #41 base. A fresh CI run was queued after that update; the prior passing run #53208105239 is evidence for the preceding head only. The new head must be considered pending until its Actions run completes.
+PR #44's branch had diverged from its PR #41 base. A two-parent merge commit (`8b27bc41885f7a3f6fdf0f73fb991ee3f81539d5`) was added to preserve both histories and incorporate the latest PR #41 base. Fresh full host validation [run #53210467492](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/53210467492) then completed successfully on that merged head: 45 Python tests, 40 WebPlayer tests, 5 PCM-host Python tests, 20 S-7 SysEx Python tests, both C host suites, benchmark and sanitizers all passed.
 
 ## 7. FM-1 physical surface evidence and limitations
 
