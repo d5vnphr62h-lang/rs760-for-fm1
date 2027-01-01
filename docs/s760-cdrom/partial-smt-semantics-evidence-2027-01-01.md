@@ -19,6 +19,28 @@ The manual establishes the following behavior:
 
 The Roland manual is the primary authority for these semantics. The secondary article [The Roland S-760 Demystified](https://cdn.roland.com/assets/media/pdf/S760_Demystified.pdf) independently describes combining up to four mono or two stereo Samples and crossfading them within a Partial.
 
+## Independent raw-parameter layout cross-check
+
+The independent [ConvertWithMoss S7xx reader](https://github.com/git-moss/ConvertWithMoss/blob/90b1a6c1dca116326d48b82754ca2b2aa72d3a6e/src/main/java/de/mossgrabers/convertwithmoss/format/roland/s7xx/S770Partial.java) reads each Partial component as an 11-byte structure at the start of each 16-byte slot. Its matching [image writer](https://github.com/git-moss/ConvertWithMoss/blob/90b1a6c1dca116326d48b82754ca2b2aa72d3a6e/src/main/java/de/mossgrabers/convertwithmoss/format/roland/s7xx/S770ImageWriter.java) writes the same fields and ranges. This independently agrees with our already-decoded Sample-index offsets.
+
+| Relative byte | Field | Encoding / documented range |
+|---:|---|---|
+| +0..1 | Sample index | u16 LE; `0xFFFF` = Off |
+| +2 | Pitch key-follow | signed 8-bit; ConvertWithMoss documents -16..+16 (value/8) |
+| +3 | Sample level | u8, 0..127 |
+| +4 | Sample pan | s8; -32..+32, 33=Random, 34=Key+, 35=Key- |
+| +5 | Coarse tune | s8 semitones, -48..+48 |
+| +6 | Fine tune | s8 cents, -50..+50 |
+| +7 | SMT velocity lower | u8, 0..127 |
+| +8 | SMT lower fade width | u8, 0..127 |
+| +9 | SMT velocity upper | u8, 0..127 |
+| +10 | SMT upper fade width | u8, 0..127 |
+| +11..15 | Reserved / other Partial fields | Not part of this 11-byte component payload; interpretation depends on slot position |
+
+The four component bases in a 128-byte Partial record are `0x10`, `0x20`, `0x30` and `0x40` (decimal 16, 32, 48, 64). The 11-byte payload is followed by five bytes before the next component base; those intervening bytes are not to be treated as part of the component. The reader also identifies global Partial pan/coarse/fine tune/breath control at offsets `0x2C`–`0x2F`, followed by TVF at `0x4B`, TVA at `0x60` and LFO at `0x70`.
+
+This is strong independent S7xx implementation evidence, not yet a byte-for-byte verification against our specific `CDROM2.iso` (SHA-256 `1e3e25be27366d9499927417cf9a8194cc66269bca263466ce576e26b8291618`). The raw ISO is not present in the accessible repository/library snapshot. Do not mark the CDROM2 values hardware-validated or source-cross-checked until the same records are decoded from that exact image and compared with this parser.
+
 ## What our ISO decoder currently establishes
 
 The current parser is `tools/s760_cdrom_graph.py`. It reads 128-byte Partial parameter records and extracts Sample references from offsets 16, 32, 48 and 64.
@@ -56,3 +78,9 @@ The browser implementation is a companion/acceptance harness, not proof of firmw
 - Existing reconstruction: `docs/s760-cdrom/object-graph-reconstruction.md`
 - PCM bank/import tracking: [Issue #40](https://github.com/d5vnphr62h-lang/rs760-for-fm1/issues/40)
 - SMT semantics and raw-byte mapping: [Issue #42](https://github.com/d5vnphr62h-lang/rs760-for-fm1/issues/42)
+
+## Decoder implementation status (1 Jan 2027)
+
+A separate raw-field decoder has been added to `tools/s760_cdrom_graph.py` on the follow-up branch. Full graph output now includes all four `sample_components` with the fields above. The existing compact browser graph deliberately remains unchanged: `compact()` still exports only `sample_slots` until the component data has been verified against the exact ISO and its runtime contract is reviewed.
+
+Synthetic tests were added for signed pitch/pan/tune values, level, velocity boundaries and fades, Off slots, the 16-byte stride and 11-byte payload boundary. These tests are added but have not yet been executed in CI or against the original ISO. This decoder is metadata-only; it does not change browser playback or firmware DSP.
