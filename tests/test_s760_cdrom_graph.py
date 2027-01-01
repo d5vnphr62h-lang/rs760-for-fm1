@@ -30,6 +30,37 @@ class GraphDecoderTests(unittest.TestCase):
         self.assertEqual(g["patches"][0]["key_zones"],[[60,60,0]])
         self.assertEqual(g["partials"][0]["sample_slots"],[0,None,None,None])
         self.assertEqual(g["summary"]["orphan_counts"],{"performances":0,"patches":0,"partials":0,"samples":0})
+
+    def test_decodes_partial_smt_component_parameters(self):
+        b=self.fixture(); o=3756*512
+        struct.pack_into("<H",b,o+16,0)
+        b[o+18]=0xF8  # pitch key-follow: signed -8
+        b[o+19]=96    # sample level
+        b[o+20]=0xE0  # pan: signed -32
+        b[o+21]=0xFE  # coarse tune: signed -2
+        b[o+22]=5     # fine tune: +5 cents
+        b[o+23]=12    # velocity lower point
+        b[o+24]=3     # lower fade width
+        b[o+25]=110   # velocity upper point
+        b[o+26]=7     # upper fade width
+        g=m.decode_image(b)
+        partial=g["partials"][0]
+        self.assertEqual(partial["sample_slots"],[0,None,None,None])
+        self.assertEqual(partial["sample_components"][0],{
+            "sample_index":0,"pitch_key_follow":-8,"level":96,"pan":-32,
+            "coarse_tune":-2,"fine_tune":5,"velocity_low":12,"fade_low":3,
+            "velocity_high":110,"fade_high":7})
+        self.assertIsNone(partial["sample_components"][1]["sample_index"])
+        self.assertEqual(g["layout"]["partial_component_stride_bytes"],16)
+        self.assertEqual(g["layout"]["partial_component_parameter_bytes"],11)
+        self.assertEqual(g["validation"]["partial_component_slots_decoded"],4)
+        # Keep the existing compact browser graph stable until runtime adoption is reviewed.
+        self.assertNotIn("sample_components",m.compact(g)["partials"][0])
+
+    def test_partial_component_decoder_rejects_truncated_record(self):
+        with self.assertRaisesRegex(m.DiskFormatError,"outside record"):
+            m.decode_sample_component(bytes(10),0)
+
     def test_rejects_bad_volume_performance_reference(self):
         b=self.fixture(); struct.pack_into("<H",b,2156*512+32,1)
         with self.assertRaisesRegex(m.DiskFormatError,"missing Performance"): m.decode_image(b)
