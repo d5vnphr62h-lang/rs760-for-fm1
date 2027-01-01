@@ -118,3 +118,16 @@ LFO field order: waveform, rate, key sync, delay, delay key follow, detune, sign
 The metadata-only decoder now exports these fields in each full-graph Partial record. It still leaves the compact browser graph unchanged. This means the raw record is now structurally represented in the diagnostic output, but no S-760 runtime playback behavior is inferred or implemented from the decoded fields yet.
 
 The layout is derived from the independent ConvertWithMoss S7xx reader and matching writer at commit 90b1a6c1dca116326d48b82754ca2b2aa72d3a6e. It remains subject to byte-for-byte comparison with this project's exact CDROM2.iso before declaring source-image validation complete.
+
+
+## Source verification and decoder status correction (1 Jan 2027)
+
+The earlier statements in this document that the exact ISO was unavailable, that component controls were not decoded, and that TVF/TVA/LFO sections were not decoded are superseded by the follow-up work on this branch.
+
+The supplied `S760CD(3).zip` contains `CDROM2.iso` with SHA-256 `1e3e25be27366d9499927417cf9a8194cc66269bca263466ce576e26b8291618`, an exact match to the recorded project source. Independent structural revalidation against that exact image confirms the directory/object graph, names, references and counts. See [source-image verification](source-image-verification-2027-01-01.md).
+
+The follow-up parser now decodes the four SMT component payloads and the global Partial, TVF, TVA and LFO sections into the full diagnostic graph. The compact browser graph remains unchanged. The source values are available for inspection, but this does not establish hardware/display correctness or justify runtime playback behavior.
+
+Raw values in the exact ISO include component Pan value 37 in `CRY:Oyster Shell`, component 2. The currently recorded independent mapping does not explain 37. TVF filter-mode raw value 255 also occurs frequently. Preserve both raw values; do not silently normalize them. See [raw-value observations](partial-raw-value-observations-2027-01-01.md).
+
+The synthetic tests in this PR have still not been executed in CI or locally in this work session. No test pass is claimed. The ZIP binary itself has not been uploaded as a GitHub Release Asset; only source identity and audit documentation have been committed.
