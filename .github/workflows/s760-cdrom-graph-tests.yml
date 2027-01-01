@@ -4,9 +4,11 @@ on:
   push:
     branches:
       - work/s760-virtual-instrument-alpha-0.1
+      - 'work/s760-*'
   pull_request:
     branches:
       - work/s7-pr6-followup-2026-12-22
+      - docs/s760-smt-semantics-evidence-2027-01-01
 
 permissions:
   contents: read
