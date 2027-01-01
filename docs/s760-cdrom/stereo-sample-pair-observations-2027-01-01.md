@@ -29,7 +29,7 @@ The five non-adjacent placements are:
 - `VL :Moby`, Partial `VL :Moby`: L in component 1, R in component 3.
 - `VL :Macro`, Partial `VL :Macro`: L in component 1, R in component 3.
 
-The two reversed pan orientations occur in the K4 BlueEyes family in Partial `K4 :Dble HelixB`: the L/R component positions are reversed relative to the usual pan values. Preserve the observed data rather than correcting the apparent orientation.
+The two reversed pan orientations occur in Partial `K4 :K4-BlueEyes3`: one pair occupies components 3+4 and the other components 1+2, with L=+32/R=-32 for both. Preserve the observed data rather than correcting the apparent orientation.
 
 ## Evidence boundary / open question
 
