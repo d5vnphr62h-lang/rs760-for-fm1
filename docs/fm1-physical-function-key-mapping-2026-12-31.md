@@ -80,7 +80,7 @@ The change is limited to the browser WebPlayer. It does not change FM-1 firmware
 
 1. Inspect the panel visually on Android Chrome and iOS Safari at the FM-1-sized viewport and verify all twelve controls remain legible and tappable in landscape and rotated portrait.
 2. Tap each function button and confirm the visible status/page behavior matches this table.
-3. Verify the PAGE encoder still cycles all six pages and the Audio / LOAD WAV controls still work.
+3. Verify the SELECT encoder still cycles all six pages and the Audio / LOAD WAV controls still work.
 4. Record physical FM-1 button/MIDI behavior separately before adding any hardware-control adapter. Do not infer it from this browser-only mapping.
 
 No PR was merged and no firmware was flashed. The combined Alpha + FM-1 Preview Pages deployment is managed separately; this branch's latest UI changes still require a fresh Pages publication and iPhone re-test.
