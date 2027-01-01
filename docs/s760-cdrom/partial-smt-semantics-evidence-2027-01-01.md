@@ -86,3 +86,35 @@ A separate raw-field decoder has been added to `tools/s760_cdrom_graph.py` on th
 Synthetic tests were added for signed pitch/pan/tune values, level, velocity boundaries and fades, Off slots, the 16-byte stride and 11-byte payload boundary. These tests are added but have not yet been executed in CI or against the original ISO. This decoder is metadata-only; it does not change browser playback or firmware DSP.
 
 The new parser intentionally stops at the four SMT component payloads for this change. It does not yet decode the global Partial fields or TVF/TVA/LFO sections, and it does not interpret velocity curves, crossfade law, stereo pairing, or sample DSP.
+
+
+## Full 128-byte Partial layout from independent S7xx reader/writer
+
+The fixed 128-byte record layout is now mapped beyond the SMT slots. Offsets below are relative to the beginning of a Partial parameter record (after the 16-byte name).
+
+| Offset | Size | Section / fields |
+|---:|---:|---|
+| 0x00–0x0F | 16 | Partial name |
+| 0x10–0x1A | 11 | SMT component 1 |
+| 0x1B | 1 | Skip / pad |
+| 0x1C–0x1F | 4 | Output assign 8, stereo mix level, Partial level, output assign 6 |
+| 0x20–0x2A | 11 | SMT component 2 |
+| 0x2B | 1 | Skip / pad |
+| 0x2C–0x2F | 4 | Global Partial pan, coarse tune, fine tune, breath control |
+| 0x30–0x3A | 11 | SMT component 3 |
+| 0x3B–0x3F | 5 | Skip / pad |
+| 0x40–0x4A | 11 | SMT component 4 |
+| 0x4B–0x5F | 21 | TVF |
+| 0x60–0x6F | 16 | TVA |
+| 0x70–0x78 | 9 | LFO |
+| 0x79–0x7F | 7 | Trailing pad |
+
+TVF field order: filter mode, cutoff, resonance, velocity-curve type, cutoff/time/envelope velocity sensitivities, four envelope levels, four envelope times, TVF envelope depth, pitch-envelope depth, key-follow point, envelope-time key follow, envelope-depth key follow, cutoff key follow.
+
+TVA field order: velocity-curve type and ratio, time-velocity sensitivity, four envelope levels, four envelope times, one skipped byte, key-follow point, signed envelope-time key follow, one skipped byte, signed level key follow.
+
+LFO field order: waveform, rate, key sync, delay, delay key follow, detune, signed pitch depth, signed TVF depth, signed TVA depth.
+
+The metadata-only decoder now exports these fields in each full-graph Partial record. It still leaves the compact browser graph unchanged. This means the raw record is now structurally represented in the diagnostic output, but no S-760 runtime playback behavior is inferred or implemented from the decoded fields yet.
+
+The layout is derived from the independent ConvertWithMoss S7xx reader and matching writer at commit 90b1a6c1dca116326d48b82754ca2b2aa72d3a6e. It remains subject to byte-for-byte comparison with this project's exact CDROM2.iso before declaring source-image validation complete.
