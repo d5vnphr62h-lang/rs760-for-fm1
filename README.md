@@ -34,3 +34,8 @@ This repository is exclusively for the Roland S-760 / S-7xx sampler project. It 
 ## Current status
 
 The initial S-760 disk and L-Series extraction have been inspected and documented. A reference-architecture specification based on Roland's manuals and technical specifications is now in the development branch. The DSP engine, complete media parser, faithful instrument reconstruction and FM-1 integration remain implementation work.
+
+
+## WebPlayer-to-firmware handover (1 January 2027)
+
+The WebPlayer's single-WAV audition is now user-confirmed on iPhone. The CD-ROM graph remains metadata-only; original library playback requires a Sample-ID-indexed WAV/PCM bank and a complete Patch → Partial → SMT → Sample → PCM resolution path. The firmware implications, storage/cache constraints and shared browser/C test fixtures are recorded in [the WebPlayer findings for the firmware roadmap](docs/handovers/webplayer-findings-for-firmware-roadmap-2027-01-01.md), tracked in [issue #40](https://github.com/d5vnphr62h-lang/rs760-for-fm1/issues/40).
