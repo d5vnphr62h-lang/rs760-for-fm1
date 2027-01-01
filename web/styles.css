@@ -78,6 +78,8 @@ button{touch-action:manipulation}
 .graph-selectors label{display:grid;grid-template-columns:62px 1fr;align-items:center;gap:4px;color:#b9c0c7;font-size:7px;letter-spacing:.05em}
 .graph-selectors select{width:100%;min-width:0;height:20px;padding:1px 4px;border:1px solid #535b64;border-radius:2px;background:#181d23;color:#f0f1f2;font-size:8px}
 .graph-counts{max-height:28px;font-size:7px;margin-top:3px}
+.bank-status{max-height:30px;margin-top:3px;border-color:#858d96;font-size:7px}
+.bank-help{margin:3px 1px 0!important;max-height:23px!important;font-size:7px!important;line-height:1.2!important;color:#aeb5bd!important}
 .sample-stats{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:8px 0}
 .sample-stats span{font-size:7px;color:#b9c0c7;border:1px solid #454c54;padding:5px}
 .sample-stats b{color:#f0f1f2;margin-left:3px}
