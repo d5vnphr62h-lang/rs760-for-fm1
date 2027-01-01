@@ -173,7 +173,7 @@ function renderKeyboard() {
     }
     // Black pads sit between adjacent white-key centres, not on top of them.
     const left = item.black
-      ? item.whiteIndex * 6.25 + 3.725
+      ? item.whiteIndex * 6.25 - 2.525
       : item.whiteIndex * 6.25 + 0.6;
     key.style.left = `${left}%`;
     key.setAttribute('aria-label', `${comboLabel ? comboLabel + ' combo legend; ' : ''}${item.label}, MIDI ${item.note}`);
