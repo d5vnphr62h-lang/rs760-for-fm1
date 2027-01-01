@@ -30,7 +30,7 @@ This is independent implementation evidence. The following counts were recompute
 | Clusters shared by multiple Samples | 0 |
 | Samples with zero computed frames | 0 |
 | Total computed PCM payload | 55,553,192 bytes |
-| Total cluster allocations | 1,504? |
+| Total allocated clusters | 6,100 |
 
 The 55,553,192-byte total is computed as two bytes per frame, using the maximum of the parameter record's three end-address fields, clipped to the declared cluster allocation. It is the raw sample payload total, not a WAV archive size.
 
