@@ -119,7 +119,8 @@ if __name__=="__main__": unittest.main()
     def test_preserves_unresolved_raw_pan_and_filter_mode_values(self):
         b=self.fixture(); o=3756*512
         struct.pack_into("<H",b,o+16,0)
-        b[o+20]=37  # Observed in CDROM2 Partial CRY:Oyster Shell, component 2.
+        struct.pack_into("<H",b,o+32,0)  # Reuse the fixture Sample in component 2.
+        b[o+36]=37  # Observed in CDROM2 Partial CRY:Oyster Shell, component 2.
         b[o+75]=255  # Preserve raw filter-mode byte; do not normalize to -1/Off.
         p=m.decode_image(b)["partials"][0]
         self.assertEqual(p["sample_components"][0]["pan"],0)  # Component 1 fixture remains centered.
