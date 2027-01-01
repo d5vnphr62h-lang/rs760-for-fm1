@@ -10,15 +10,15 @@ const read = name => readFile(fileURLToPath(new URL('../web/' + name, import.met
 const html = await read('index.html');
 const css = await read('styles.css');
 
-test('FM-1 panel is a single 880x420 chassis with the display in the bezel', () => {
-  assert.equal(PANEL_W, 880);
-  assert.equal(PANEL_H, 420);
+test('FM-1 panel follows the physical 161.5:96.5 chassis proportion with the display in the bezel', () => {
+  assert.equal(PANEL_W, 700);
+  assert.equal(PANEL_H, 418);
   assert.match(html, /id="viewport"/);
   assert.match(html, /id="safe"/);
   assert.match(html, /id="stage"/);
   assert.match(html, /class="fm1-chassis"/);
   assert.match(html, /class="screen-frame"/);
-  assert.match(css, /#stage\{[^}]*width:880px;[^}]*height:420px/);
+  assert.match(css, /#stage\{[^}]*width:700px;[^}]*height:418px/);
   assert.doesNotMatch(css, /#stage\{[^}]*1200px/);
 });
 
@@ -84,14 +84,14 @@ test('the full physical FM-1 function row is present with explicit action wiring
   assert.match(app, /SEQUENCER NOT IMPLEMENTED/);
 });
 
-test('physical function buttons fit between the encoder field and keyboard without overlap', () => {
-  assert.match(css, /\.function-grid\{left:586px;top:126px;width:270px;[^}]*gap:6px/);
-  assert.match(css, /\.function-grid \.fbtn\{height:48px/);
-  assert.match(css, /\.hw-state\{left:24px;top:270px/);
+test('physical function buttons use the FM-1 six-by-two arrangement and fit above the keybed', () => {
+  assert.match(css, /\.function-grid\{left:466px;top:110px;width:218px;[^}]*repeat\(6,minmax\(0,1fr\)\);gap:5px/);
+  assert.match(css, /\.function-grid \.fbtn\{height:34px/);
+  assert.match(css, /\.hw-state\{left:24px;top:252px/);
   // Three 48px rows plus two 6px gaps end at y=282, above the keyboard at y=284.
-  assert.ok(126 + 3 * 48 + 2 * 6 <= 284);
+  assert.ok(110 + 2 * 34 + 5 <= 278);
   // The status indicator is on the left, outside the function-button grid.
-  assert.ok(24 + 270 < 586);
+  assert.ok(24 + 200 < 466);
 });
 
 test('function actions have a persistent visible screen status region', async () => {
@@ -125,7 +125,7 @@ test('palette stays Roland charcoal, not the FM Tune accent palette', () => {
 });
 
 test('all app-required controls and status nodes exist', () => {
-  const required = ['audioDot','audioState','modeLabel','dirtyState','performanceName','partDisplay','patchName','voiceCount',
+  const required = ['quickAudioButton','quickLoadButton','audioDot','audioState','modeLabel','dirtyState','performanceName','partDisplay','patchName','voiceCount',
     'mainMessage','patchPageName','patchMessage','partialMessage','sampleName','sampleRate','sampleFrames',
     'sampleDuration','sampleChannels','samplePageMessage','sampleStatus','graphStatus','graphCounts','volumeSelect',
     'performanceSelect','partSelect','importBankButton','systemMessage','rootValue','rootKey','tuneValue','fineTune',
