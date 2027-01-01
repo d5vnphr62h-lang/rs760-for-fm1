@@ -23,6 +23,8 @@ The supplied source image was revalidated and the Sample payloads were extracted
 
 The output archive contains 562 WAV files plus `manifest.json`. The archive is a local working artifact and is not committed to GitHub. The extracted PCM is not redistributed by this repository.
 
+Generated local archive: `S760CD_WAV-bank.zip`, 41,109,210 bytes, SHA-256 `7a52796ea6de1037a3cd078c7f7258f758a7cea0a7c3f6d3f4b66a046120a9f7`.
+
 ## Source fields and identity rules
 
 - The Sample directory at block 1644 supplies the authoritative Sample name, first cluster and cluster count.
