@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - work/s760-physical-function-keys-2026-12-31
   workflow_dispatch:
 
 permissions:
