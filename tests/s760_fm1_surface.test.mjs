@@ -96,7 +96,7 @@ test('physical function buttons use the FM-1 six-by-two arrangement and fit abov
 
 test('function actions have a persistent visible screen status region', async () => {
   assert.match(html, /id="functionStatus" role="status" aria-live="polite"/);
-  assert.match(css, /\.screen-notice\{[^}]*height:16px/);
+  assert.match(css, /\.screen-notice\{[^}]*height:13px/);
   const app = await read('app.js');
   assert.match(app, /\$\('functionStatus'\)\.textContent = message/);
 });
@@ -127,9 +127,9 @@ test('home screen exposes iOS audio unlock and WAV import controls', async () =>
 });
 
 test('27 FM-1 keys are rendered as two separate rows of silicone pads', () => {
-  assert.match(css, /\.key\.black\{top:7px;height:44px/);
-  assert.match(css, /\.key\.white\{top:64px;height:48px/);
-  assert.match(css, /\.keyboard\{left:20px;top:278px;width:660px;height:120px/);
+  assert.match(css, /\.key\.black\{top:9px;height:70px;width:5%/);
+  assert.match(css, /\.key\.white\{top:87px;height:70px;width:5%/);
+  assert.match(css, /\.keyboard\{left:24px;top:247px;width:636px;height:164px/);
 });
 
 test('palette stays Roland charcoal, not the FM Tune accent palette', () => {
