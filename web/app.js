@@ -155,19 +155,28 @@ function resolveKeyboardSample(note) {
 }
 function renderKeyboard() {
   keyboard.replaceChildren();
+  const comboLabels = ['OP1','OP2','OP3','OP4','OP5','OP6','PIT','GLO','MONO','POLY',''];
+  let comboIndex = 0;
   for (const item of keyboardNotes(keyBase)) {
     const key = document.createElement('button');
     key.type = 'button';
     key.className = `key ${item.black ? 'black' : 'white'}`;
-    key.textContent = item.label;
     key.dataset.note = String(item.note);
-    // The physical FM-1 has two distinct rows of silicone pads:
-    // 11 black-note pads above 16 white-note pads, not overlapping piano keys.
+    // The real FM-1 has 11 labelled combo pads above 16 unlabelled piano pads.
+    // The top-row legends are printed on the hardware; they are secondary
+    // controls on the FM-1, while this S-760 WebPlayer keeps all 27 pads musical.
+    const comboLabel = item.black ? comboLabels[comboIndex++] : '';
+    if (comboLabel) {
+      key.classList.add('combo');
+      key.dataset.combo = comboLabel;
+      key.textContent = comboLabel;
+    }
+    // Black pads sit between adjacent white-key centres, not on top of them.
     const left = item.black
-      ? item.whiteIndex * 6.25 - 2.8
-      : item.whiteIndex * 6.25 + 0.3;
+      ? item.whiteIndex * 6.25 + 3.725
+      : item.whiteIndex * 6.25 + 0.6;
     key.style.left = `${left}%`;
-    key.setAttribute('aria-label', `${item.label}, MIDI ${item.note}`);
+    key.setAttribute('aria-label', `${comboLabel ? comboLabel + ' combo legend; ' : ''}${item.label}, MIDI ${item.note}`);
     key.addEventListener('pointerdown', async event => {
       event.preventDefault();
       key.setPointerCapture?.(event.pointerId);
