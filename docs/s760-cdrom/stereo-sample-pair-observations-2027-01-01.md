@@ -36,3 +36,21 @@ The two reversed pan orientations occur in Partial `K4 :K4-BlueEyes3`: one pair 
 The Roland manual states that stereo Samples are automatically assigned to components 1 and 2, or components 3 and 4, when selected from the indicated starting component. The exact CDROM2 data mostly matches those adjacent placements, but five Partial/pair occurrences use non-adjacent component positions (1+3 or 2+4). The raw bytes and the independent S7xx reader establish the slot order, and the per-component hard pans are consistent with L/R channel assignment; however, the reason for the five non-adjacent layouts is not yet established.
 
 Do not rewrite or normalize these five placements. Next validation should inspect the actual WAV extraction/sample assets and, if possible, compare the affected Partials on S-760 hardware. Until then, the metadata graph should preserve the four slot positions and each Sample's exact identity/pan value. No stereo runtime behavior is implemented by this analysis.
+
+
+## Raw component-control cross-check for the five non-adjacent uses
+
+The five non-adjacent placements were re-read from the exact source image's 128-byte Partial records. In all five pair occurrences:
+- both Samples have full velocity range 1–127;
+- both fade widths are zero;
+- both component levels are 127;
+- coarse and fine tune are zero;
+- the two components are hard-panned in opposite directions (L=-32/R=+32).
+
+The affected layouts are:
+- `VL :AcoSynLD`: component 1 = L, component 3 = R; components 2 and 4 are empty.
+- `VL :ResoSQR`: two full-range stereo pairs occupy components 1+3 (the `L` pair) and 2+4 (the `A` pair); all four components are active.
+- `VL :Moby`: component 1 = L, component 3 = R; components 2 and 4 are empty.
+- `VL :Macro`: component 1 = L, component 3 = R; components 2 and 4 are empty.
+
+This rules out a velocity split or fade boundary as the explanation for these particular placements. It does **not** establish why the pairs occupy 1+3 / 2+4 while the Roland manual describes automatic stereo assignment to 1+2 or 3+4. Preserve all four raw component positions and per-component pan values. Do not normalize these records or infer a new stereo pairing rule from five observations alone.
