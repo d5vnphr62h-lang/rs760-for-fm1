@@ -17,6 +17,7 @@ The webplayer now loads the original CD-ROM's metadata-only Volume → Performan
 - Open the [webplayer](web/) when serving this repository over HTTP or HTTPS.
 - Read the [Alpha 0.1 scope and limitations](docs/alpha-0.1-browser-prototype.md).
 - Read the [CD-ROM object-graph reconstruction](docs/s760-cdrom/object-graph-reconstruction.md).
+- Review the [consolidated S-760 validation and evidence index](docs/handovers/s760-project-validation-and-evidence-index-2027-01-01.md) for source checksums, CD-ROM/PCM findings, the cross-PR CI matrix, and remaining acceptance gaps.
 - Extract the original CD-ROM Sample PCM to numbered WAVs with `python tools/s760_cdrom_extract.py CDROM2.iso --output-dir extracted --archive S760CD-WAV-bank.zip`; see [the extraction and WAV-bank validation record](docs/s760-cdrom/pcm-extraction-and-wav-bank-validation-2027-01-01.md). The default 44.1 kHz WAV rate is explicitly assumed because the source image does not encode a rate.
 - Run browser-engine host tests with `npm run test:web`.
 
