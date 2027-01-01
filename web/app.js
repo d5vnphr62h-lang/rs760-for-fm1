@@ -128,9 +128,10 @@ function updateBankStatus() {
   const required = getSelectedPatchSampleIndexes();
   const loaded = required.filter(index => sampleBank.has(index));
   const missing = required.length - loaded.length;
+  const sourceLabel = playbackMode === 'cdrom' ? 'CD-ROM ACTIVE' : (sampleInfo ? 'AUDITION ACTIVE' : 'NO PCM SOURCE ACTIVE');
   status.textContent = sampleBank.size
-    ? `PATCH PCM ${loaded.length}/${required.length} READY · BANK ${sampleBank.size}/${objectGraph.samples.length} · ${missing} REQUIRED MISSING`
-    : `PCM BANK NOT LOADED · THIS PATCH NEEDS ${required.length} SAMPLE(S)`;
+    ? `${sourceLabel} · PATCH BANK COVERAGE ${loaded.length}/${required.length} · ${sampleBank.size}/${objectGraph.samples.length} FILES MAPPED · ${missing} PATCH SAMPLES MISSING`
+    : `${sourceLabel} · PCM BANK NOT LOADED · THIS PATCH NEEDS ${required.length} SAMPLE(S)`;
 }
 async function initializeObjectGraph() {
   try {
@@ -340,6 +341,7 @@ async function importWavFiles(files) {
       $('sampleFrames').textContent = sampleInfo.frames.toLocaleString();
       $('sampleDuration').textContent = `${sampleInfo.duration.toFixed(2)} S`;
       $('sampleStatus').textContent = 'AUDITION WAV READY';
+      updateBankStatus();
       $('graphStatus').textContent = `WAV DECODED · ${(file.size / 1048576).toFixed(2)} MB · AUDITION ONLY`;
       $('mainMessage').textContent = 'SINGLE WAV READY · PRESS A MUSICAL KEY';
       setAudioState(true);
