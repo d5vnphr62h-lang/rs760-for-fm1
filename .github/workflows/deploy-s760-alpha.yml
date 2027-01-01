@@ -1,9 +1,6 @@
 name: Deploy S-760 Alpha and FM-1 Preview
 
 on:
-  push:
-    branches:
-      - work/s760-physical-function-keys-2026-12-31
   workflow_dispatch:
 
 permissions:
