@@ -42,6 +42,43 @@ def decode_sample_component(partial_record, off):
         "fade_high": partial_record[off+10],
     }
 
+def decode_partial_sections(partial_record):
+    """Decode global Partial controls plus TVF, TVA and LFO metadata."""
+    if len(partial_record) != 128:
+        raise DiskFormatError(f"Partial record must be 128 bytes, got {len(partial_record)}")
+    s = lambda off: s8(partial_record, off)
+    u = lambda off: partial_record[off]
+    return {
+        "output_assign_8": u(28),
+        "stereo_mix_level": u(29),
+        "partial_level": u(30),
+        "output_assign_6": u(31),
+        "pan": s(44),
+        "coarse_tune": s(45),
+        "fine_tune": s(46),
+        "breath_control": u(47),
+        "tvf": {
+            "filter_mode": u(75), "cutoff": u(76), "resonance": u(77),
+            "velocity_curve_type": u(78), "cutoff_velocity_sensitivity": s(79),
+            "time_velocity_sensitivity": s(80), "envelope_velocity_sensitivity": s(81),
+            "levels": list(partial_record[82:86]), "times": list(partial_record[86:90]),
+            "envelope_tvf_depth": s(90), "envelope_pitch_depth": s(91),
+            "key_follow_point": u(92), "envelope_time_key_follow": s(93),
+            "envelope_depth_key_follow": u(94), "cutoff_key_follow": s(95),
+        },
+        "tva": {
+            "velocity_curve_type": u(96), "velocity_curve_ratio": s(97),
+            "time_velocity_sensitivity": s(98), "levels": list(partial_record[99:103]),
+            "times": list(partial_record[103:107]), "key_follow_point": u(108),
+            "envelope_time_key_follow": s(109), "level_key_follow": s(111),
+        },
+        "lfo": {
+            "waveform": u(112), "rate": u(113), "key_sync": u(114),
+            "delay": u(115), "delay_key_follow": u(116), "detune": u(117),
+            "pitch_depth": s(118), "tvf_depth": s(119), "tva_depth": s(120),
+        },
+    }
+
 def name(raw):
     return bytes(raw).split(b"\0",1)[0].decode("ascii").rstrip(" ")
 
@@ -129,7 +166,7 @@ def decode_image(buf, source_name="CDROM2.iso"):
             if x is None: continue
             if x>=len(samples): raise DiskFormatError(f"Partial {p['index']} slot {slot} references missing Sample {x}")
             sedges.append((p["index"],slot,x))
-        partial_out.append({"name":p["name"],"sample_slots":slots,"sample_components":components})
+        partial_out.append({"name":p["name"],"sample_slots":slots,"sample_components":components,**decode_partial_sections(r)})
     sample_out=[{"name":s["name"],"first_cluster":s["first_cluster"],"cluster_count":s["cluster_count"]} for s in samples]
     used={"performances":{x[1] for x in vedges},"patches":{x[2] for x in pedges},
           "partials":{x[2] for x in kedges},"samples":{x[2] for x in sedges}}
