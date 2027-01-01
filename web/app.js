@@ -143,7 +143,14 @@ function renderKeyboard() {
       try {
         await engine.ensureAudio();
         setAudioState(true);
-        if (objectGraph) {
+        // A single imported audition WAV is an explicit playback source and
+        // takes precedence over the metadata graph, which does not contain PCM.
+        let startedVoice = null;
+        let playbackBuffer = null;
+        if (sampleInfo && engine.buffer) {
+          playbackBuffer = engine.buffer;
+          startedVoice = engine.noteOn(item.note, 100);
+        } else if (objectGraph) {
           const resolved = resolveKeyboardSample(item.note);
           if (!resolved?.sample) {
             setMessage(resolved?.partial ? `NO SAMPLE ASSIGNED · ${resolved.partial.name}` : 'NO PARTIAL ASSIGNED FOR THIS KEY');
@@ -160,15 +167,23 @@ function renderKeyboard() {
             setMessage(`IMPORT ${sampleWavFilename(resolved.sample, resolved.sampleIndex)}`);
             return;
           }
-          engine.noteOn(item.note, 100, buffer, engine.rootKey);
+          playbackBuffer = buffer;
+          startedVoice = engine.noteOn(item.note, 100, buffer, engine.rootKey);
           $('partialMessage').textContent = `${resolved.partial.name} · ${resolved.sample.name}`;
         } else if (engine.buffer) {
-          engine.noteOn(item.note, 100);
+          playbackBuffer = engine.buffer;
+          startedVoice = engine.noteOn(item.note, 100);
         } else {
           setMessage('LOAD A WAV SAMPLE OR WAIT FOR THE CD-ROM GRAPH');
           return;
         }
         updateVoiceCount();
+        if (startedVoice) {
+          $('mainMessage').textContent = `VOICE STARTED · ${noteName(item.note)} · ${playbackBuffer.duration.toFixed(2)}S / ${playbackBuffer.sampleRate}HZ`;
+          $('systemMessage').textContent = `CONTEXT ${engine.context.state.toUpperCase()} · SOURCE STARTED · ${engine.voices.filter(voice => voice.active).length} ACTIVE VOICE(S)`;
+        } else {
+          setMessage('NO VOICE CREATED · CHECK AUDIO AND SAMPLE STATE');
+        }
       } catch (error) { setMessage(error.message); }
     });
     const release = event => {
