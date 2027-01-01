@@ -1,6 +1,9 @@
 name: Deploy S-760 Alpha and FM-1 Preview
 
 on:
+  push:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
