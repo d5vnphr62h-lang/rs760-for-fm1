@@ -99,7 +99,7 @@ All listed runs completed successfully at the recorded heads. These are host-sid
 |---|---|---:|---:|---|---|
 | #41 | CD-ROM WAV-bank import and playback-source isolation | 45 | 38 | PCM/key-state/app-key C tests, sample-packer, benchmark, ASan/UBSan; S-7 SysEx C and 20 Python protocol tests | [latest run 53210588887](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/53210588887) |
 | #43 | Roland SMT semantics documentation | 39 | 36 | Same PCM/SysEx host suites and sanitizers | [run 53207221673](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/53207221673) |
-| #44 | Literal FM-1 physical surface layout | 45 | 40 | Same PCM/SysEx host suites and sanitizers | [run 53210467492 — latest merged-base validation](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/53210467492) |
+| #44 | Literal FM-1 physical surface layout | 45 | 40 | Same PCM/SysEx host suites and sanitizers | [latest merged-base run 53210481292](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/53210481292) |
 | #45 | Raw Partial SMT parameter decoder | 43 | 36 | Same PCM/SysEx host suites and sanitizers | [run 53208252689](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/53208252689) |
 
 For PR #41, the 45 Python tests include six new extractor tests: WAV/manifest output, stale parameter-name handling, bounded extraction, FAT chain early termination, FAT chain overrun, and invalid-image rejection. The 38 WebPlayer tests include the current engine/audio/object-graph/FM-1 surface test set.
