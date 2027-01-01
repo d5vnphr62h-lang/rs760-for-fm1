@@ -234,6 +234,12 @@ test('panel control geometry follows the physical FM-1 surface reference', async
   assert.match(html, /class="bezel"[^>]*aria-label="240 by 240 pixel instrument display"/);
   assert.match(css, /\.bezel\{left:180px;top:28px;width:180px;height:180px/);
   assert.match(css, /\.enc\{width:36px;height:36px/);
+  assert.match(css, /\.octave-controls\{left:39px;top:181px;width:114px;height:38px/);
+  assert.match(html, /data-enc="root" style="left:378px;top:49px"/);
+  assert.match(html, /data-enc="tune" style="left:458px;top:49px"/);
+  assert.match(html, /data-enc="loop" style="left:539px;top:49px"/);
+  assert.match(html, /data-enc="volume" style="left:619px;top:49px"/);
+  assert.doesNotMatch(html, /data-enc="page"/);
   assert.match(html, /KNOB1/);
   assert.match(html, /KNOB2/);
   assert.match(html, /KNOB3/);
