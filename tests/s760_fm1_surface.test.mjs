@@ -165,22 +165,36 @@ function fakeSelect(n, idx) {
   return { options: { length: n }, selectedIndex: idx, events, dispatchEvent(e) { events.push(e.type); return true; } };
 }
 
-test('encoder actions change the real controls and clamp at the ends', () => {
+test('physical encoder actions follow their printed FM-1 labels and clamp at the ends', () => {
   const master = fakeInput({ min: 0, max: 100, value: 50 });
   const root = fakeInput({ min: 0, max: 127, value: 60 });
   const perf = fakeSelect(3, 0);
-  const lookup = { master, rootKey: root, performanceSelect: perf };
+  const volume = fakeSelect(3, 0);
+  const part = fakeSelect(4, 0);
+  const lookup = { master, rootKey: root, performanceSelect: perf, volumeSelect: volume, partSelect: part };
   const $ = id => lookup[id];
+  let activePage = 'performance';
+  const pageButtons = Object.fromEntries(['performance','patch','partial','sample','disk','system'].map(name => [name, {
+    classList: { contains: value => value === 'active' && activePage === name },
+    click: () => { activePage = name; },
+  }]));
+  const doc = { querySelector: selector => pageButtons[selector.match(/data-mode="([^"]+)"/)[1]] };
   assert.equal(ENCODER_ACTIONS.master(1, $), true);
   assert.equal(master.value, '52');
   assert.deepEqual(master.events, ['input']);
   assert.equal(ENCODER_ACTIONS.root(-1, $), true);
   assert.equal(root.value, '59');
-  assert.equal(ENCODER_ACTIONS.select(1, $), true);
+  assert.equal(ENCODER_ACTIONS.select(1, $, doc), true);
+  assert.equal(activePage, 'patch');
+  assert.equal(ENCODER_ACTIONS.select(-1, $, doc), true);
+  assert.equal(activePage, 'performance');
+  assert.equal(ENCODER_ACTIONS.bank(1, $), true); // PRESETS -> Performance
   assert.equal(perf.selectedIndex, 1);
   assert.deepEqual(perf.events, ['change']);
-  perf.selectedIndex = 0;
-  assert.equal(ENCODER_ACTIONS.select(-1, $), false);
+  assert.equal(ENCODER_ACTIONS.part(1, $), true); // ALGORITHM -> Part/Patch
+  assert.equal(part.selectedIndex, 1);
+  assert.equal(ENCODER_ACTIONS.volume(1, $), true); // KNOB4 -> Volume
+  assert.equal(volume.selectedIndex, 1);
   master.value = '100';
   assert.equal(ENCODER_ACTIONS.master(1, $), false);
 });
