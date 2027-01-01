@@ -104,6 +104,32 @@ function updateGraphDisplay() {
   $('patchName').textContent = patch?.name.toUpperCase().slice(0, 18) || 'NO PATCH';
   $('graphStatus').textContent = `${volume.name} → ${performance.name} → PART ${selectedPart}${patch ? ` → ${patch.name}` : ''}`;
   $('graphCounts').textContent = `${objectGraph.counts.volumes} VOL · ${objectGraph.counts.performances} PERF · ${objectGraph.counts.patches} PATCH · ${objectGraph.counts.partials} PARTIAL · ${objectGraph.counts.samples} SAMPLE`;
+  updateBankStatus();
+}
+function getSelectedPatchSampleIndexes() {
+  if (!objectGraph) return [];
+  const performance = objectGraph.performances[selectedPerformance];
+  const entry = performance?.parts.find(([part]) => part === selectedPart);
+  const patch = entry ? objectGraph.patches[entry[1]] : null;
+  if (!patch) return [];
+  const partialIndexes = new Set(patch.key_zones.map(([, , partialIndex]) => partialIndex));
+  const sampleIndexes = new Set();
+  for (const partialIndex of partialIndexes) {
+    for (const sampleIndex of objectGraph.partials[partialIndex]?.sample_slots || []) {
+      if (sampleIndex !== null) sampleIndexes.add(sampleIndex);
+    }
+  }
+  return [...sampleIndexes];
+}
+function updateBankStatus() {
+  const status = $('bankStatus');
+  if (!status || !objectGraph) return;
+  const required = getSelectedPatchSampleIndexes();
+  const loaded = required.filter(index => sampleBank.has(index));
+  const missing = required.length - loaded.length;
+  status.textContent = sampleBank.size
+    ? `PATCH PCM ${loaded.length}/${required.length} READY · BANK ${sampleBank.size}/${objectGraph.samples.length} · ${missing} REQUIRED MISSING`
+    : `PCM BANK NOT LOADED · THIS PATCH NEEDS ${required.length} SAMPLE(S)`;
 }
 async function initializeObjectGraph() {
   try {
@@ -147,14 +173,11 @@ function renderKeyboard() {
       try {
         await engine.ensureAudio();
         setAudioState(true);
-        // A single imported audition WAV is an explicit playback source and
-        // takes precedence over the metadata graph, which does not contain PCM.
+        // Once a CD-ROM bank is imported, it is the active source. Never
+        // substitute a stale standalone audition WAV for a missing bank Sample.
         let startedVoice = null;
         let playbackBuffer = null;
-        if (sampleInfo && engine.buffer) {
-          playbackBuffer = engine.buffer;
-          startedVoice = engine.noteOn(item.note, 100);
-        } else if (objectGraph) {
+        if (objectGraph && sampleBank.size > 0) {
           const resolved = resolveKeyboardSample(item.note);
           if (!resolved?.sample) {
             setMessage(resolved?.partial ? `NO SAMPLE ASSIGNED · ${resolved.partial.name}` : 'NO PARTIAL ASSIGNED FOR THIS KEY');
@@ -168,12 +191,23 @@ function renderKeyboard() {
             cacheDecodedSample(resolved.sampleIndex, buffer);
           }
           if (!buffer) {
-            setMessage(`IMPORT ${sampleWavFilename(resolved.sample, resolved.sampleIndex)}`);
+            setMessage(`CD-ROM SAMPLE MISSING · IMPORT ${sampleWavFilename(resolved.sample, resolved.sampleIndex)}`);
             return;
           }
           playbackBuffer = buffer;
           startedVoice = engine.noteOn(item.note, 100, buffer, engine.rootKey);
           $('partialMessage').textContent = `${resolved.partial.name} · ${resolved.sample.name}`;
+        } else if (sampleInfo && engine.buffer) {
+          playbackBuffer = engine.buffer;
+          startedVoice = engine.noteOn(item.note, 100);
+        } else if (objectGraph) {
+          const resolved = resolveKeyboardSample(item.note);
+          if (!resolved?.sample) {
+            setMessage(resolved?.partial ? `NO SAMPLE ASSIGNED · ${resolved.partial.name}` : 'NO PARTIAL ASSIGNED FOR THIS KEY');
+            return;
+          }
+          setMessage(`IMPORT BANK · ${sampleWavFilename(resolved.sample, resolved.sampleIndex)}`);
+          return;
         } else if (engine.buffer) {
           playbackBuffer = engine.buffer;
           startedVoice = engine.noteOn(item.note, 100);
@@ -323,6 +357,7 @@ async function importWavFiles(files) {
   $('graphStatus').textContent = `${mapped} WAV FILE(S) MAPPED · DECODED ON FIRST KEY PRESS${unmatched.length ? ` · ${unmatched.length} UNMATCHED` : ''}`;
   $('mainMessage').textContent = sampleBank.size ? 'SAMPLE FILES READY · FIRST NOTE DECODES PCM' : 'NO MATCHING WAV FILES · CHECK FILENAMES';
   $('footerStatus').textContent = sampleBank.size ? `${sampleBank.size} FILES READY` : 'NO PCM FILES MAPPED';
+  updateBankStatus();
   if (sampleBank.size) showPage('performance');
 }
 fitStage();
