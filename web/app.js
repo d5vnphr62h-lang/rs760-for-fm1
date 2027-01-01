@@ -133,7 +133,11 @@ function renderKeyboard() {
     key.className = `key ${item.black ? 'black' : 'white'}`;
     key.textContent = item.label;
     key.dataset.note = String(item.note);
-    const left = item.black ? item.whiteIndex * 6.25 - 1.7 : item.whiteIndex * 6.25;
+    // The physical FM-1 has two distinct rows of silicone pads:
+    // 11 black-note pads above 16 white-note pads, not overlapping piano keys.
+    const left = item.black
+      ? item.whiteIndex * 6.25 - 2.8
+      : item.whiteIndex * 6.25 + 0.3;
     key.style.left = `${left}%`;
     key.setAttribute('aria-label', `${item.label}, MIDI ${item.note}`);
     key.addEventListener('pointerdown', async event => {
