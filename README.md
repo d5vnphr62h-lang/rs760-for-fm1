@@ -37,3 +37,8 @@ This repository is exclusively for the Roland S-760 / S-7xx sampler project. It 
 ## Current status
 
 The CD-ROM object graph is decoded and validated against the original ISO hash. The compact metadata graph is integrated into the browser player, with local WAV-bank import and key-to-sample resolution. Browser and parser tests are being expanded. Hardware playback fidelity and the remaining S-760 synthesis semantics are still under investigation.
+
+
+## WebPlayer, CD-ROM audio and firmware handover
+
+The browser WebPlayer is the companion library manager and acceptance harness for the firmware instrument. The CD-ROM object graph contains metadata, not PCM; original-library audition therefore requires importing and resolving the extracted WAV bank against the Sample identities. The current user-confirmed iPhone test covers single-WAV audition only. See [the 1 January 2027 WebPlayer/CD-ROM/firmware handover](docs/handovers/webplayer-cdrom-audio-firmware-handover-2027-01-01.md) for the verified result, remaining work, and firmware integration contract. The original Roland S-760 reference repository is [Sound-Research/Roland-S-760](https://github.com/Sound-Research/Roland-S-760); it is treated as an external read-only reference, not a repository we have modified.
