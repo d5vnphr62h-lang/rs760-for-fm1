@@ -24,9 +24,19 @@ function bumpSelect(select, delta) {
 
 export const ENCODER_ACTIONS = {
   master: (d, $) => bumpRange($('master'), d * 2),
-  select: (d, $) => bumpSelect($('performanceSelect'), d),
-  bank: (d, $) => bumpSelect($('volumeSelect'), d),
+  // SELECT is the physical page encoder; it cycles the six S-760 browser pages.
+  select: (d, $, doc) => {
+    const buttons = PAGES.map(mode => doc.querySelector(`.mode-button[data-mode="${mode}"]`));
+    const current = Math.max(0, buttons.findIndex(button => button?.classList.contains('active')));
+    const next = (current + (d > 0 ? 1 : -1) + PAGES.length) % PAGES.length;
+    buttons[next]?.click();
+    return true;
+  },
+  // PRESETS selects the active Performance; ALGORITHM selects its Part/Patch.
+  bank: (d, $) => bumpSelect($('performanceSelect'), d),
   part: (d, $) => bumpSelect($('partSelect'), d),
+  // KNOB4 is context-mapped to Volume selection in the S-760 browser.
+  volume: (d, $) => bumpSelect($('volumeSelect'), d),
   root: (d, $) => bumpRange($('rootKey'), d),
   tune: (d, $) => bumpRange($('fineTune'), d * 2),
   loop: (d, $) => {
@@ -37,13 +47,7 @@ export const ENCODER_ACTIONS = {
     box.dispatchEvent(new Event('change', { bubbles: true }));
     return true;
   },
-  page: (d, $, doc) => {
-    const buttons = PAGES.map(mode => doc.querySelector(`.mode-button[data-mode="${mode}"]`));
-    const current = Math.max(0, buttons.findIndex(button => button?.classList.contains('active')));
-    const next = (current + (d > 0 ? 1 : -1) + PAGES.length) % PAGES.length;
-    buttons[next]?.click();
-    return true;
-  },
+
 };
 
 export function wireEncoders({ doc = document, getScale, getOrientation }) {
