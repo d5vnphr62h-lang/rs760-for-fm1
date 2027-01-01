@@ -198,7 +198,9 @@ test('DISK page explains extracted WAV bank import and reports selected patch PC
 
 test('CD-ROM bank playback cannot silently fall back to a standalone audition WAV', async () => {
   const app = await read('app.js');
-  assert.match(app, /if \(objectGraph && sampleBank\.size > 0\)/);
+  assert.match(app, /if \(objectGraph && playbackMode === 'cdrom' && sampleBank\.size > 0\)/);
   assert.match(app, /CD-ROM SAMPLE MISSING · IMPORT/);
-  assert.ok(app.indexOf('if (objectGraph && sampleBank.size > 0)') < app.indexOf('else if (sampleInfo && engine.buffer)'));
+  assert.ok(app.indexOf("if (objectGraph && playbackMode === 'cdrom' && sampleBank.size > 0)") < app.indexOf('else if (sampleInfo && engine.buffer)'));
+  assert.match(app, /playbackMode = 'audition'/);
+  assert.match(app, /if \(mapped > 0\) playbackMode = 'cdrom'/);
 });
