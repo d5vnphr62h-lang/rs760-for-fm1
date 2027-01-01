@@ -2,6 +2,7 @@
 
 Date: 2027-01-01  
 Source: `CDROM2.iso`, SHA-256 `1e3e25be27366d9499927417cf9a8194cc66269bca263466ce576e26b8291618`  
+Source upload: `S760CD(3).zip`, 42,681,636 bytes, SHA-256 `678be7c5e02c42f3c86555f7f8ea0b2061c9bc462a1dceb946bc65bba27ab912`  
 Related: [Issue #40](https://github.com/d5vnphr62h-lang/rs760-for-fm1/issues/40), [PR #41](https://github.com/d5vnphr62h-lang/rs760-for-fm1/pull/41)
 
 ## Extraction result
