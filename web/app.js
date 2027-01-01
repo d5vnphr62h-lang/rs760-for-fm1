@@ -267,6 +267,10 @@ function handleFunctionButton(name) {
 }
 async function importWavFiles(files) {
   if (!files?.length) return;
+  // A new import replaces any previous standalone audition source.
+  engine.stopAll();
+  sampleInfo = null;
+  engine.buffer = null;
   const list = [...files];
   let mapped = 0;
   const unmatched = [];
