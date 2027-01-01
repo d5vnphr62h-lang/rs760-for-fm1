@@ -8,7 +8,8 @@ Pull request: https://github.com/d5vnphr62h-lang/rs760-for-fm1/pull/41
 ## Implemented
 
 - DISK page includes a short instruction to select the extracted numbered WAV files and preserve their filenames.
-- The selected Patch reports required Sample PCM coverage against the imported bank.
+- The selected Patch reports required Sample PCM coverage against the imported bank, separately from the active playback source.
+- The status explicitly distinguishes CD-ROM active, standalone audition active and no PCM source active; retained bank files are not misrepresented as the currently selected source.
 - Importing a matching CD-ROM WAV bank switches playback to the CD-ROM source.
 - Importing one unrelated WAV switches back to standalone audition mode.
 - In CD-ROM mode, a missing Sample displays its expected filename and cannot silently fall back to a previously loaded standalone WAV.
@@ -22,4 +23,4 @@ The selected Patch coverage indicator counts distinct Sample identities referenc
 
 ## Validation boundary
 
-Surface tests were added for import instructions, Patch PCM coverage and source-mode isolation. The PR is draft and CI has not yet reported a run. Manual iPhone validation of importing a real extracted bank and auditioning a known CD-ROM Patch remains required.
+Surface tests were added for import instructions, Patch PCM coverage, active-source status and source-mode isolation. The PR is draft and CI has not yet reported a run. Manual iPhone validation of importing a real extracted bank and auditioning a known CD-ROM Patch remains required.
