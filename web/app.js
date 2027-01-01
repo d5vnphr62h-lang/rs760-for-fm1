@@ -320,10 +320,39 @@ window.addEventListener('orientationchange', scheduleStageFit, { passive: true }
 // Render the musical keys before wiring optional controls. A missing optional
 // control must never prevent the FM-1 keyboard from being constructed.
 renderKeyboard();
-$('loadButton').addEventListener('click', () => wavFile.click());
+function openSingleWavPicker() {
+  wavFile.value = '';
+  wavFile.click();
+}
+function openWavBankPicker() {
+  graphFile.value = '';
+  graphFile.click();
+}
+async function enableBrowserAudio(button) {
+  try {
+    await engine.ensureAudio();
+    setAudioState(true);
+    for (const id of ['audioButton', 'quickAudioButton']) {
+      const control = $(id);
+      if (control) control.textContent = 'AUDIO READY';
+    }
+    if (!engine.buffer && sampleBank.size === 0) {
+      setMessage('AUDIO READY · LOAD A WAV FILE BEFORE PLAYING');
+    } else {
+      setMessage('AUDIO READY · PLAY A KEY');
+    }
+  } catch (error) {
+    setAudioState(false);
+    setMessage(`AUDIO ERROR · ${error.message}`);
+    if (button) button.textContent = 'RETRY AUDIO';
+  }
+}
+$('loadButton').addEventListener('click', openSingleWavPicker);
+$('quickLoadButton').addEventListener('click', openSingleWavPicker);
+$('quickAudioButton').addEventListener('click', event => enableBrowserAudio(event.currentTarget));
 const legacyImportButton = $('importFromDisk');
 if (legacyImportButton) legacyImportButton.addEventListener('click', () => graphFile.click());
-$('importBankButton').addEventListener('click', () => graphFile.click());
+$('importBankButton').addEventListener('click', openWavBankPicker);
 wavFile.addEventListener('change', event => importWavFiles(event.target.files));
 graphFile.addEventListener('change', event => importWavFiles(event.target.files));
 $('volumeSelect').addEventListener('change', event => {
@@ -338,10 +367,7 @@ $('performanceSelect').addEventListener('change', event => {
   renderGraphSelectors();
 });
 $('partSelect').addEventListener('change', event => { selectedPart = Number(event.target.value); renderGraphSelectors(); });
-$('audioButton').addEventListener('click', async () => {
-  try { await engine.ensureAudio(); setAudioState(true); $('audioButton').textContent = 'AUDIO ENABLED'; }
-  catch (error) { setMessage(error.message); }
-});
+$('audioButton').addEventListener('click', event => enableBrowserAudio(event.currentTarget));
 document.querySelectorAll('.fm1-function').forEach(button => {
   button.setAttribute('aria-pressed', String(button.dataset.fm1Button === 'HOME'));
   button.addEventListener('click', () => handleFunctionButton(button.dataset.fm1Button));
