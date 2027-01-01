@@ -1,6 +1,9 @@
-name: Deploy S-760 Virtual Instrument Alpha
+name: Deploy S-760 Alpha and FM-1 Preview
 
 on:
+  push:
+    branches:
+      - work/s760-physical-function-keys-2026-12-31
   workflow_dispatch:
 
 permissions:
@@ -9,7 +12,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: s760-alpha-pages
+  group: s760-pages
   cancel-in-progress: true
 
 jobs:
@@ -19,16 +22,36 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Check out Alpha branch
+      - name: Check out existing Alpha
         uses: actions/checkout@v4
         with:
           ref: work/s760-virtual-instrument-alpha-0.1
+          path: alpha-source
+
+      - name: Check out current FM-1 preview
+        uses: actions/checkout@v4
+        with:
+          ref: work/s760-physical-function-keys-2026-12-31
+          path: preview-source
+
+      - name: Assemble Pages site without replacing Alpha
+        run: |
+          test -f alpha-source/web/index.html
+          test -f preview-source/web/index.html
+          mkdir -p site/preview
+          cp -R alpha-source/web/. site/
+          cp -R preview-source/web/. site/preview/
+          test -f site/index.html
+          test -f site/preview/index.html
+
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
-      - name: Upload webplayer artifact
+
+      - name: Upload combined Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: ./web
-      - name: Deploy Alpha webplayer
+          path: ./site
+
+      - name: Deploy Alpha plus FM-1 preview
         id: deployment
         uses: actions/deploy-pages@v4
