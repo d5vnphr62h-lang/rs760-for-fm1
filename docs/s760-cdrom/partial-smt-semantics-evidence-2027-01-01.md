@@ -27,6 +27,12 @@ The resulting metadata graph therefore preserves the four component Sample ident
 
 This distinction is important: the graph is structurally complete for Sample references, but it is not yet a complete SMT parameter decoder.
 
+## Independent format cross-check
+
+The independent [bmxcode/samplerdisc Roland S7xx format notes](https://github.com/bmxcode/samplerdisc/blob/main/docs/formats/roland-s7xx.md) independently document the four 16-byte Partial component slots and identify `0x7F` as a stereo-side marker in Sample names, followed by `L` or `R`. That is a useful candidate for pairing stereo Sample identities. It must still be checked against the exact source ISO used by this project and against the WAV extraction naming/index before enabling automatic stereo pairing.
+
+This cross-check does not provide the missing offsets for the per-component SMT pan/level/velocity/fade controls.
+
 ## Required next investigation
 
 - Obtain the original ISO bytes in a reproducible local/CI fixture or an authorized extraction artifact.
