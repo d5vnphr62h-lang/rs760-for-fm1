@@ -57,6 +57,40 @@ class GraphDecoderTests(unittest.TestCase):
         # Keep the existing compact browser graph stable until runtime adoption is reviewed.
         self.assertNotIn("sample_components",m.compact(g)["partials"][0])
 
+
+    def test_decodes_global_partial_tvf_tva_and_lfo_sections(self):
+        b=self.fixture(); o=3756*512
+        # Global output/mix/level and pan/tuning/breath fields.
+        b[o+28:o+32]=bytes([2,91,103,4])
+        b[o+44:o+48]=bytes([0xE0,0xFE,3,1])  # pan -32, coarse -2, fine +3, breath 1
+        # TVF starts at 0x4B (75), length 21.
+        b[o+75:o+96]=bytes([
+            1,88,12,2,0xF8,4,0xFE, 10,20,30,40, 1,2,3,4,
+            0xF0,0x08,60,0xFD,7,0xF9
+        ])
+        # TVA starts at 0x60 (96), length 16; byte 11 and 14 are skipped.
+        b[o+96:o+112]=bytes([
+            3,0xFC,5, 11,22,33,44, 2,4,6,8, 0,64,0xFE,0,0xF7
+        ])
+        # LFO starts at 0x70 (112), length 9.
+        b[o+112:o+121]=bytes([2,77,1,9,10,11,0xF8,0xF9,0xFA])
+        p=m.decode_image(b)["partials"][0]
+        self.assertEqual((p["output_assign_8"],p["stereo_mix_level"],p["partial_level"],p["output_assign_6"]),(2,91,103,4))
+        self.assertEqual((p["pan"],p["coarse_tune"],p["fine_tune"],p["breath_control"]),(-32,-2,3,1))
+        self.assertEqual(p["tvf"],{
+            "filter_mode":1,"cutoff":88,"resonance":12,"velocity_curve_type":2,
+            "cutoff_velocity_sensitivity":-8,"time_velocity_sensitivity":4,
+            "envelope_velocity_sensitivity":-2,"levels":[10,20,30,40],"times":[1,2,3,4],
+            "envelope_tvf_depth":-16,"envelope_pitch_depth":8,"key_follow_point":60,
+            "envelope_time_key_follow":-3,"envelope_depth_key_follow":7,"cutoff_key_follow":-7})
+        self.assertEqual(p["tva"],{
+            "velocity_curve_type":3,"velocity_curve_ratio":-4,"time_velocity_sensitivity":5,
+            "levels":[11,22,33,44],"times":[2,4,6,8],"key_follow_point":64,
+            "envelope_time_key_follow":-2,"level_key_follow":-9})
+        self.assertEqual(p["lfo"],{
+            "waveform":2,"rate":77,"key_sync":1,"delay":9,"delay_key_follow":10,
+            "detune":11,"pitch_depth":-8,"tvf_depth":-7,"tva_depth":-6})
+
     def test_partial_component_decoder_rejects_truncated_record(self):
         with self.assertRaisesRegex(m.DiskFormatError,"outside record"):
             m.decode_sample_component(bytes(10),0)
