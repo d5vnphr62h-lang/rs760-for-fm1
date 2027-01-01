@@ -39,6 +39,10 @@ This repository is exclusively for the Roland S-760 / S-7xx sampler project. It 
 The CD-ROM object graph is decoded and validated against the original ISO hash. The compact metadata graph is integrated into the browser player, with local WAV-bank import and key-to-sample resolution. Browser and parser tests are being expanded. Hardware playback fidelity and the remaining S-760 synthesis semantics are still under investigation.
 
 
+## FM-1 physical surface layout
+
+The WebPlayer's physical control geometry and legends are documented in [the FM-1 surface mapping and layout correction](docs/fm1-physical-function-key-mapping-2026-12-31.md). The latest literal hardware-layout refinement is tracked in [draft PR #44](https://github.com/d5vnphr62h-lang/rs760-for-fm1/pull/44); it is based on the official FM-1 control layout and an annotated photograph of the real panel, not on copying another instrument's screen UI.
+
 ## WebPlayer, CD-ROM audio and firmware handover
 
 The browser WebPlayer is the companion library manager and acceptance harness for the firmware instrument. The CD-ROM object graph contains metadata, not PCM; original-library audition therefore requires importing and resolving the extracted WAV bank against the Sample identities. The current user-confirmed iPhone test covers single-WAV audition only. See [the 1 January 2027 WebPlayer/CD-ROM/firmware handover](docs/handovers/webplayer-cdrom-audio-firmware-handover-2027-01-01.md) for the verified result, remaining work, and firmware integration contract. The original Roland S-760 reference repository is [Sound-Research/Roland-S-760](https://github.com/Sound-Research/Roland-S-760); it is treated as an external read-only reference, not a repository we have modified.
