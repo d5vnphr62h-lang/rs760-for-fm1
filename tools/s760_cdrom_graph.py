@@ -11,12 +11,36 @@ DIRS = {"volumes":1284,"performances":1292,"patches":1324,"partials":1388,"sampl
 TAGS = {"volumes":0x40,"performances":0x41,"patches":0x42,"partials":0x43,"samples":0x44}
 PARAMS = {"volumes":(2156,256),"performances":(2220,512),"patches":(2732,512),"partials":(3756,128),"samples":(4780,48)}
 SLOT_OFFSETS = (16,32,48,64)
+COMPONENT_STRIDE = 16
+COMPONENT_PARAMETER_BYTES = 11
 
 class DiskFormatError(ValueError): pass
 
 def u16(buf, off):
     if off < 0 or off+2 > len(buf): raise DiskFormatError(f"u16 outside image at {off}")
     return struct.unpack_from("<H",buf,off)[0]
+
+def s8(buf, off):
+    if off < 0 or off >= len(buf): raise DiskFormatError(f"s8 outside record at {off}")
+    return struct.unpack_from("<b",buf,off)[0]
+
+def decode_sample_component(partial_record, off):
+    """Decode the 11 defined bytes in one 16-byte Partial SMT component."""
+    if off < 0 or off+COMPONENT_PARAMETER_BYTES > len(partial_record):
+        raise DiskFormatError(f"Partial SMT component outside record at {off}")
+    sample_index = u16(partial_record, off)
+    return {
+        "sample_index": None if sample_index == 0xffff else sample_index,
+        "pitch_key_follow": s8(partial_record, off+2),
+        "level": partial_record[off+3],
+        "pan": s8(partial_record, off+4),
+        "coarse_tune": s8(partial_record, off+5),
+        "fine_tune": s8(partial_record, off+6),
+        "velocity_low": partial_record[off+7],
+        "fade_low": partial_record[off+8],
+        "velocity_high": partial_record[off+9],
+        "fade_high": partial_record[off+10],
+    }
 
 def name(raw):
     return bytes(raw).split(b"\0",1)[0].decode("ascii").rstrip(" ")
@@ -98,13 +122,14 @@ def decode_image(buf, source_name="CDROM2.iso"):
             start=end+1
         patch_out.append({"name":p["name"],"key_zones":zones})
     for p in partials:
-        r=record(buf,"partials",p["index"]); slots=[]
-        for slot,off in enumerate(SLOT_OFFSETS):
-            x=u16(r,off)
-            if x==0xffff: slots.append(None); continue
+        r=record(buf,"partials",p["index"])
+        components=[decode_sample_component(r,off) for off in SLOT_OFFSETS]
+        slots=[component["sample_index"] for component in components]
+        for slot,x in enumerate(slots):
+            if x is None: continue
             if x>=len(samples): raise DiskFormatError(f"Partial {p['index']} slot {slot} references missing Sample {x}")
-            slots.append(x); sedges.append((p["index"],slot,x))
-        partial_out.append({"name":p["name"],"sample_slots":slots})
+            sedges.append((p["index"],slot,x))
+        partial_out.append({"name":p["name"],"sample_slots":slots,"sample_components":components})
     sample_out=[{"name":s["name"],"first_cluster":s["first_cluster"],"cluster_count":s["cluster_count"]} for s in samples]
     used={"performances":{x[1] for x in vedges},"patches":{x[2] for x in pedges},
           "partials":{x[2] for x in kedges},"samples":{x[2] for x in sedges}}
@@ -118,6 +143,7 @@ def decode_image(buf, source_name="CDROM2.iso"):
         "performance_base_block":2220,"performance_stride":512,"performance_patch_offset":256,"performance_parts":32,
         "patch_base_block":2732,"patch_stride":512,"patch_partial_offset":256,"patch_key_first":21,"patch_key_count":88,
         "partial_base_block":3756,"partial_stride":128,"partial_sample_offsets":list(SLOT_OFFSETS),
+        "partial_component_stride_bytes":COMPONENT_STRIDE,"partial_component_parameter_bytes":COMPONENT_PARAMETER_BYTES,
         "sample_base_block":4780,"sample_stride":48},
       "volumes":volume_out,"performances":perf_out,"patches":patch_out,"partials":partial_out,"samples":sample_out,
       "summary":{"volume_performance_edges":len(vedges),"performance_patch_edges":len(pedges),
@@ -125,7 +151,7 @@ def decode_image(buf, source_name="CDROM2.iso"):
         "partial_sample_edges":len(sedges),"distinct_samples_referenced":len(used["samples"]),
         "orphan_counts":{k:len(v) for k,v in orphan.items()}},
       "validation":{"directory_link_order":link_orders,"parameter_names_match_directory":True,
-        "invalid_references":0,"orphan_objects":orphan,"hardware_validated":False}
+        "invalid_references":0,"orphan_objects":orphan,"partial_component_slots_decoded":len(partials)*4,"hardware_validated":False}
     }
 
 def compact(graph):
