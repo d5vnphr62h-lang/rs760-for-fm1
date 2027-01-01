@@ -184,3 +184,21 @@ test('encoder actions change the real controls and clamp at the ends', () => {
   master.value = '100';
   assert.equal(ENCODER_ACTIONS.master(1, $), false);
 });
+
+
+test('DISK page explains extracted WAV bank import and reports selected patch PCM coverage', async () => {
+  assert.match(html, /id="bankStatus"/);
+  assert.match(html, /Choose all numbered WAV files from the extracted CD-ROM folder/);
+  assert.match(html, /id="importBankButton" type="button">IMPORT WAV BANK/);
+  const app = await read('app.js');
+  assert.match(app, /function getSelectedPatchSampleIndexes/);
+  assert.match(app, /function updateBankStatus/);
+  assert.match(app, /PATCH PCM \\${loaded.length}\\/\\${required.length} READY/);
+});
+
+test('CD-ROM bank playback cannot silently fall back to a standalone audition WAV', async () => {
+  const app = await read('app.js');
+  assert.match(app, /if \(objectGraph && sampleBank\.size > 0\)/);
+  assert.match(app, /CD-ROM SAMPLE MISSING · IMPORT/);
+  assert.ok(app.indexOf('if (objectGraph && sampleBank.size > 0)') < app.indexOf('else if (sampleInfo && engine.buffer)'));
+});
