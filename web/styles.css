@@ -89,3 +89,23 @@ button{touch-action:manipulation}
 .key.black{height:62%;width:3.35%;background:linear-gradient(90deg,#080a0c,#282d33 48%,#090b0d);border:1px solid #050607;border-radius:0 0 4px 4px;color:#e4e6e8;z-index:2;box-shadow:0 4px 5px #000b}
 .key.active,.key.white.active,.key.black.active{background:#aeb6bf;color:#111419;box-shadow:inset 0 0 0 2px #f4f5f6}
 @media(prefers-reduced-motion:no-preference){.key,.fbtn{transition:background .08s ease,transform .08s ease}}
+
+
+/* Home-screen setup controls: keep audio unlock and WAV loading visible on
+   the 240x240 FM-1 display instead of hiding them on secondary pages. */
+.quick-actions{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:5px;
+  margin-top:5px;
+}
+.quick-actions .screen-action{
+  width:100%;
+  min-width:0;
+  min-height:23px;
+  margin:0;
+  padding:3px 2px;
+  font-size:7px;
+  letter-spacing:.025em;
+  white-space:nowrap;
+}
