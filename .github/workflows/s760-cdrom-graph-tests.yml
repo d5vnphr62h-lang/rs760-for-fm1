@@ -1,7 +1,5 @@
 name: S-760 full host validation
 
-# Pull-request runs validate the merged base, including CD-ROM bank changes.
-
 on:
   push:
     branches:
