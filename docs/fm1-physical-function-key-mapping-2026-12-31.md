@@ -18,7 +18,7 @@ The six existing S-760 display pages remain:
 - Disk / Volume
 - System
 
-The physical PAGE encoder continues to cycle all six pages. The hidden page router is retained as the encoder's page-selection target; it is not a second visible button row.
+The physical SELECT encoder cycles all six S-760 browser pages. The four right-hand KNOB encoders remain context controls. The hidden page router is retained as the encoder's page-selection target; it is not a second visible button row.
 
 ## Function-button behavior
 
@@ -131,3 +131,21 @@ The four right-hand knobs and the twelve function buttons remain wired to the ex
 ### Validation status
 
 Source-level tests were updated to assert the physical control order, approximate panel geometry, keybed rows and combo legends. No browser screenshot or iPhone visual acceptance has yet been performed. The resized 170×170 design-unit display frame is intentionally proportional to the physical 1.54-inch screen; its content has been compacted and made scrollable within the display area. Confirm legibility and touch targets on the user's iPhone before treating the layout as accepted.
+
+
+### Encoder action alignment
+
+The visual correction also exposed a control-semantic mismatch in the earlier adapter. The printed FM-1 labels now determine the corresponding physical action:
+
+| Physical control | S-760 WebPlayer action |
+|---|---|
+| MASTER | Main output level |
+| SELECT | Cycle the six S-760 browser pages |
+| PRESETS | Select the current Performance |
+| ALGORITHM | Select the current Part/Patch |
+| KNOB1 | Sample root key |
+| KNOB2 | Fine tuning |
+| KNOB3 | Loop toggle |
+| KNOB4 | Select Volume |
+
+This is an explicit S-760 application adapter for the physical controls. It does not claim that the stock FM-1 firmware sends a particular MIDI/CC event for each encoder, nor that the S-760 application implements FM-1 synthesis functions. The SELECT/PRESETS distinction is deliberate: page navigation is assigned to the physical SELECT control, while preset/performance browsing is assigned to PRESETS.
