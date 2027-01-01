@@ -143,7 +143,7 @@ test('all app-required controls and status nodes exist', () => {
   const required = ['quickAudioButton','quickLoadButton','audioDot','audioState','modeLabel','dirtyState','performanceName','partDisplay','patchName','voiceCount',
     'mainMessage','patchPageName','patchMessage','partialMessage','sampleName','sampleRate','sampleFrames',
     'sampleDuration','sampleChannels','samplePageMessage','sampleStatus','graphStatus','graphCounts','volumeSelect',
-    'performanceSelect','partSelect','importBankButton','systemMessage','rootValue','rootKey','tuneValue','fineTune',
+    'performanceSelect','partSelect','importBankButton','bankStatus','systemMessage','rootValue','rootKey','tuneValue','fineTune',
     'masterValue','master','loopToggle','audioButton','loadButton','wavFile','wavBank','footerStatus','keyboard',
     'octDown','octUp'];
   for (const id of required) assert.match(html, new RegExp('id="' + id + '"'), 'missing #' + id);
@@ -193,7 +193,7 @@ test('DISK page explains extracted WAV bank import and reports selected patch PC
   const app = await read('app.js');
   assert.match(app, /function getSelectedPatchSampleIndexes/);
   assert.match(app, /function updateBankStatus/);
-  assert.match(app, /PATCH PCM \\${loaded.length}\\/\\${required.length} READY/);
+  assert.ok(app.includes('PATCH PCM ${loaded.length}/${required.length} READY'));
 });
 
 test('CD-ROM bank playback cannot silently fall back to a standalone audition WAV', async () => {
