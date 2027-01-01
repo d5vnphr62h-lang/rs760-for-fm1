@@ -113,9 +113,6 @@ class GraphDecoderTests(unittest.TestCase):
     def test_rejects_wrong_directory_tag(self):
         b=self.fixture(); b[1284*512+16]=0x41
         with self.assertRaisesRegex(m.DiskFormatError,"invalid class"): m.decode_image(b)
-if __name__=="__main__": unittest.main()
-
-
     def test_preserves_unresolved_raw_pan_and_filter_mode_values(self):
         b=self.fixture(); o=3756*512
         struct.pack_into("<H",b,o+16,0)
@@ -126,3 +123,6 @@ if __name__=="__main__": unittest.main()
         self.assertEqual(p["sample_components"][0]["pan"],0)  # Component 1 fixture remains centered.
         self.assertEqual(p["sample_components"][1]["pan"],37)
         self.assertEqual(p["tvf"]["filter_mode"],255)
+
+
+if __name__=="__main__": unittest.main()
