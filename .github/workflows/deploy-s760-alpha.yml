@@ -23,7 +23,7 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Check out existing Alpha
+      # The physical-controls branch is published below /preview/; Alpha stays at /.\n      - name: Check out existing Alpha
         uses: actions/checkout@v4
         with:
           ref: work/s760-virtual-instrument-alpha-0.1
