@@ -84,3 +84,50 @@ The change is limited to the browser WebPlayer. It does not change FM-1 firmware
 4. Record physical FM-1 button/MIDI behavior separately before adding any hardware-control adapter. Do not infer it from this browser-only mapping.
 
 No PR was merged and no firmware was flashed. The combined Alpha + FM-1 Preview Pages deployment is managed separately; this branch's latest UI changes still require a fresh Pages publication and iPhone re-test.
+
+
+## Literal FM-1 surface geometry correction (1 Jan 2027)
+
+The user clarified that a merely FM-1-inspired chassis is insufficient: the control positions, legends and keybed arrangement must follow the actual physical surface. This revision uses the official M-VAVE FM-1 manual and a photograph of the real panel (the FMini-1 manual's annotated hardware photo) as geometry/legend references only. It does **not** copy the FMini-1 synthesizer's screen design or its Minimoog pages.
+
+Reference sources:
+- M-VAVE FM-1 User Manual: https://m.media-amazon.com/images/I/A1f3AttkBFL.pdf
+- Real-panel photograph with physical labels: https://ruppert.github.io/fmini-1/manual/img/fm1-device.webp
+- Annotated panel explanation: https://ruppert.github.io/fmini-1/manual/fm1/
+
+### Physical surface order
+
+- Left 2×2 rotary block: MASTER (top-left), SELECT (top-right), PRESETS (bottom-left), ALGORITHM (bottom-right).
+- OCT− / OCT+ are a shared two-button block directly below the four left encoders.
+- The 240×240 display sits centrally between the left controls and right control bank.
+- Four right-hand encoders are horizontal, labelled KNOB1, KNOB2, KNOB3, KNOB4.
+- The right-hand function matrix is exactly 2×6:
+  - Top: FX, SEL, ENV, LFO, EDIT, GLO.
+  - Bottom: HOME, SAVE, ARP, SEQ, PLAY/STOP, REC.
+- The lower keybed has 27 vertical silicone pads: 11 upper pads and 16 lower piano pads. The upper pads carry the secondary legends OP1, OP2, OP3, OP4, OP5, OP6, PIT, GLO, MONO, POLY and one unlabelled pad. The lower 16 pads are unlabelled. All pads have a central vertical LED indicator.
+
+### Coordinate model
+
+The chassis remains 700×418 design units, preserving the published 161.5×96.5 mm panel ratio. Control coordinates were measured proportionally from the real-panel photograph and rounded to whole design pixels:
+
+| Physical group | Approximate design position |
+|---|---|
+| Left MASTER / SELECT encoders | x=39 / 115, y=49 |
+| Left PRESETS / ALGORITHM encoders | x=39 / 115, y=126 |
+| OCT− / OCT+ housing | x=39, y=181, 114×38 |
+| 240×240 display bezel | x=180, y=28, 180×180 |
+| KNOB1–KNOB4 | x=378 / 458 / 539 / 619, y=49 |
+| Function matrix | x=385, y=129, 270px wide, 6 columns × 2 rows |
+| 27-pad keybed | x=24, y=247, 636×164 |
+
+The 11 upper pads are positioned at the chromatic black-key intervals between the 16 white-key positions. This is a geometry rule, not a change to note identity or MIDI mapping.
+
+### WebPlayer behavior boundary
+
+The upper-pad OP/PIT/GLO/MONO/POLY legends are reproduced because they are part of the physical FM-1 surface. They are secondary FM-1 hardware legends; the Roland S-760 WebPlayer still treats all 27 pads as musical note input (MIDI 60–86) in this project. The WebPlayer does not pretend to implement the FM-1's internal FM operator-edit functions.
+
+The four right-hand knobs and the twelve function buttons remain wired to the existing S-760 browser controls. Their visual labels and positions now match the hardware, but their application semantics remain the documented S-760 adapter behavior, not a claim of stock FM-1 firmware equivalence.
+
+### Validation status
+
+Source-level tests were updated to assert the physical control order, approximate panel geometry, keybed rows and combo legends. No browser screenshot or iPhone visual acceptance has yet been performed. The resized 170×170 design-unit display frame is intentionally proportional to the physical 1.54-inch screen; its content has been compacted and made scrollable within the display area. Confirm legibility and touch targets on the user's iPhone before treating the layout as accepted.
