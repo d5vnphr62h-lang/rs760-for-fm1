@@ -1,14 +1,14 @@
-name: S-760 CD-ROM graph decoder tests
+name: S-760 decoder and WebPlayer tests
 
 on:
   push:
     branches:
-      - work/s760-virtual-instrument-alpha-0.1
       - 'work/s760-*'
+      - 'docs/s760-*'
   pull_request:
     branches:
-      - work/s7-pr6-followup-2026-12-22
-      - docs/s760-smt-semantics-evidence-2027-01-01
+      - 'work/s760-*'
+      - 'docs/s760-*'
 
 permissions:
   contents: read
@@ -23,3 +23,13 @@ jobs:
           python-version: "3.12"
       - name: Run synthetic MR25A decoder tests
         run: python -m unittest discover -s tests -p 'test_s760_cdrom_graph.py' -v
+
+  web-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run WebPlayer engine, audio, object-graph and FM-1 surface tests
+        run: npm run test:web
