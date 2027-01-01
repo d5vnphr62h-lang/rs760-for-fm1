@@ -85,9 +85,9 @@ test('the full physical FM-1 function row is present with explicit action wiring
 });
 
 test('physical function buttons use the FM-1 six-by-two arrangement and fit above the keybed', () => {
-  assert.match(css, /\.function-grid\{left:466px;top:110px;width:218px;[^}]*repeat\(6,minmax\(0,1fr\)\);gap:5px/);
-  assert.match(css, /\.function-grid \.fbtn\{height:34px/);
-  assert.match(css, /\.hw-state\{left:24px;top:252px/);
+  assert.match(css, /\.function-grid\{left:385px;top:129px;width:270px;[^}]*repeat\(6,minmax\(0,1fr\)\);gap:7px/);
+  assert.match(css, /\.function-grid \.fbtn\{height:38px/);
+  assert.match(css, /\.keyboard\{left:24px;top:247px;width:636px;height:164px/);
   // Three 48px rows plus two 6px gaps end at y=282, above the keyboard at y=284.
   assert.ok(110 + 2 * 34 + 5 <= 278);
   // The status indicator is on the left, outside the function-button grid.
@@ -205,4 +205,38 @@ test('CD-ROM bank playback cannot silently fall back to a standalone audition WA
   assert.ok(app.indexOf("if (objectGraph && playbackMode === 'cdrom' && sampleBank.size > 0)") < app.indexOf('else if (sampleInfo && engine.buffer)'));
   assert.match(app, /playbackMode = 'audition'/);
   assert.match(app, /if \(mapped > 0\) playbackMode = 'cdrom'/);
+});
+
+
+test('panel control geometry follows the physical FM-1 surface reference', async () => {
+  assert.match(html, /id="encMaster"[^>]*style="left:39px;top:49px"/);
+  assert.match(html, /id="encSelect"[^>]*style="left:115px;top:49px"/);
+  assert.match(html, /id="encBank"[^>]*style="left:39px;top:126px"/);
+  assert.match(html, /id="encPart"[^>]*style="left:115px;top:126px"/);
+  assert.match(html, />ALGORITHM</);
+  assert.match(html, /class="octave-controls"/);
+  assert.match(html, /id="octDown"[^>]*>OCT−</);
+  assert.match(html, /id="octUp"[^>]*>OCT\+</);
+  assert.match(html, /class="bezel"[^>]*aria-label="240 by 240 pixel instrument display"/);
+  assert.match(css, /\.bezel\{left:180px;top:28px;width:180px;height:180px/);
+  assert.match(css, /\.enc\{width:36px;height:36px/);
+  assert.match(html, /KNOB1/);
+  assert.match(html, /KNOB2/);
+  assert.match(html, /KNOB3/);
+  assert.match(html, /KNOB4/);
+  assert.doesNotMatch(html, /class="brand"/);
+  assert.doesNotMatch(html, /class="hw-state"/);
+});
+
+test('upper 11 FM-1 pads carry the physical combo legends and remain MIDI keys', async () => {
+  const app = await read('app.js');
+  assert.match(app, /const comboLabels = \['OP1','OP2','OP3','OP4','OP5','OP6','PIT','GLO','MONO','POLY',''\]/);
+  assert.match(app, /key\.dataset\.combo = comboLabel/);
+  assert.match(app, /comboLabel \? comboLabel \+ ' combo legend; '/);
+  assert.match(app, /item\.whiteIndex \* 6\.25 - 2\.525/);
+  assert.match(app, /item\.whiteIndex \* 6\.25 \+ 0\.6/);
+  assert.equal((app.match(/const comboLabels =/g) || []).length, 1);
+  // All 27 controls still trigger the same S-760 MIDI-note audition handler.
+  assert.match(app, /key\.dataset\.note = String\(item\.note\)/);
+  assert.match(app, /startedVoice = engine\.noteOn\(item\.note, 100/);
 });
