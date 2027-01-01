@@ -58,9 +58,9 @@ button{touch-action:manipulation}
 .screen-top{height:14px;font-size:6px;border-bottom:1px solid #41474e;padding:0 2px 4px}
 .screen-bottom{height:13px;font-size:5.5px;border-top:1px solid #41474e;padding:3px 2px 0}
 .screen-content{flex:1;min-height:0;overflow:auto;padding:3px 1px;scrollbar-width:none}.screen-content::-webkit-scrollbar{display:none}
-.screen-page{display:none;height:100%;overflow:hidden}.screen-page.active{display:block}
+.screen-page{display:none;min-height:100%;height:auto;overflow:visible}.screen-page.active{display:block}
 .screen-heading{display:flex;justify-content:space-between;align-items:center;gap:4px;color:#aeb5bd;font-size:6px;letter-spacing:.06em;white-space:nowrap}
-.screen-heading strong{font-size:8px;color:#f2f3f4;font-weight:650;overflow:hidden;text-overflow:ellipsis;max-width:150px}
+.screen-heading #dirtyState{font-size:5px;color:#8f98a2;letter-spacing:0}.screen-heading strong{font-size:8px;color:#f2f3f4;font-weight:650;overflow:hidden;text-overflow:ellipsis;max-width:150px}
 .screen-grid{display:grid;grid-template-columns:1fr 1fr;gap:2px;margin:3px 0}
 .screen-cell{min-width:0;border:1px solid #414850;background:#171c22;padding:2px 3px}
 .screen-cell small,.screen-cell strong{display:block}.screen-cell small{font-size:6px;color:#a8afb7;margin-bottom:2px}.screen-cell strong{font-size:8px;color:#f0f1f1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
