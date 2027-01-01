@@ -2,6 +2,7 @@
 
 Date: 2027-01-01  
 Source: `CDROM2.iso`, SHA-256 `1e3e25be27366d9499927417cf9a8194cc66269bca263466ce576e26b8291618`  
+Source upload: `S760CD(3).zip`, 42,681,636 bytes, SHA-256 `678be7c5e02c42f3c86555f7f8ea0b2061c9bc462a1dceb946bc65bba27ab912`  
 Related: [Issue #40](https://github.com/d5vnphr62h-lang/rs760-for-fm1/issues/40), [PR #41](https://github.com/d5vnphr62h-lang/rs760-for-fm1/pull/41)
 
 ## Extraction result
@@ -21,6 +22,8 @@ The supplied source image was revalidated and the Sample payloads were extracted
 | WAV/manifest PCM hash mismatches | 0 |
 
 The output archive contains 562 WAV files plus `manifest.json`. The archive is a local working artifact and is not committed to GitHub. The extracted PCM is not redistributed by this repository.
+
+Generated local archive: `S760CD_WAV-bank.zip`, 41,109,210 bytes, SHA-256 `7a52796ea6de1037a3cd078c7f7258f758a7cea0a7c3f6d3f4b66a046120a9f7`.
 
 ## Source fields and identity rules
 
