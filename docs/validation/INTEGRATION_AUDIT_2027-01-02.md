@@ -23,7 +23,7 @@
 - Observed `main`: `b9905b7b4d9b1c4053ab4ab28bf157ac9a82ac15`.
 - Current physical-function base: `work/s760-physical-function-keys-2026-12-31` at `1c65918671482b414d524675045caf0b0c22e5ff`.
 - Compare `main` → physical-function branch: **255 ahead / 104 behind / diverged**.
-- PR #41 adds 27 commits on top of that physical-function branch (including the audit/README documentation commits recorded here). PR #41 itself is not a PR against `main`.
+- PR #41 is a child of that physical-function branch; its current branch includes the CD-ROM import work and the documentation-only audit updates recorded here. PR #41 itself is not a PR against `main`.
 - PR #43 is a separate four-commit child of the physical-function branch.
 - PR #44 is a child of PR #41 and contains the two-parent base synchronization already recorded in the PR #41/#44 history.
 - PR #45 is a child of PR #43, but is currently two commits behind that base.
