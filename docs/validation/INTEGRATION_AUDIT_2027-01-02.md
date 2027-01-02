@@ -1,0 +1,126 @@
+# Roland S-760 × FM-1 integration audit — 2027-01-02
+
+**Audit date:** 2027-01-02  
+**Repository:** `d5vnphr62h-lang/rs760-for-fm1`  
+**Scope:** current PR/branch topology, exact-head CI evidence, tested-but-unmerged work, stale or incomplete test claims, and dependencies on Interspecs.  
+**Authority:** this file is the Roland-local record for Roland implementation and test status. The central cross-project companion is [Interspecs/Roland integration audit](https://github.com/d5vnphr62h-lang/fm1-interop-specs/blob/draft/central-validation-hub/docs/audits/interspecs-roland-integration-audit-2027-01-02.md).
+
+## 1. Executive findings
+
+1. PRs #41, #43, #44 and #45 all have successful full host CI on their recorded current heads, but all four remain Draft/open/unmerged.
+2. The latest CD-ROM bank import work is not in `main`. PR #41 is stacked on `work/s760-physical-function-keys-2026-12-31`; that physical-function branch is 255 commits ahead and 104 behind `main`. This is a material integration-topology issue that must be resolved explicitly before any mainline integration.
+3. PR #45 has a passing CI run on its own head, but its branch has diverged from PR #43 by 22 commits ahead and 2 behind. It must be synchronized and retested before it is treated as an integrated #43+#45 candidate.
+4. The full 562-WAV source bank has been extracted and audited, but the complete mobile CD-ROM acceptance test has not been performed. The user's iPhone confirmation covers a single standalone WAV only.
+5. The Partial SMT decoder and documentation are not a full SMT playback implementation. Four component slots, per-slot controls, velocity/fade semantics, shared Partial TVF/TVA, loops and full root-key behavior remain incomplete.
+6. PR #37 has green exact-head G1 parser, G2 host and isolated PI32v2 compile/link workflows. This is not production application integration, target runtime proof or physical playback. G3 page/voice lifecycle remains design-only.
+7. Several older PRs have tests on predecessor commits or feature branches but no exact-head result for the current PR head. Those must be labelled stale/unverified, not green.
+8. No PR was merged, no firmware was flashed, no deployment or physical storage write was performed by this audit.
+
+## 2. Current branch and PR topology
+
+### 2.1 Mainline versus current feature base
+
+- Observed `main`: `b9905b7b4d9b1c4053ab4ab28bf157ac9a82ac15`.
+- Current physical-function base: `work/s760-physical-function-keys-2026-12-31` at `1c65918671482b414d524675045caf0b0c22e5ff`.
+- Compare `main` → physical-function branch: **255 ahead / 104 behind / diverged**.
+- PR #41 adds 25 commits on top of that physical-function branch. PR #41 itself is not a PR against `main`.
+- PR #43 is a separate four-commit child of the physical-function branch.
+- PR #44 is a child of PR #41 and contains the two-parent base synchronization already recorded in the PR #41/#44 history.
+- PR #45 is a child of PR #43, but is currently two commits behind that base.
+
+Do not flatten these relationships into a claim that the latest PRs are already integrated. Before integration, an owner-approved plan must identify which physical-function and Alpha/integration history is intended to reach `main`, then reconcile the 104-commit mainline divergence. Do not force-push, rewrite or merge branches as part of this audit.
+
+### 2.2 Latest exact-head CI matrix
+
+| PR | Head SHA | Exact-head run | Result | State |
+|---|---|---|---|---|
+| #41 CD-ROM WAV-bank import | `df0d737a8a89115f70ba0f0a97d25143b152e04e` | [#53210704660](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/53210704660) | PASS | Open / Draft / unmerged |
+| #43 Partial SMT semantics | `24e99540e5d0ec8925785d76c8e0a0374a2f2d75` | [#53207221673](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/53207221673) | PASS | Open / Draft / unmerged |
+| #44 literal FM-1 surface | `76c532a91e219acd9d85c0c1480dc1e3620389c6` | [#53210481292](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/53210481292) | PASS | Open / Draft / unmerged |
+| #45 raw SMT decoder | `b0b9fdb12eacd21a09ccdb7a6c2413fac9a53a32` | [#53208252689](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/53208252689) | PASS | Open / Draft / unmerged |
+
+These are host-side suites. They do not prove physical FM-1 controls, physical USB/BLE, complete CD-ROM-bank playback, target runtime concurrency or full firmware behavior.
+
+## 3. Tested but not integrated
+
+### 3.1 CD-ROM source, extraction and bank import — PR #41
+
+- Exact current PR #41 head `df0d737a...` passed full host validation in run #53210704660.
+- The branch includes the CD-ROM extractor, synthetic extractor tests, import UX, deterministic Sample identity mapping and the consolidated evidence index.
+- Source ISO audit and 562-WAV extraction are locally checksum-verified and documented. The extracted audio archive is not committed; its checksum and reproducible extraction process are recorded.
+- The single-WAV iPhone audition is confirmed, but does not prove that the imported 562-WAV bank resolves the original CD-ROM Patch → Partial → SMT slot → Sample → PCM path.
+- Remaining acceptance: import the complete bank in iPhone Safari, select a known Performance/Patch, record missing/loaded Sample IDs and confirm audible original Sample playback.
+- The Sample rate is still an explicit 44.1 kHz assumption because the 48-byte Sample parameter record has no sample-rate field.
+
+### 3.2 Partial SMT semantics and raw decoder — PRs #43 and #45
+
+- PR #43's manual-derived semantic documentation passed its exact-head CI.
+- PR #45's raw component parameter decoder and evidence notes passed its exact-head CI.
+- **Integration defect:** PR #45 compares as 22 commits ahead and 2 commits behind PR #43. The current #45 green run is valid for SHA `b0b9fdb...`, but not for the latest #43 base plus #45. Sync and rerun before integration.
+- The decoder is metadata-only. It does not implement full four-slot SMT playback, per-component gain/pan/tune, velocity ranges/fades, common Partial TVF/TVA, loop playback or complete root-key behavior.
+- Preserve all four raw component slots and original Sample identities. The five non-adjacent stereo placements remain unexplained; do not normalize them or infer a new general rule.
+- Preserve raw pan values 34, 35 and 37 and TVF raw byte 255 until exact enum semantics are proven.
+- Issue #42 remains open.
+
+### 3.3 Literal FM-1 surface — PR #44
+
+- Browser/UI geometry and automated interaction tests passed on exact head `76c532a...`.
+- The UI includes the physical control labels and 27-key layout, but the passing suite does not prove that actual FM-1 button/encoder messages are mapped to application actions.
+- Stock V16 MIDI behavior, RemoteFM1 custom firmware and project-specific host mappings must remain separate. No physical control capture or USB/BLE acceptance is recorded.
+
+### 3.4 G1/G2 page request pipeline — PR #37
+
+Exact PR #37 head `c4fcec7b9bee35f087bec2e3772765fde6e00edd` passed:
+
+- [G2 host tests #52962436859](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52962436859)
+- [G1 parser tests #52962436942](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52962436942)
+- [Isolated PI32v2 compile/link #52962436912](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/52962436912)
+
+PR #37 remains Draft/open/unmerged and six commits behind its `main` base. The code includes G1 parser and isolated G2 queue/cache/consumer modules. The target workflow compiles and links an isolated diagnostic image; it does not prove production application integration, live ISR/foreground ordering, target atomicity, WCET, storage latency, complete application RAM fit or physical playback.
+
+G3 remains design-only. The existing contiguous PCM engine has no paged-source resolver and no mandatory cache page-handle retirement path. The lifecycle must be proven for voice steal, natural sample end, release-tail completion and phase overflow before G3 is called implemented.
+
+### 3.5 S7BC validator and SDK provenance — PRs #33 and #30
+
+- PR #33 host validator code passed at code commit `1cc53baa...`. Later documentation-only commits advanced the PR head to `56f9372...`; no exact-current-head run was found. The PI32v2 probe in the PR description compiled/linked the existing application and did not compile/link S7BC into it.
+- S7BC remains a host/package-format proposal. No safe internal flash allocation is established; the previously proposed range was withdrawn. No target flash map, writer, migration or rollback is approved.
+- PR #30 SDK provenance checks passed on its exact head `a5f27b18...`. This verifies pinned SDK inputs only; it is not a complete `.fwsc` package build.
+
+## 4. Older WebPlayer branches with incomplete current-head evidence
+
+| PR | Recorded state | Audit finding |
+|---|---|---|
+| #25 | Open/Draft; exact run #51964608915 passed on `5aa063a...` | Good host evidence on Alpha branch; not in `main`. PR #27 was merged into #25's branch only. Mobile real-bank acceptance remains open. |
+| #26 | Open/Draft; current head `4fa1d5c...` | Recorded run was on an earlier SHA; B14 was added afterward. No exact-current-head rerun found. |
+| #38 | Open/Draft; current head `4d56a050...` | PR description cites an older passing browser suite, but no Actions run for this current SHA was found. |
+| #39 | Open/Draft; current head `87fa82a...` | No workflow run found for current head. Diagnostic code is not proof of audible iOS output. |
+| #22 | Open/Draft; exact runs #51881096451, #51881096409, #51881380200 and #51881380203 cited in PR | Geometry host tests passed on recorded commits; physical Safari/Chrome and FM-1 acceptance remain separate. |
+| #29 | Open/Draft | Rebuild proposal and validation description; no current exact-head CI run found. |
+
+Treat missing exact-head evidence as UNVERIFIED, not as a failure and not as a pass. Rerun only after deciding that the branch remains in the integration plan.
+
+## 5. Cross-project boundary and cleanup findings
+
+- Interspecs v0.3 (`F0 7D 03`) and Roland S7 SysEx v1 (`F0 7D 53 37 01`) are different wire protocols. The shared `0x7D` placeholder does not make them compatible. Keep their parsers and fixtures separate.
+- Reusable principles such as generation-scoped validity, publish-after-validation, bounded handoff/backpressure, ownership lifetime and evidence-layer separation may be indexed centrally. Roland-specific capacities, IRQ assumptions, S7 semantics, PCM/page behavior and physical storage details stay in this repository.
+- PR #37 still contains a mixed-scope cross-project reconciliation document. Its own review comment calls for moving generic principles to Interspecs while retaining S-760-specific constraints here. No such split was observed in the current branch.
+- PR #21's documentation-only description understates its diff: the prior audit found a deploy workflow addition as well as the boundary document. No deployment was performed. The PR scope should be corrected or the workflow separated.
+- The Interspecs central evidence register contains an older Roland PR #37 record describing an older source SHA where G2 modules were absent. Keep it historical; do not use it as the current PR #37 status. The exact current PR #37 runs above are the relevant evidence.
+
+## 6. Prioritized action ledger
+
+| Priority | Work | Exit criterion |
+|---|---|---|
+| P0 | PR #45 base synchronization | Incorporate the two newer PR #43 commits and rerun the full suite on the new exact head. |
+| P0 | Mainline integration topology | Owner-approved reconciliation plan for the physical-function branch (255 ahead / 104 behind `main`) and its stacked children. No implicit merge of the whole stack. |
+| P1 | Current-head test evidence | Rerun #26, #33, #38 and #39 only if retained; otherwise mark their current heads unverified/retired in the handover. |
+| P1 | Full CD-ROM mobile acceptance | 562-WAV import, known Performance/Patch, Sample coverage and audible playback in iPhone Safari. |
+| P1 | SMT runtime | Evidence-backed four-slot semantics and browser/C parity tests; keep unexplained raw values lossless. |
+| P1 | G3 lifecycle | Implement and test page-handle ownership/retirement before PCM integration. |
+| P1 | S7BC safety | Complete firmware/bootloader map and migration/rollback contract before any physical storage allocation. |
+| P2 | FM-1 physical controls | Capture actual stock V16 messages and validate button/encoder-to-app mapping over supported USB/BLE paths. |
+| P2 | Cross-repo document cleanup | Split generic principles into Interspecs and keep S-760 implementation details local. |
+
+## 7. Change-control
+
+This is a documentation-only audit. It does not authorize or perform PR merges, branch rewrites/deletions, firmware flash, physical flash writes, deployment, license changes or hardware tests. All CI claims are tied to the exact SHA and run cited above.
