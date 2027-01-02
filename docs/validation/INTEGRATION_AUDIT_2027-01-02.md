@@ -82,7 +82,7 @@ G3 remains design-only. The existing contiguous PCM engine has no paged-source r
 
 ### 3.5 S7BC validator and SDK provenance — PRs #33 and #30
 
-- PR #33 host validator code passed at code commit `1cc53baa...`. Later documentation-only commits advanced the PR head to `56f9372...`; no exact-current-head run was found. The PI32v2 probe in the PR description compiled/linked the existing application and did not compile/link S7BC into it.
+- PR #33 host validator code passed at code commit `1cc53baa...`. Current PR head is now `6c71a4bad37f5f9c1c469f29c774fffd52598ebc`; test-only follow-up adds null-argument, second reserved-header word, invalid S7DR page-reserved-field and view-nonpublication cases. A focused local strict-C99 harness based on the current source logic passed, but no exact-current-head GitHub Actions run was returned. The PI32v2 probe in the PR description compiled/linked the existing application and did not compile/link S7BC into it.
 - S7BC remains a host/package-format proposal. No safe internal flash allocation is established; the previously proposed range was withdrawn. No target flash map, writer, migration or rollback is approved.
 - PR #30 SDK provenance checks passed on its exact head `a5f27b18...`. This verifies pinned SDK inputs only; it is not a complete `.fwsc` package build.
 
@@ -138,3 +138,8 @@ This is a documentation-only audit. It does not authorize or perform PR merges, 
 ### Official Sample Pan semantics follow-up
 
 The Roland S-760 Owner's Manual, Advanced Operation pp. 3-25–3-26, confirms the Sample Pan modes Random, Key+, Key- and Alternate; Alternate hard-pans successive key presses left/right. It also confirms that stereo Sample selection from component 1 or 3 automatically assigns L32/R32. See the [official manual](https://static.roland.com/assets/media/pdf/S-760_OM.pdf#page=50). The independent ConvertWithMoss S7xx reader documents raw values 33=Random, 34=Key+, 35=Key-, but the inspected source does not establish the numeric encoding for Alternate. Therefore raw value 37 remains unresolved: do not label it Alternate or implement alternating pan without an authoritative byte map or a known S-760 display/data capture. This narrows the semantic question but does not close it.
+
+
+### S7BC validator coverage follow-up (2027-01-02)
+
+PR #33 head advanced to `6c71a4bad37f5f9c1c469f29c774fffd52598ebc` with test-only additions covering null arguments, the second reserved S7BC header word, invalid S7DR page reserved-field rejection despite valid recomputed CRCs, and unchanged published view on rejection. A focused strict-C99 local harness based on the current validator/directory source logic passed. No exact-head GitHub Actions result was returned for this SHA; record it as local focused PASS / GitHub CI UNVERIFIED, not as a full host-suite pass. The existing `tests/run_s760_pcm_tests.sh` includes the S7BC test binary, but the current workflow's pull-request base filters do not include PR #33's `main` base, and the available connector did not expose a workflow-dispatch action.
