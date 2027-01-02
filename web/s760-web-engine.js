@@ -110,6 +110,11 @@ export class BrowserSampleEngine {
       .sort((a, b) => a.startedAt - b.startedAt)[0];
     if (voice) this.#release(voice);
   }
+  noteOffVoice(voice) {
+    if (!voice || !this.voices.includes(voice) || !voice.active || voice.releasing) return false;
+    this.#release(voice);
+    return true;
+  }
   stopAll() { for (const voice of [...this.voices]) this.#retire(voice, 0.015); this.voices = []; }
   #release(voice) {
     if (!voice.active || voice.releasing) return;
