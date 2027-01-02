@@ -117,8 +117,10 @@ test('the 27 FM-1 keys remain musical input only on MIDI notes 60 through 86', (
   assert.match(html, /id="keyboard"/);
 });
 
-test('palette stays Roland charcoal, not the FM Tune accent palette', () => {
-  assert.match(css, /--case:#292c30/);
+test('palette keeps the intentional burgundy-graphite chassis tint, not the FM Tune accent palette', () => {
+  assert.match(css, /--case:#302b31/);
+  assert.match(css, /--case-hi:#39333a/);
+  assert.match(css, /--case-low:#1b181d/);
   assert.match(css, /--key-white:#f0f0ed/);
   assert.match(css, /--key-black:#101215/);
   assert.doesNotMatch(css, /#a66b80|#c6a0ad|#89d8c1/);
