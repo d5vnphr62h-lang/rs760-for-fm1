@@ -1,9 +1,20 @@
 export const GRAPH_DATA_URL = new URL('./data/s760-cdrom-graph.json.gz.b64', import.meta.url);
 
-export async function loadS760ObjectGraph(url = GRAPH_DATA_URL) {
-  const response = await fetch(url, { cache: 'no-store' });
-  if (!response.ok) throw new Error(`CD-ROM graph request failed: HTTP ${response.status}`);
-  const encoded = (await response.text()).trim();
+export async function loadS760ObjectGraph(url = GRAPH_DATA_URL, { timeoutMs = 15000 } = {}) {
+  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) throw new RangeError('Graph timeout must be a positive finite number.');
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  let encoded;
+  try {
+    const response = await fetch(url, { cache: 'no-store', signal: controller.signal });
+    if (!response.ok) throw new Error(`CD-ROM graph request failed: HTTP ${response.status}`);
+    encoded = (await response.text()).trim();
+  } catch (error) {
+    if (error?.name === 'AbortError') throw new Error(`CD-ROM graph request timed out after ${timeoutMs} ms.`);
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
   if (!encoded) throw new Error('CD-ROM graph data is empty.');
   if (typeof DecompressionStream !== 'function') {
     throw new Error('This browser does not support gzip decompression required by the metadata graph.');

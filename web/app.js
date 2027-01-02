@@ -4,6 +4,7 @@ import { openS760SampleZip } from './s760-zip-bank.js';
 import { S760DecodedSampleCache } from './s760-decoded-cache.js';
 import { S760NoteOwnership, S760SampleLoader } from './s760-playback.js';
 import { bindS760KeyboardReleaseEvents, bindS760MidiPlaybackEvents } from './s760-app-playback.js';
+import { takeSelectedFiles } from './s760-file-input.js';
 
 const $ = id => document.getElementById(id);
 const engine = new BrowserSampleEngine();
@@ -183,6 +184,8 @@ function showPage(mode) {
 }
 async function importWavFiles(files) {
   if (!files?.length) return;
+  $('sampleStatus').textContent = 'WAV IMPORT IN PROGRESS';
+  setMessage(`READING ${files.length} SELECTED FILE(S)…`);
   let mapped = 0;
   let newBank = false;
   const replaceSampleSource = (index, source) => {
@@ -215,6 +218,8 @@ async function importWavFiles(files) {
   } catch (error) {
     $('graphStatus').textContent = 'SOUND BANK IMPORT FAILED · ' + error.message;
     $('mainMessage').textContent = 'SOUND BANK ARCHIVE COULD NOT BE INDEXED';
+    $('sampleStatus').textContent = 'IMPORT ERROR';
+    setMessage(`SOUND BANK IMPORT FAILED · ${error.message}`);
     return;
   }
 
@@ -255,6 +260,8 @@ async function importWavFiles(files) {
       return;
     } catch (error) {
       $('graphStatus').textContent = `WAV DECODE FAILED · ${error.message}`;
+      $('sampleStatus').textContent = 'IMPORT ERROR';
+      setMessage(`WAV DECODE FAILED · ${error.message}`);
       return;
     }
   }
@@ -277,16 +284,16 @@ window.addEventListener('orientationchange', () => window.requestAnimationFrame(
 // Render the musical keys before wiring optional controls. A missing optional
 // control must never prevent the FM-1 keyboard from being constructed.
 renderKeyboard();
-$('loadButton').addEventListener('click', () => wavFile.click());
+$('loadButton').addEventListener('click', () => { wavFile.value = ''; wavFile.click(); });
 const legacyImportButton = $('importFromDisk');
-if (legacyImportButton) legacyImportButton.addEventListener('click', () => graphFile.click());
-$('importBankButton').addEventListener('click', () => graphFile.click());
+if (legacyImportButton) legacyImportButton.addEventListener('click', () => { graphFile.value = ''; graphFile.click(); });
+$('importBankButton').addEventListener('click', () => { graphFile.value = ''; graphFile.click(); });
 $('retryGraphButton')?.addEventListener('click', async () => {
   $('graphStatus').textContent = 'RETRYING SOUND BANK INDEX…';
   await initializeObjectGraph();
 });
-wavFile.addEventListener('change', event => importWavFiles(event.target.files));
-graphFile.addEventListener('change', event => importWavFiles(event.target.files));
+wavFile.addEventListener('change', event => importWavFiles(takeSelectedFiles(event.currentTarget)));
+graphFile.addEventListener('change', event => importWavFiles(takeSelectedFiles(event.currentTarget)));
 $('volumeSelect').addEventListener('change', event => {
   selectedVolume = Number(event.target.value);
   selectedPerformance = objectGraph.volumes[selectedVolume].performances[0] ?? 0;

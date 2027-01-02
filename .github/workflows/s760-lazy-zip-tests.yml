@@ -9,6 +9,7 @@ on:
       - work/s760-note-ownership-2026-12-25
       - audit/s760-browser-app-integration-2026-12-25
       - review/s760-app-playback-hardening-2026-12-25
+      - fix/s760-import-feedback-integrated-2026-12-26
   pull_request:
     branches:
       - work/s760-virtual-instrument-alpha-0.1
