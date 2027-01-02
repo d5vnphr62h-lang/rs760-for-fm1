@@ -59,7 +59,9 @@
                   </div>
                   <div class="screen-message" id="graphStatus">READING OBJECT INDEX…</div>
                   <div class="screen-message graph-counts" id="graphCounts">10 VOL · 10 PERF · 93 PATCH · 376 PARTIAL · 562 SAMPLE</div>
-                  <button class="screen-action" id="importBankButton">IMPORT WAV BANK</button>
+                  <div class="screen-message bank-status" id="bankStatus">PCM BANK NOT LOADED · SELECT EXTRACTED WAV FILES</div>
+                  <p class="bank-help">Choose all numbered WAV files from the extracted CD-ROM folder. Keep filenames unchanged.</p>
+                  <button class="screen-action" id="importBankButton" type="button">IMPORT WAV BANK</button>
                 </section>
                 <section class="screen-page" data-page="system"><div class="screen-heading"><span>SYSTEM</span><strong>BROWSER AUDIO</strong></div><p>Audio is rendered locally with Web Audio. CD-ROM metadata and PCM sample files are separate resources.</p><div class="screen-message" id="systemMessage">AUDIO CONTEXT NOT STARTED</div><button class="screen-action" id="audioButton" type="button">ENABLE AUDIO</button></section>
               </div>

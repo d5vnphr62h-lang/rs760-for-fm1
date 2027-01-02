@@ -143,7 +143,7 @@ test('all app-required controls and status nodes exist', () => {
   const required = ['quickAudioButton','quickLoadButton','audioDot','audioState','modeLabel','dirtyState','performanceName','partDisplay','patchName','voiceCount',
     'mainMessage','patchPageName','patchMessage','partialMessage','sampleName','sampleRate','sampleFrames',
     'sampleDuration','sampleChannels','samplePageMessage','sampleStatus','graphStatus','graphCounts','volumeSelect',
-    'performanceSelect','partSelect','importBankButton','systemMessage','rootValue','rootKey','tuneValue','fineTune',
+    'performanceSelect','partSelect','importBankButton','bankStatus','systemMessage','rootValue','rootKey','tuneValue','fineTune',
     'masterValue','master','loopToggle','audioButton','loadButton','wavFile','wavBank','footerStatus','keyboard',
     'octDown','octUp'];
   for (const id of required) assert.match(html, new RegExp('id="' + id + '"'), 'missing #' + id);
@@ -183,4 +183,26 @@ test('encoder actions change the real controls and clamp at the ends', () => {
   assert.equal(ENCODER_ACTIONS.select(-1, $), false);
   master.value = '100';
   assert.equal(ENCODER_ACTIONS.master(1, $), false);
+});
+
+
+test('DISK page explains extracted WAV bank import and reports selected patch PCM coverage', async () => {
+  assert.match(html, /id="bankStatus"/);
+  assert.match(html, /Choose all numbered WAV files from the extracted CD-ROM folder/);
+  assert.match(html, /id="importBankButton" type="button">IMPORT WAV BANK/);
+  const app = await read('app.js');
+  assert.match(app, /function getSelectedPatchSampleIndexes/);
+  assert.match(app, /function updateBankStatus/);
+  assert.ok(app.includes('PATCH BANK COVERAGE ${loaded.length}/${required.length}'));
+  assert.match(app, /const sourceLabel = playbackMode === 'cdrom'/);
+  assert.match(app, /AUDITION ACTIVE/);
+});
+
+test('CD-ROM bank playback cannot silently fall back to a standalone audition WAV', async () => {
+  const app = await read('app.js');
+  assert.match(app, /if \(objectGraph && playbackMode === 'cdrom' && sampleBank\.size > 0\)/);
+  assert.match(app, /CD-ROM SAMPLE MISSING · IMPORT/);
+  assert.ok(app.indexOf("if (objectGraph && playbackMode === 'cdrom' && sampleBank.size > 0)") < app.indexOf('else if (sampleInfo && engine.buffer)'));
+  assert.match(app, /playbackMode = 'audition'/);
+  assert.match(app, /if \(mapped > 0\) playbackMode = 'cdrom'/);
 });

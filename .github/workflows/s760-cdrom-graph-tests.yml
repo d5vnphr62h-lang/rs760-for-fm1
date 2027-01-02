@@ -1,23 +1,59 @@
-name: S-760 CD-ROM graph decoder tests
+name: S-760 full host validation
 
 on:
   push:
     branches:
-      - work/s760-virtual-instrument-alpha-0.1
+      - 'work/s760-*'
+      - 'docs/s760-*'
   pull_request:
     branches:
-      - work/s7-pr6-followup-2026-12-22
+      - 'work/s760-*'
+      - 'docs/s760-*'
 
 permissions:
   contents: read
 
 jobs:
-  mr25a-graph:
+  python-tests:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Run synthetic MR25A decoder tests
-        run: python -m unittest discover -s tests -p 'test_s760_cdrom_graph.py' -v
+      - name: Run all Python host tests
+        run: python -m unittest discover -s tests -p 'test_*.py' -v
+
+  web-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run WebPlayer engine, audio, object-graph and FM-1 surface tests
+        run: npm run test:web
+
+  pcm-host-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile and run strict C99 PCM, key-state and app-key tests
+        run: sh tests/run_s760_pcm_tests.sh
+      - name: Compile and run deterministic PCM benchmark
+        run: sh tests/run_pcm_benchmark.sh
+      - name: Compile and run AddressSanitizer / UndefinedBehaviorSanitizer
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror -pedantic -O1 -fsanitize=address,undefined -fno-omit-frame-pointer tests/s760_pcm_test.c firmware/common/s760_pcm.c -o /tmp/s760_pcm_test_sanitized -lm
+          /tmp/s760_pcm_test_sanitized
+          cc -std=c99 -Wall -Wextra -Werror -pedantic -O1 -fsanitize=address,undefined -fno-omit-frame-pointer tests/s760_key_state_test.c -o /tmp/s760_key_state_test_sanitized
+          /tmp/s760_key_state_test_sanitized
+          cc -std=c99 -Wall -Wextra -Werror -pedantic -O1 -Wno-unused-function -fsanitize=address,undefined -fno-omit-frame-pointer tests/s760_app_key_test.c -o /tmp/s760_app_key_test_sanitized
+          /tmp/s760_app_key_test_sanitized
+
+  sysex-host-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile and run S-7 SysEx C and Python protocol tests
+        run: sh tests/run_s760_s7_tests.sh
