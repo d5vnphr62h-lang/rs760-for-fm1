@@ -61,6 +61,15 @@ static void test_rejections_preserve_view(void)
     s760_sample_directory_t scratch;
     s760_s7bc_view_t view, before;
     make_valid(); memset(&view, 0x5A, sizeof view); before = view;
+
+    assert(s760_s7bc_validate(NULL, TOTAL_BYTES, &scratch, &view) == S760_S7BC_ERR_ARGUMENT);
+    assert(memcmp(&view, &before, sizeof view) == 0);
+    make_valid();
+    assert(s760_s7bc_validate(fixture.bytes, TOTAL_BYTES, NULL, &view) == S760_S7BC_ERR_ARGUMENT);
+    assert(memcmp(&view, &before, sizeof view) == 0);
+    make_valid();
+    assert(s760_s7bc_validate(fixture.bytes, TOTAL_BYTES, &scratch, NULL) == S760_S7BC_ERR_ARGUMENT);
+    assert(memcmp(&view, &before, sizeof view) == 0);
     fixture.bytes[0] = 'X';
     assert(s760_s7bc_validate(fixture.bytes, TOTAL_BYTES, &scratch, &view) == S760_S7BC_ERR_HEADER);
     assert(memcmp(&view, &before, sizeof view) == 0);
@@ -70,6 +79,10 @@ static void test_rejections_preserve_view(void)
     assert(memcmp(&view, &before, sizeof view) == 0);
 
     make_valid(); fixture.bytes[24] = 1u;
+    assert(s760_s7bc_validate(fixture.bytes, TOTAL_BYTES, &scratch, &view) == S760_S7BC_ERR_HEADER);
+    assert(memcmp(&view, &before, sizeof view) == 0);
+
+    make_valid(); fixture.bytes[28] = 1u;
     assert(s760_s7bc_validate(fixture.bytes, TOTAL_BYTES, &scratch, &view) == S760_S7BC_ERR_HEADER);
     assert(memcmp(&view, &before, sizeof view) == 0);
 
@@ -89,6 +102,17 @@ static void test_rejections_preserve_view(void)
 
     make_valid(); fixture.bytes[32u + DIR_BYTES] ^= 0x80u;
     assert(s760_s7bc_validate(fixture.bytes, TOTAL_BYTES, &scratch, &view) == S760_S7BC_ERR_PAYLOAD_CRC);
+    assert(memcmp(&view, &before, sizeof view) == 0);
+
+    /* A structurally invalid S7DR page entry must not publish a view even
+     * when both the inner directory CRC and outer directory CRC are valid. */
+    make_valid();
+    fixture.bytes[32u + 56u + 18u] = 1u; /* non-zero page reserved field */
+    put32(fixture.bytes + 32u + 20u,
+          s760_sample_directory_crc32(fixture.bytes + 32u + 24u, DIR_BYTES - 24u));
+    put32(fixture.bytes + 16u,
+          s760_sample_directory_crc32(fixture.bytes + 32u, DIR_BYTES));
+    assert(s760_s7bc_validate(fixture.bytes, TOTAL_BYTES, &scratch, &view) == S760_S7BC_ERR_DIRECTORY);
     assert(memcmp(&view, &before, sizeof view) == 0);
 
     make_valid(); put32(fixture.bytes + 32u + 56u + 12u, 4u);
