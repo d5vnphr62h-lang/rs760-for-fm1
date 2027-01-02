@@ -32,6 +32,7 @@ jobs:
         run: |
           node --check web/app.js
           node --check web/s760-web-engine.js
+          node --check web/s760-playback-guard.js
           node --check web/s760-object-graph.js
       - name: Verify committed runtime graph integrity
         run: node tests/diagnose_s760_runtime_graph.mjs
