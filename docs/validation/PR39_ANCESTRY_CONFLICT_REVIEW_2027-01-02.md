@@ -152,3 +152,13 @@ Six paths changed:
 ## 8. Decision and next step
 
 Under `CR-DEC-RS760-001`, PR #39 remains Draft/open and **BLOCKED for integration**. The bounded review identifies the 20 base-only commits and the three overlapping paths, plus the key behaviour to preserve. The next step is Control Room review of the proposed branch/scope above. Do not merge or rebase PR #39. No branch was created, no product code changed, no deployment or flash occurred, and no physical hardware test was run.
+
+
+## 9. PR metadata/base-ref discrepancy requiring verification
+
+A final metadata recheck returned:
+- `get_pr_info(PR #39)`: base branch `work/s760-physical-function-keys-2026-12-31`, reported `base_sha=d3823461b0e969333b42b380d29b4175fd4835db` (the merge-base SHA).
+- Direct branch comparison of `d3823461...` against the named base ref returns the current base branch tip `1c65918671482b414d524675045caf0b0c22e5ff`, 20 commits ahead.
+
+These two metadata views do not agree on the base SHA. The ancestry inventory is grounded in the direct compare of the named branch refs and the commit-history endpoint, but the PR metadata discrepancy is **NOT-RESOLVED**. Before creating the proposed port branch or any PR, revalidate the actual base ref and the PR's live base object through an authoritative pull-request API response. Do not silently substitute the merge base for the current base tip or assume the discrepancy is harmless.
+
