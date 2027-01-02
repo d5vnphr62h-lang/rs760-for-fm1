@@ -143,3 +143,22 @@ The Roland S-760 Owner's Manual, Advanced Operation pp. 3-25–3-26, confirms th
 ### S7BC validator coverage follow-up (2027-01-02)
 
 PR #33 head advanced to `6c71a4bad37f5f9c1c469f29c774fffd52598ebc` with test-only additions covering null arguments, the second reserved S7BC header word, invalid S7DR page reserved-field rejection despite valid recomputed CRCs, and unchanged published view on rejection. A focused strict-C99 local harness based on the current validator/directory source logic passed. No exact-head GitHub Actions result was returned for this SHA; record it as local focused PASS / GitHub CI UNVERIFIED, not as a full host-suite pass. The existing `tests/run_s760_pcm_tests.sh` includes the S7BC test binary, but the current workflow's pull-request base filters do not include PR #33's `main` base, and the available connector did not expose a workflow-dispatch action.
+
+
+### WebPlayer exact-head CI recheck — PRs #26, #38 and #39 (2027-01-02)
+
+This follow-up supersedes the older WebPlayer matrix above where newer exact-head evidence exists.
+
+| PR | Exact head | Workflow evidence | Result |
+|---|---|---|---|
+| #26 WAV feedback / graph timeout | `4fa1d5c1e74dd72bf246023010b8ca40074b74a6` | No `pull_request` or `push` run returned for this SHA. The workflow at this head only lists two explicit push branches and two explicit PR base branches; the current branch/base is not confirmed to match either list. | UNVERIFIED |
+| #38 standalone WAV audition | `4d56a050d4b7222d3695f8b4298dd9cfb58cd7d9` | [push run #53007472258](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/53007472258) checked out this exact SHA; all workflow steps passed. | PASS |
+| #39 iOS AudioContext diagnostics | `87fa82abfe05096e9eedb7a64ee4654c365d172a` | [push run #53035128228](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/53035128228) checked out this exact SHA; the job failed in `npm run test:web`. | FAIL — 35/36 tests passed |
+
+PR #39 failure is specifically the existing surface-contract assertion in `tests/s760_fm1_surface.test.mjs`: it requires `--case:#292c30`, while the PR head changes the chassis variables to `--case:#302b31`, `--case-hi:#39333a`, and `--case-low:#1b181d` (commit `87fa82a`, “Add subtle burgundy graphite chassis tint for iOS preview”). The 35 other WebPlayer tests passed, including the new `ensureAudio` rejection test. Syntax checks and committed runtime-graph validation also passed before the failing test. Later workflow steps were skipped after the failure.
+
+This is a design-contract conflict, not evidence that the AudioContext diagnostic implementation itself failed. The CSS tint is a deliberate change but the test still encodes the earlier Roland-charcoal token. Do not silently weaken the palette test or revert the tint: decide whether the intended S-760 chassis contract is the original charcoal or the newer subtle burgundy graphite, then update the stylesheet/test as one reviewed decision. PR #39 should remain unaccepted until the contract is reconciled and the full exact-head workflow is green.
+
+PR #38's successful run corrects the previous statement that its exact head lacked CI evidence. The run was triggered by `push`, not `pull_request`; it still validates the exact head. PR #26 remains unverified. Do not equate missing trigger evidence with a failing test.
+
+No code was changed in this follow-up. No PR was merged, no deployment or hardware test was performed.
