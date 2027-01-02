@@ -62,3 +62,35 @@ test('a later pointer request does not revive a released request', () => {
   assert.equal(guard.isCurrent(oldRequest), false);
   assert.equal(guard.isCurrent(newRequest), true);
 });
+
+test('engine releases the exact pointer-owned voice, not the oldest same-note voice', async () => {
+  const { BrowserSampleEngine } = await import('../web/s760-web-engine.js');
+  const parameter = () => ({
+    value: 1,
+    setValueAtTime(value) { this.value = value; },
+    cancelScheduledValues() {},
+    exponentialRampToValueAtTime(value) { this.value = value; },
+    linearRampToValueAtTime(value) { this.value = value; },
+  });
+  const engine = new BrowserSampleEngine();
+  engine.context = {
+    state: 'running',
+    currentTime: 0,
+    destination: {},
+    createBufferSource: () => ({
+      playbackRate: parameter(),
+      connect() {},
+      start() {},
+      stop() {},
+      disconnect() {},
+    }),
+    createGain: () => ({ gain: parameter(), connect() {}, disconnect() {} }),
+  };
+  const sample = { duration: 1, sampleRate: 44100 };
+  const first = engine.noteOn(60, 100, sample, 60);
+  const second = engine.noteOn(60, 100, sample, 60);
+  assert.equal(engine.noteOffVoice(second), true);
+  assert.equal(second.releasing, true);
+  assert.equal(first.releasing, false);
+  assert.equal(engine.noteOffVoice(second), false);
+});
