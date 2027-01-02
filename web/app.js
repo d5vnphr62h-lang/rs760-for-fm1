@@ -1,10 +1,12 @@
 import { BrowserSampleEngine, keyboardNotes, noteName } from './s760-web-engine.js';
+import { S760PlaybackGuard } from './s760-playback-guard.js';
 import { wireEncoders } from './s760-knobs.js';
 import { computeStageFit } from './s760-stage-fit.js';
 import { loadS760ObjectGraph, resolveSampleForNote, sampleWavFilename } from './s760-object-graph.js';
 
 const $ = id => document.getElementById(id);
 const engine = new BrowserSampleEngine();
+const playbackGuard = new S760PlaybackGuard();
 const keyboard = $('keyboard');
 const wavFile = $('wavFile');
 const graphFile = $('wavBank');
@@ -172,8 +174,10 @@ function renderKeyboard() {
       event.preventDefault();
       key.setPointerCapture?.(event.pointerId);
       key.classList.add('active');
+      const request = playbackGuard.begin(event.pointerId);
       try {
         await engine.ensureAudio();
+        if (!playbackGuard.isCurrent(request)) return;
         setAudioState(true);
         // Once a CD-ROM bank is imported, it is the active source. Never
         // substitute a stale standalone audition WAV for a missing bank Sample.
@@ -189,7 +193,10 @@ function renderKeyboard() {
           const sampleFile = sampleBank.get(resolved.sampleIndex);
           if (!buffer && sampleFile) {
             setMessage(`DECODING ${sampleFile.name}`);
-            buffer = await engine.decodeSample(await sampleFile.arrayBuffer());
+            const wavBytes = await sampleFile.arrayBuffer();
+            if (!playbackGuard.isCurrent(request)) return;
+            buffer = await engine.decodeSample(wavBytes);
+            if (!playbackGuard.isCurrent(request)) return;
             cacheDecodedSample(resolved.sampleIndex, buffer);
           }
           if (!buffer) {
@@ -198,10 +205,13 @@ function renderKeyboard() {
           }
           playbackBuffer = buffer;
           startedVoice = engine.noteOn(item.note, 100, buffer, engine.rootKey);
+          if (startedVoice) playbackGuard.attachVoice(request, startedVoice);
           $('partialMessage').textContent = `${resolved.partial.name} · ${resolved.sample.name}`;
         } else if (sampleInfo && engine.buffer) {
           playbackBuffer = engine.buffer;
           startedVoice = engine.noteOn(item.note, 100);
+        if (startedVoice) playbackGuard.attachVoice(request, startedVoice);
+          if (startedVoice) playbackGuard.attachVoice(request, startedVoice);
         } else if (objectGraph) {
           const resolved = resolveKeyboardSample(item.note);
           if (!resolved?.sample) {
@@ -229,12 +239,18 @@ function renderKeyboard() {
     const release = event => {
       if (key.hasPointerCapture?.(event.pointerId)) key.releasePointerCapture(event.pointerId);
       key.classList.remove('active');
-      engine.noteOff(item.note);
+      const voice = playbackGuard.release(event.pointerId);
+      if (voice) engine.noteOffVoice(voice);
       window.setTimeout(updateVoiceCount, 120);
     };
     key.addEventListener('pointerup', release);
     key.addEventListener('pointercancel', release);
-    key.addEventListener('lostpointercapture', () => { key.classList.remove('active'); engine.noteOff(item.note); });
+    key.addEventListener('lostpointercapture', event => {
+      key.classList.remove('active');
+      const voice = playbackGuard.release(event.pointerId);
+      if (voice) engine.noteOffVoice(voice);
+      window.setTimeout(updateVoiceCount, 120);
+    });
     keyboard.append(key);
   }
 }
@@ -289,6 +305,7 @@ function handleFunctionButton(name) {
       setMessage('SEQUENCER NOT IMPLEMENTED');
       break;
     case 'PLAY/STOP':
+      playbackGuard.invalidate();
       engine.stopAll();
       updateVoiceCount();
       document.querySelectorAll('.key.active').forEach(key => key.classList.remove('active'));
@@ -304,7 +321,8 @@ function handleFunctionButton(name) {
 async function importWavFiles(files) {
   if (!files?.length) return;
   // A new import replaces any previous standalone audition source.
-  engine.stopAll();
+  playbackGuard.invalidate();
+      engine.stopAll();
   sampleInfo = null;
   engine.buffer = null;
   const list = [...files];
@@ -453,7 +471,8 @@ document.querySelectorAll('.mode-button').forEach(button => button.addEventListe
 function shiftOctave(delta) {
   const next = Math.max(24, Math.min(96, keyBase + delta * 12));
   if (next === keyBase) return;
-  engine.stopAll();
+  playbackGuard.invalidate();
+      engine.stopAll();
   keyBase = next;
   renderKeyboard();
   updateVoiceCount();
