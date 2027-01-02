@@ -4,7 +4,8 @@
 **Product repository:** `d5vnphr62h-lang/rs760-for-fm1`  
 **Candidate branch:** `integration/s760-interspecs-generation-ownership-2027-01-02`  
 **Base:** PR #41 head `db8722299417c10d6bdebd225b1195da35cf68fc`  
-**Current candidate head:** `8135964afd598f3ab4d5a30a16026f54ba4ed153`  
+**Tested implementation head:** `8135964afd598f3ab4d5a30a16026f54ba4ed153`  
+**Latest branch head:** `181335534a307a510444a1705aaed04e44c08df4` (documentation-only readback record)  
 **Status:** implementation slice on an isolated review branch; not merged or hardware-validated.
 
 ## 1. Interspecs sources and applicability
