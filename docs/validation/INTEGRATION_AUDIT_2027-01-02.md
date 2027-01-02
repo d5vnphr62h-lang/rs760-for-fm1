@@ -9,7 +9,7 @@
 
 1. PRs #41, #43, #44 and #45 all have successful full host CI on their recorded current heads, but all four remain Draft/open/unmerged.
 2. The latest CD-ROM bank import work is not in `main`. PR #41 is stacked on `work/s760-physical-function-keys-2026-12-31`; that physical-function branch is 255 commits ahead and 104 behind `main`. This is a material integration-topology issue that must be resolved explicitly before any mainline integration.
-3. PR #45 has a passing CI run on its own head, but its branch has diverged from PR #43 by 22 commits ahead and 2 behind. It must be synchronized and retested before it is treated as an integrated #43+#45 candidate.
+3. PR #45 was synchronized with the current PR #43 head on 2027-01-02 using a two-parent merge commit that preserved the decoder tree. The combined head passed all four full-host-validation jobs; PR #45 remains Draft/open/unmerged.
 4. The full 562-WAV source bank has been extracted and audited, but the complete mobile CD-ROM acceptance test has not been performed. The user's iPhone confirmation covers a single standalone WAV only.
 5. The Partial SMT decoder and documentation are not a full SMT playback implementation. Four component slots, per-slot controls, velocity/fade semantics, shared Partial TVF/TVA, loops and full root-key behavior remain incomplete.
 6. PR #37 has green exact-head G1 parser, G2 host and isolated PI32v2 compile/link workflows. This is not production application integration, target runtime proof or physical playback. G3 page/voice lifecycle remains design-only.
@@ -37,7 +37,7 @@ Do not flatten these relationships into a claim that the latest PRs are already 
 | #41 CD-ROM WAV-bank import | `df0d737a8a89115f70ba0f0a97d25143b152e04e` | [#53210704660](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/53210704660) | PASS | Open / Draft / unmerged |
 | #43 Partial SMT semantics | `24e99540e5d0ec8925785d76c8e0a0374a2f2d75` | [#53207221673](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/53207221673) | PASS | Open / Draft / unmerged |
 | #44 literal FM-1 surface | `76c532a91e219acd9d85c0c1480dc1e3620389c6` | [#53210481292](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/53210481292) | PASS | Open / Draft / unmerged |
-| #45 raw SMT decoder | `b0b9fdb12eacd21a09ccdb7a6c2413fac9a53a32` | [#53208252689](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/53208252689) | PASS | Open / Draft / unmerged |
+| #45 raw SMT decoder + #43 sync | `75f9fd35805415f4ef1a6f6966a4efc40d5f5a48` | [#53229822957](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/53229822957) | PASS (4/4 jobs) | Open / Draft / unmerged |
 
 These are host-side suites. They do not prove physical FM-1 controls, physical USB/BLE, complete CD-ROM-bank playback, target runtime concurrency or full firmware behavior.
 
@@ -56,7 +56,7 @@ These are host-side suites. They do not prove physical FM-1 controls, physical U
 
 - PR #43's manual-derived semantic documentation passed its exact-head CI.
 - PR #45's raw component parameter decoder and evidence notes passed its exact-head CI.
-- **Integration defect:** PR #45 compares as 22 commits ahead and 2 commits behind PR #43. The current #45 green run is valid for SHA `b0b9fdb...`, but not for the latest #43 base plus #45. Sync and rerun before integration.
+- **Synchronization completed:** PR #45 now contains PR #43 head `24e99540e5d0ec8925785d76c8e0a0374a2f2d75` as its second parent. New merge head `75f9fd35805415f4ef1a6f6966a4efc40d5f5a48` compares 23 ahead / 0 behind PR #43, and GitHub reports the PR as mergeable. The PR #45 workflow file was checked at both heads and is byte-identical (`3c37f5ec92e12feeb084887dea7820f626bebb0a`).
 - The decoder is metadata-only. It does not implement full four-slot SMT playback, per-component gain/pan/tune, velocity ranges/fades, common Partial TVF/TVA, loop playback or complete root-key behavior.
 - Preserve all four raw component slots and original Sample identities. The five non-adjacent stereo placements remain unexplained; do not normalize them or infer a new general rule.
 - Preserve raw pan values 34, 35 and 37 and TVF raw byte 255 until exact enum semantics are proven.
@@ -111,7 +111,7 @@ Treat missing exact-head evidence as UNVERIFIED, not as a failure and not as a p
 
 | Priority | Work | Exit criterion |
 |---|---|---|
-| P0 | PR #45 base synchronization | Incorporate the two newer PR #43 commits and rerun the full suite on the new exact head. |
+| P0 | PR #45 synchronized validation | COMPLETE: #43 head incorporated; full host validation passed on exact merge head `75f9fd3`. |
 | P0 | Mainline integration topology | Owner-approved reconciliation plan for the physical-function branch (255 ahead / 104 behind `main`) and its stacked children. No implicit merge of the whole stack. |
 | P1 | Current-head test evidence | Rerun #26, #33, #38 and #39 only if retained; otherwise mark their current heads unverified/retired in the handover. |
 | P1 | Full CD-ROM mobile acceptance | 562-WAV import, known Performance/Patch, Sample coverage and audible playback in iPhone Safari. |
@@ -124,3 +124,12 @@ Treat missing exact-head evidence as UNVERIFIED, not as a failure and not as a p
 ## 7. Change-control
 
 This is a documentation-only audit. It does not authorize or perform PR merges, branch rewrites/deletions, firmware flash, physical flash writes, deployment, license changes or hardware tests. All CI claims are tied to the exact SHA and run cited above.
+
+
+## 8. Follow-up — PR #45 synchronization and source recheck (2027-01-02)
+
+- Created merge commit `75f9fd35805415f4ef1a6f6966a4efc40d5f5a48` with previous PR #45 head `b0b9fdb12eacd21a09ccdb7a6c2413fac9a53a32` as first parent and PR #43 head `24e99540e5d0ec8925785d76c8e0a0374a2f2d75` as second parent. The tree was preserved from PR #45; the CI workflow file was identical on both input heads. The PR branch was advanced with an expected-head lease; no PR was merged.
+- Full host validation [run #53229822957](https://github.com/d5vnphr62h-lang/rs760-for-fm1/actions/runs/53229822957) passed on the exact merge head. All four jobs passed: Python host tests, WebPlayer tests, PCM host tests/benchmark/sanitizers, and S-7 SysEx host tests.
+- PR #45 remains Draft/open/unmerged. The combined candidate is host-CI validated only; no physical S-760 playback, FM-1 transport or target hardware behavior is claimed.
+- Reopened the supplied source archive and confirmed ZIP SHA-256 `678be7c5e02c42f3c86555f7f8ea0b2061c9bc462a1dceb946bc65bba27ab912`; its only member is `CDROM2.iso`, 606,709,760 bytes, SHA-256 `1e3e25be27366d9499927417cf9a8194cc66269bca263466ce576e26b8291618`.
+- Independent raw-byte recheck of all 376 Partial records confirmed 614 active component slots, 890 empty slots, the documented pan distribution including unresolved raw 37 in `CRY:Oyster Shell` component 2, and TVF filter-mode bytes 255/0/1. Five non-adjacent stereo-pair placements remain unresolved; all raw slots and values must be preserved. This was a raw-source recheck, not execution of the repository parser or hardware validation.
