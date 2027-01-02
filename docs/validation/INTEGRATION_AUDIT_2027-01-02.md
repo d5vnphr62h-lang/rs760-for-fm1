@@ -191,3 +191,16 @@ These changes are limited to a workflow trigger and a test expectation. PR #26 a
 **Changes in this follow-up:** PR #26: one workflow push-filter addition on exact head `7c5d982...`; PR #39: test-only palette contract correction on exact head `b599195...`. No product runtime changes in this follow-up. Both PRs remain Draft/open/unmerged. No deployment, firmware flash, physical storage write, hardware test or licence change occurred.
 
 **Proposed next steps:** (1) retain PR #26 as exact-head CI PASS; separately plan iPhone Safari/Android Chrome and full-bank acceptance when owner authorizes physical/device testing; (2) perform a source/ancestry review of PR #39's 20 base-only commits and changed files before deciding whether a clean rebase/port is appropriate; do not merge. No physical hardware test or deployment is authorized by this report.
+
+
+### Control Room follow-up — PR #39 bounded ancestry review (2027-01-02)
+
+Under **`CR-DEC-RS760-001`**, completed a read-only ancestry and changed-file review. PR #39 head `b5991957bc73814cfcbcf82574b83212db7d0c63` and base `work/s760-physical-function-keys-2026-12-31` at `1c65918671482b414d524675045caf0b0c22e5ff` share merge base `d3823461b0e969333b42b380d29b4175fd4835db`; the PR head is 10 commits ahead and the base is 20 commits ahead. GitHub reports `diverged` and `mergeable=false`.
+
+The 20 base-only commits were enumerated and grouped into physical FM-1 layout/control geometry, home-screen audio/WAV controls, WAV replacement cleanup, combined Alpha + FM-1 preview workflow, and handover/evidence documentation. The full commit list, file matrix, overlap analysis and proposed port scope are in [PR39_ANCESTRY_CONFLICT_REVIEW_2027-01-02.md](PR39_ANCESTRY_CONFLICT_REVIEW_2027-01-02.md).
+
+Changed-file intersection is exactly three paths: `web/app.js`, `web/styles.css`, and `tests/s760_fm1_surface.test.mjs`. Highest risk is `web/app.js`: the base branch adds physical key geometry, quick audio/WAV controls, picker reset and `engine.stopAll()` before WAV replacement; PR #39 adds AudioContext resume validation and richer voice/error diagnostics but has an older layout/app baseline and does not retain the base-side stop-before-replace call. CSS and surface tests also overlap; taking PR #39 files wholesale would regress the 700×418 chassis/layout and associated tests to the older 880×420 surface. Base-only combined Pages workflow must be preserved but not deployed.
+
+Three paths are confirmed as overlapping; actual textual conflict status is **NOT-OBSERVED** because no merge-tree simulation was run. No merge/rebase/port branch was performed. Proposed separate branch `integration/s760-audio-diagnostics-port-2027-01-02`, based on the revalidated current physical-function-key branch, is recorded as a proposal only and awaits Control Room review.
+
+No product code, deployment configuration, firmware or physical device state was changed in this follow-up. Physical iPhone/Android/S-760/FM-1 acceptance remains NOT-RUN; audible output remains NOT-OBSERVED.
