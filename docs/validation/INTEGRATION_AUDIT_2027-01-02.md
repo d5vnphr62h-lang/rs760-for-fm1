@@ -204,3 +204,8 @@ Changed-file intersection is exactly three paths: `web/app.js`, `web/styles.css`
 Three paths are confirmed as overlapping; actual textual conflict status is **NOT-OBSERVED** because no merge-tree simulation was run. No merge/rebase/port branch was performed. Proposed separate branch `integration/s760-audio-diagnostics-port-2027-01-02`, based on the revalidated current physical-function-key branch, is recorded as a proposal only and awaits Control Room review.
 
 No product code, deployment configuration, firmware or physical device state was changed in this follow-up. Physical iPhone/Android/S-760/FM-1 acceptance remains NOT-RUN; audible output remains NOT-OBSERVED.
+
+
+### PR #39 base metadata discrepancy (2027-01-02)
+
+Final recheck found a metadata mismatch: PR metadata reports base SHA `d3823461b0e969333b42b380d29b4175fd4835db`, which is also the merge base; direct compare against the named base branch `work/s760-physical-function-keys-2026-12-31` resolves its current ref tip to `1c65918671482b414d524675045caf0b0c22e5ff` (20 commits ahead). This is **NOT-RESOLVED**. The ancestry inventory is based on the named ref comparison, but do not create the proposed port branch or PR until the live PR base object and current base ref are authoritatively reconciled. See the detailed [PR #39 ancestry review](PR39_ANCESTRY_CONFLICT_REVIEW_2027-01-02.md).
