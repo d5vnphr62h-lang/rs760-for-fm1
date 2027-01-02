@@ -210,7 +210,6 @@ function renderKeyboard() {
         } else if (sampleInfo && engine.buffer) {
           playbackBuffer = engine.buffer;
           startedVoice = engine.noteOn(item.note, 100);
-        if (startedVoice) playbackGuard.attachVoice(request, startedVoice);
           if (startedVoice) playbackGuard.attachVoice(request, startedVoice);
         } else if (objectGraph) {
           const resolved = resolveKeyboardSample(item.note);
@@ -223,6 +222,7 @@ function renderKeyboard() {
         } else if (engine.buffer) {
           playbackBuffer = engine.buffer;
           startedVoice = engine.noteOn(item.note, 100);
+          if (startedVoice) playbackGuard.attachVoice(request, startedVoice);
         } else {
           setMessage('LOAD A WAV SAMPLE OR WAIT FOR THE CD-ROM GRAPH');
           return;
@@ -320,9 +320,9 @@ function handleFunctionButton(name) {
 }
 async function importWavFiles(files) {
   if (!files?.length) return;
-  // A new import replaces any previous standalone audition source.
+  // A new import invalidates pending key starts before replacing any source.
   playbackGuard.invalidate();
-      engine.stopAll();
+  engine.stopAll();
   sampleInfo = null;
   engine.buffer = null;
   const list = [...files];
@@ -472,7 +472,7 @@ function shiftOctave(delta) {
   const next = Math.max(24, Math.min(96, keyBase + delta * 12));
   if (next === keyBase) return;
   playbackGuard.invalidate();
-      engine.stopAll();
+  engine.stopAll();
   keyBase = next;
   renderKeyboard();
   updateVoiceCount();
